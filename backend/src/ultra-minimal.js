@@ -11,6 +11,19 @@ const PORT = process.env.PORT || 8080;
 // Initialize Prisma client
 const prisma = new PrismaClient();
 
+// Fields safe to send to clients - never include `password`
+const SAFE_USER_SELECT = {
+  id: true,
+  email: true,
+  username: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  avatar: true,
+  isActive: true,
+  createdAt: true
+};
+
 console.log('Server starting with Prisma client initialized');
 
 // Environment variables should now be set via Railway dashboard
@@ -141,7 +154,7 @@ app.get('/api/projects', async (req, res) => {
           include: {
             tasks: {
               include: {
-                assignee: true
+                assignee: { select: SAFE_USER_SELECT }
               }
             }
           },
@@ -149,10 +162,10 @@ app.get('/api/projects', async (req, res) => {
             position: 'asc'
           }
         },
-        owner: true,
+        owner: { select: SAFE_USER_SELECT },
         members: {
           include: {
-            user: true
+            user: { select: SAFE_USER_SELECT }
           }
         }
       },
@@ -595,7 +608,7 @@ app.get('/api/projects/:projectId', async (req, res) => {
           include: {
             tasks: {
               include: {
-                assignee: true,
+                assignee: { select: SAFE_USER_SELECT },
                 project: true
               },
               orderBy: {
@@ -607,10 +620,10 @@ app.get('/api/projects/:projectId', async (req, res) => {
             position: 'asc'
           }
         },
-        owner: true,
+        owner: { select: SAFE_USER_SELECT },
         members: {
           include: {
-            user: true
+            user: { select: SAFE_USER_SELECT }
           }
         }
       }
@@ -2144,7 +2157,8 @@ app.post('/api/team/invite', async (req, res) => {
 
     // Check if user exists
     const invitedUser = await prisma.user.findUnique({
-      where: { email }
+      where: { email },
+      select: { id: true }
     });
 
     if (!invitedUser) {

@@ -45,26 +45,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Try to fetch user data with the saved token
       const fetchUserData = async () => {
         try {
-          const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api';
-          const response = await fetch(`${API_BASE}/api/auth/me`, {
-            headers: {
-              'Authorization': `Bearer ${savedToken}`,
-              'Content-Type': 'application/json',
-            },
-          });
-          
-          if (response.ok) {
-            const data = await response.json();
-            console.log('🔑 Auth me response:', data);
-            // The /api/auth/me endpoint returns the user directly, not wrapped
-            setUser(data);
-          } else {
-            // Token is invalid, clear it
-            setAuthToken(null);
-            setToken(null);
-          }
+          // /api/auth/me returns the user directly, not wrapped
+          const data = await authAPI.getMe();
+          setUser(data);
         } catch (error) {
-          console.error('Error fetching user data:', error);
+          // Token is invalid or expired - clear it
           setAuthToken(null);
           setToken(null);
         } finally {

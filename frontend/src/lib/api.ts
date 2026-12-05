@@ -1,5 +1,10 @@
 // API client and utilities - Prefer env base URL, fallback to Next.js proxy
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE || '/api';
+//
+// Every endpoint below is written as "/api/...". NEXT_PUBLIC_API_BASE is the
+// backend's origin (e.g. "https://api.example.com"), not a path prefix, so we
+// strip an accidental trailing "/api" to avoid building "/api/api/...".
+const RAW_API_BASE = process.env.NEXT_PUBLIC_API_BASE || '';
+const API_BASE = RAW_API_BASE.replace(/\/api\/?$/, '').replace(/\/$/, '');
 
 // Store JWT token
 let authToken: string | null = null;
@@ -132,6 +137,8 @@ export const authAPI = {
   logout: () => {
     setAuthToken(null);
   },
+
+  getMe: () => apiRequest('/api/auth/me'),
 };
 
 // Project APIs

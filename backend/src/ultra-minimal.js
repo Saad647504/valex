@@ -1,8 +1,16 @@
 const express = require('express');
 const cors = require('cors');
+const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 const { createServer } = require('http');
 const { Server } = require('socket.io');
+
+// Refuse to start without a real JWT secret - a hardcoded fallback here
+// would let anyone forge valid login tokens.
+if (!process.env.JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET is not set. Refusing to start.');
+  process.exit(1);
+}
 
 const app = express();
 const server = createServer(app);
@@ -10,6 +18,10 @@ const PORT = process.env.PORT || 8080;
 
 // Initialize Prisma client
 const prisma = new PrismaClient();
+
+// Shared JWT helpers - single source of truth for sign/verify
+const signToken = (userId) => jwt.sign({ userId }, process.env.JWT_SECRET);
+const verifyToken = (token) => jwt.verify(token, process.env.JWT_SECRET);
 
 // Fields safe to send to clients - never include `password`
 const SAFE_USER_SELECT = {
@@ -67,7 +79,7 @@ io.use((socket, next) => {
   
   try {
     const jwt = require('jsonwebtoken');
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     socket.userId = decoded.userId;
     next();
   } catch (error) {
@@ -141,7 +153,7 @@ app.get('/api/projects', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     // Fetch projects owned by the user
@@ -194,7 +206,7 @@ app.get('/api/users/me', async (req, res) => {
     const jwt = require('jsonwebtoken');
     const { PrismaClient } = require('@prisma/client');
     
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback-secret');
+    const decoded = verifyToken(token);
     const prisma = new PrismaClient();
     
     const user = await prisma.user.findUnique({
@@ -323,7 +335,7 @@ app.get('/api/tasks', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const tasks = await prisma.task.findMany({
@@ -386,7 +398,7 @@ app.post('/api/tasks', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { title, description, projectId, columnId, assigneeId, priority, estimatedMinutes } = req.body;
@@ -483,7 +495,7 @@ app.patch('/api/tasks/:id', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { id } = req.params;
@@ -547,7 +559,7 @@ app.delete('/api/tasks/:id', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { id } = req.params;
@@ -592,7 +604,7 @@ app.get('/api/projects/:projectId', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { projectId } = req.params;
@@ -649,7 +661,7 @@ app.get('/api/projects/key/:projectKey', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { projectKey } = req.params;
@@ -737,7 +749,7 @@ app.post('/api/projects', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { name, description, key, color } = req.body;
@@ -816,7 +828,7 @@ app.delete('/api/projects/:projectId', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { projectId } = req.params;
@@ -854,7 +866,7 @@ app.put('/api/projects/:projectId', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { projectId } = req.params;
@@ -937,7 +949,7 @@ app.patch('/api/tasks/:id/move', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { id } = req.params;
@@ -1064,7 +1076,7 @@ app.post('/api/tasks/:id/auto-assign', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { id } = req.params;
@@ -1182,7 +1194,7 @@ app.get('/api/ai/insights', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
 
     // Get user's tasks for analysis
@@ -1258,7 +1270,7 @@ app.post('/api/ai/chat', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
 
     const { message } = req.body;
@@ -1346,7 +1358,7 @@ app.post('/api/ai/suggest-tasks', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
 
     const { projectId, context } = req.body;
@@ -1460,7 +1472,7 @@ app.get('/api/sessions/active', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
 
     const session = await prisma.focusSession.findFirst({
@@ -1516,7 +1528,7 @@ app.post('/api/sessions/start', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
 
     const { duration, projectId, taskId, sessionType = 'FOCUS' } = req.body;
@@ -1585,7 +1597,7 @@ app.post('/api/sessions/:id/complete', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { id } = req.params;
@@ -1649,7 +1661,7 @@ app.post('/api/sessions/:id/pause', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { id } = req.params;
@@ -1693,7 +1705,7 @@ app.get('/api/sessions/stats', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { period = '7d' } = req.query;
@@ -1811,7 +1823,7 @@ app.get('/api/notes', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const notes = await prisma.note.findMany({
@@ -1848,7 +1860,7 @@ app.post('/api/notes', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { title, content, color, projectId } = req.body;
@@ -1883,7 +1895,7 @@ app.get('/api/notes/:noteId', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { noteId } = req.params;
@@ -1925,7 +1937,7 @@ app.patch('/api/notes/:noteId', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { noteId } = req.params;
@@ -1980,7 +1992,7 @@ app.delete('/api/notes/:noteId', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { noteId } = req.params;
@@ -2027,7 +2039,7 @@ app.get('/api/users/search', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { q } = req.query;
@@ -2134,7 +2146,7 @@ app.post('/api/team/invite', async (req, res) => {
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const userId = decoded.userId;
     
     const { email, projectId, role = 'MEMBER' } = req.body;
@@ -2215,7 +2227,7 @@ app.delete('/api/team/projects/:projectId/members/:userId', async (req, res) => 
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const currentUserId = decoded.userId;
     
     const { projectId, userId } = req.params;
@@ -2261,7 +2273,7 @@ app.put('/api/team/projects/:projectId/members/:userId/role', async (req, res) =
     }
     
     const token = authHeader.split(' ')[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = verifyToken(token);
     const currentUserId = decoded.userId;
     
     const { projectId, userId } = req.params;
@@ -2346,7 +2358,7 @@ app.get('/api/auth/me', async (req, res) => {
     const jwt = require('jsonwebtoken');
     const { PrismaClient } = require('@prisma/client');
     
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'fallback-secret');
+    const decoded = verifyToken(token);
     const prisma = new PrismaClient();
     
     const user = await prisma.user.findUnique({
@@ -2408,7 +2420,7 @@ app.post('/api/auth/login', async (req, res) => {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
     
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET || 'fallback-secret');
+    const token = signToken(user.id);
     await prisma.$disconnect();
     
     res.json({
@@ -2458,7 +2470,7 @@ app.post('/api/auth/register', async (req, res) => {
       }
     });
     
-    const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET || 'fallback-secret');
+    const token = signToken(user.id);
     await prisma.$disconnect();
     
     res.json({ 

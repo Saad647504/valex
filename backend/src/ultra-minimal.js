@@ -1315,7 +1315,7 @@ app.post('/api/ai/chat', async (req, res) => {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-3.5-turbo',
+        model: 'gpt-4o-mini',
         messages: [
           {
             role: 'system',
@@ -1416,7 +1416,7 @@ Format as a simple list.`;
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
-        model: 'gpt-3.5-turbo',
+        model: 'gpt-4o-mini',
         messages: [
           {
             role: 'user',
@@ -1459,6 +1459,58 @@ Format as a simple list.`;
   } catch (error) {
     console.error('AI suggest tasks error:', error);
     res.status(500).json({ error: 'Failed to generate task suggestions' });
+  }
+});
+
+app.post('/api/ai/analyze-task', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+
+    const token = authHeader.split(' ')[1];
+    verifyToken(token);
+
+    const { title, description } = req.body;
+    if (!title) {
+      return res.status(400).json({ error: 'Task title is required' });
+    }
+
+    const prompt = `Estimate how many hours a single developer would need to complete this task:
+
+Title: ${title}
+Description: ${description || 'No additional description'}
+
+Reply with ONLY a number (hours, may be a decimal like 1.5), nothing else.`;
+
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'user', content: prompt }],
+        max_tokens: 10,
+        temperature: 0.3
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error('OpenAI API request failed');
+    }
+
+    const data = await response.json();
+    const raw = data.choices[0]?.message?.content || '';
+    const match = raw.match(/[\d.]+/);
+    const estimatedHours = match ? parseFloat(match[0]) : 1;
+
+    res.json({ analysis: { estimatedHours: Number.isFinite(estimatedHours) ? estimatedHours : 1 } });
+  } catch (error) {
+    console.error('AI analyze task error:', error);
+    res.status(500).json({ error: 'Failed to analyze task' });
   }
 });
 
@@ -2097,6 +2149,86 @@ app.get('/api/users/profile/:username', async (req, res) => {
   } catch (error) {
     console.error('Get user profile error:', error);
     res.status(500).json({ error: 'Failed to fetch user profile' });
+  }
+});
+
+// Update current user's profile
+app.put('/api/users/profile', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    const { firstName, lastName, username, email, avatar } = req.body;
+
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: {
+        ...(firstName !== undefined && { firstName }),
+        ...(lastName !== undefined && { lastName }),
+        ...(username !== undefined && { username }),
+        ...(email !== undefined && { email }),
+        ...(avatar !== undefined && { avatar })
+      },
+      select: SAFE_USER_SELECT
+    });
+
+    res.json({ user, message: 'Profile updated successfully' });
+  } catch (error) {
+    if (error.code === 'P2002') {
+      return res.status(400).json({ error: 'That username or email is already taken' });
+    }
+    console.error('Update profile error:', error);
+    res.status(500).json({ error: 'Failed to update profile' });
+  }
+});
+
+// Change current user's password
+app.put('/api/users/password', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res.status(400).json({ error: 'Current and new password are required' });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    }
+
+    const bcrypt = require('bcryptjs');
+    const user = await prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const isValid = await bcrypt.compare(currentPassword, user.password);
+    if (!isValid) {
+      return res.status(401).json({ error: 'Current password is incorrect' });
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: userId },
+      data: { password: hashedPassword }
+    });
+
+    res.json({ message: 'Password updated successfully' });
+  } catch (error) {
+    console.error('Update password error:', error);
+    res.status(500).json({ error: 'Failed to update password' });
   }
 });
 

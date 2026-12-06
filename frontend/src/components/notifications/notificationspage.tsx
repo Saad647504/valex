@@ -33,54 +33,7 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
       setNotifications(response.notifications || []);
     } catch (error) {
       console.error('Failed to fetch notifications:', error);
-      // Fallback to demo notifications
-      setNotifications([
-        {
-          id: '1',
-          type: 'TEAM_INVITE',
-          title: 'Team Invitation',
-          message: 'John Doe invited you to join Project Alpha',
-          createdAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
-          isRead: false,
-          data: { projectId: '1', projectName: 'Project Alpha' }
-        },
-        {
-          id: '2', 
-          type: 'AI_INSIGHT',
-          title: 'AI Suggestion',
-          message: 'AI suggests breaking down your "User Authentication" task into smaller subtasks',
-          createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-          isRead: false,
-          data: { taskId: '1' }
-        },
-        {
-          id: '3',
-          type: 'TASK_COMPLETED', 
-          title: 'Task Completed',
-          message: 'Sarah Wilson completed "Database Schema Design"',
-          createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
-          isRead: false,
-          data: { taskId: '2', completedBy: 'Sarah Wilson' }
-        },
-        {
-          id: '4',
-          type: 'TASK_ASSIGNED',
-          title: 'Task Assigned',
-          message: 'Mike Chen assigned "API Integration" to you',
-          createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-          isRead: true,
-          data: { taskId: '3', assignedBy: 'Mike Chen' }
-        },
-        {
-          id: '5',
-          type: 'SESSION_COMPLETED',
-          title: 'Focus Session Complete',
-          message: 'You completed a 25-minute focus session on backend development',
-          createdAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(),
-          isRead: true,
-          data: { duration: 25, sessionType: 'FOCUS' }
-        }
-      ]);
+      setNotifications([]);
     } finally {
       setLoading(false);
     }

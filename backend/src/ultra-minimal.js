@@ -240,8 +240,27 @@ app.get('/api/users/me', async (req, res) => {
 // Notifications endpoint
 app.get('/api/notifications', async (req, res) => {
   try {
-    // Return empty array for now
-    res.json([]);
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    const { unreadOnly, limit } = req.query;
+    const take = Math.min(parseInt(limit, 10) || 20, 100);
+
+    const notifications = await prisma.notification.findMany({
+      where: {
+        userId,
+        ...(unreadOnly === 'true' && { isRead: false })
+      },
+      orderBy: { createdAt: 'desc' },
+      take
+    });
+
+    res.json({ notifications });
   } catch (error) {
     console.error('Notifications error:', error);
     res.status(500).json({ error: 'Failed to fetch notifications' });
@@ -1173,7 +1192,23 @@ app.post('/api/tasks/:id/auto-assign', async (req, res) => {
       }
     });
 
-    res.json({ 
+    if (updatedTask.assigneeId) {
+      try {
+        await prisma.notification.create({
+          data: {
+            userId: updatedTask.assigneeId,
+            type: 'TASK_ASSIGNED',
+            title: 'Task Assigned',
+            message: `"${updatedTask.title}" was auto-assigned to you`,
+            data: { taskId: updatedTask.id }
+          }
+        });
+      } catch (notifyError) {
+        console.error('Failed to create auto-assign notification:', notifyError);
+      }
+    }
+
+    res.json({
       task: updatedTask,
       message: `Task auto-assigned to ${updatedTask.assignee?.firstName || 'team member'}`
     });
@@ -2235,25 +2270,123 @@ app.put('/api/users/password', async (req, res) => {
 // Team endpoints
 app.get('/api/team/invitations/pending', async (req, res) => {
   try {
-    res.json([]);
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    const invitations = await prisma.projectInvitation.findMany({
+      where: { inviteeId: userId, status: 'PENDING' },
+      include: {
+        project: { select: { name: true, description: true } },
+        inviter: { select: { firstName: true, lastName: true } }
+      },
+      orderBy: { createdAt: 'desc' }
+    });
+
+    res.json({ invitations });
   } catch (error) {
     console.error('Pending invitations error:', error);
     res.status(500).json({ error: 'Failed to fetch pending invitations' });
   }
 });
 
+// "Colleagues" = anyone you share a project with, minus anyone you've removed/blocked.
 app.get('/api/team/colleagues', async (req, res) => {
   try {
-    res.json([]);
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    const myProjects = await prisma.project.findMany({
+      where: { OR: [{ ownerId: userId }, { members: { some: { userId } } }] },
+      select: { ownerId: true, members: { select: { userId: true } } }
+    });
+
+    const colleagueIds = new Set();
+    for (const project of myProjects) {
+      if (project.ownerId !== userId) colleagueIds.add(project.ownerId);
+      for (const member of project.members) {
+        if (member.userId !== userId) colleagueIds.add(member.userId);
+      }
+    }
+
+    const blocked = await prisma.colleagueRelation.findMany({
+      where: { fromUserId: userId, status: 'BLOCKED' },
+      select: { toUserId: true }
+    });
+    const blockedIds = new Set(blocked.map(b => b.toUserId));
+
+    const ids = [...colleagueIds].filter(id => !blockedIds.has(id));
+    const users = ids.length
+      ? await prisma.user.findMany({ where: { id: { in: ids } }, select: SAFE_USER_SELECT })
+      : [];
+
+    res.json({ colleagues: users.map(toUser => ({ toUser, connectedAt: new Date().toISOString() })) });
   } catch (error) {
     console.error('Colleagues error:', error);
     res.status(500).json({ error: 'Failed to fetch colleagues' });
   }
 });
 
+// Block a colleague so they stop showing up in your derived colleagues list above.
+app.delete('/api/team/colleagues/:colleagueId', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+    const { colleagueId } = req.params;
+
+    await prisma.colleagueRelation.upsert({
+      where: { fromUserId_toUserId: { fromUserId: userId, toUserId: colleagueId } },
+      update: { status: 'BLOCKED' },
+      create: { fromUserId: userId, toUserId: colleagueId, status: 'BLOCKED' }
+    });
+
+    res.json({ message: 'Colleague removed' });
+  } catch (error) {
+    console.error('Remove colleague error:', error);
+    res.status(500).json({ error: 'Failed to remove colleague' });
+  }
+});
+
 app.get('/api/team/projects/:projectId/members', async (req, res) => {
   try {
-    res.json([]);
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+    const { projectId } = req.params;
+
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, OR: [{ ownerId: userId }, { members: { some: { userId } } }] },
+      select: { id: true }
+    });
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found or access denied' });
+    }
+
+    const members = await prisma.projectMember.findMany({
+      where: { projectId },
+      include: { user: { select: SAFE_USER_SELECT } },
+      orderBy: { joinedAt: 'asc' }
+    });
+
+    res.json({ members });
   } catch (error) {
     console.error('Project members error:', error);
     res.status(500).json({ error: 'Failed to fetch project members' });
@@ -2340,9 +2473,24 @@ app.post('/api/team/invite', async (req, res) => {
       }
     });
 
-    res.status(201).json({ 
+    // Best-effort notification - a failure here shouldn't fail the invite itself
+    try {
+      await prisma.notification.create({
+        data: {
+          userId: invitedUser.id,
+          type: 'PROJECT_UPDATED',
+          title: 'Added to a project',
+          message: `You've been added to "${project.name}"`,
+          data: { projectId: project.id }
+        }
+      });
+    } catch (notifyError) {
+      console.error('Failed to create invite notification:', notifyError);
+    }
+
+    res.status(201).json({
       membership,
-      message: 'User added to project successfully' 
+      message: 'User added to project successfully'
     });
   } catch (error) {
     console.error('Team invite error:', error);
@@ -2461,6 +2609,20 @@ app.put('/api/team/projects/:projectId/members/:userId/role', async (req, res) =
 // Notification mark as read
 app.put('/api/notifications/:notificationId/read', async (req, res) => {
   try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+    const { notificationId } = req.params;
+
+    await prisma.notification.updateMany({
+      where: { id: notificationId, userId },
+      data: { isRead: true }
+    });
+
     res.json({ success: true });
   } catch (error) {
     console.error('Mark notification read error:', error);
@@ -2470,6 +2632,19 @@ app.put('/api/notifications/:notificationId/read', async (req, res) => {
 
 app.put('/api/notifications/read-all', async (req, res) => {
   try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    await prisma.notification.updateMany({
+      where: { userId, isRead: false },
+      data: { isRead: true }
+    });
+
     res.json({ success: true });
   } catch (error) {
     console.error('Mark all notifications read error:', error);

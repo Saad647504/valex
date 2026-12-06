@@ -308,7 +308,7 @@ export const notesAPI = {
     tags?: string[];
     projectId?: string;
   }) => apiRequest(`/api/notes/${noteId}`, {
-    method: 'PUT',
+    method: 'PATCH',
     body: JSON.stringify(noteData),
   }),
 
@@ -380,9 +380,9 @@ export const teamAPI = {
   sendInvitation: (projectId: string, inviteData: {
     email: string;
     role?: 'MEMBER' | 'ADMIN' | 'VIEWER';
-  }) => apiRequest(`/api/team/projects/${projectId}/invite`, {
+  }) => apiRequest('/api/team/invite', {
     method: 'POST',
-    body: JSON.stringify(inviteData),
+    body: JSON.stringify({ ...inviteData, projectId }),
   }),
 
   // Get project members

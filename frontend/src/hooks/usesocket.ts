@@ -73,11 +73,37 @@ export function useSocket() {
     return () => {}; // Return empty function if no socket
   };
 
+  const onTaskUpdated = (callback: (data: any) => void) => {
+    if (socketRef.current) {
+      socketRef.current.on('task-updated', callback);
+      return () => {
+        if (socketRef.current) {
+          socketRef.current.off('task-updated', callback);
+        }
+      };
+    }
+    return () => {}; // Return empty function if no socket
+  };
+
+  const onTaskDeleted = (callback: (data: any) => void) => {
+    if (socketRef.current) {
+      socketRef.current.on('task-deleted', callback);
+      return () => {
+        if (socketRef.current) {
+          socketRef.current.off('task-deleted', callback);
+        }
+      };
+    }
+    return () => {}; // Return empty function if no socket
+  };
+
   return {
     socket: socketRef.current,
     joinProject,
     leaveProject,
     onTaskCreated,
-    onTaskMoved
+    onTaskMoved,
+    onTaskUpdated,
+    onTaskDeleted
   };
 }

@@ -27,6 +27,7 @@ import { useProjects } from '@/contexts/projectcontext';
 import { taskAPI } from '@/lib/api';
 import { useTimer } from '@/contexts/timercontext';
 import { useNotifications } from '@/contexts/notificationcontext';
+import { useSocket } from '@/hooks/usesocket';
 import TaskSearch from '@/components/search/tasksearch';
 import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import TeamMembersModal from '@/components/team/teammembersmodal';
@@ -565,6 +566,31 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
       loadProject(projectId);
     }
   }, [projectId, loadProject]);
+
+  // Real-time sync: when anyone (including another browser/user) changes a
+  // task in this project, re-fetch so everyone converges on the same state.
+  // No conflict resolution - last write wins, same as a manual refresh.
+  const { joinProject, leaveProject, onTaskCreated, onTaskMoved, onTaskUpdated, onTaskDeleted } = useSocket();
+
+  useEffect(() => {
+    if (!projectId) return;
+
+    joinProject(projectId);
+    const refresh = () => loadProject(projectId);
+    const offCreated = onTaskCreated(refresh);
+    const offMoved = onTaskMoved(refresh);
+    const offUpdated = onTaskUpdated(refresh);
+    const offDeleted = onTaskDeleted(refresh);
+
+    return () => {
+      offCreated();
+      offMoved();
+      offUpdated();
+      offDeleted();
+      leaveProject(projectId);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   // Check if current user is project manager/owner (guarded)
   const isProjectManager = !!(

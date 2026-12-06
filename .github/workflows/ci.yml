@@ -35,16 +35,27 @@ jobs:
 
       - name: Backend typecheck
         working-directory: backend
-        run: npm run typecheck || npx tsc --noEmit --skipLibCheck || true
+        run: npm run typecheck
+
+      - name: Backend syntax check (the server that actually runs)
+        working-directory: backend
+        run: node --check src/ultra-minimal.js
 
       - name: Frontend typecheck
         working-directory: frontend
-        run: npx tsc --noEmit --skipLibCheck || true
+        run: npx tsc --noEmit --skipLibCheck
 
+      # TODO: drop the "|| true" once the lint-cleanup pass (unused
+      # imports/vars, no-explicit-any) lands - tracked in CHANGELOG.md.
+      # Until then this step is informational, not a gate.
       - name: Frontend lint
         working-directory: frontend
         run: npm run lint -- --no-inline-config --max-warnings=0 || true
 
       - name: Backend build
         working-directory: backend
-        run: npm run build || npx tsc
+        run: npm run build
+
+      - name: Frontend build
+        working-directory: frontend
+        run: npm run build

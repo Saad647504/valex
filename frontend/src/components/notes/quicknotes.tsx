@@ -829,7 +829,7 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
     tags: string[];
     color: string;
   }) => {
-    if (!editingNote) return;
+    if (!editingNote) throw new Error('No note selected for editing');
 
     try {
       await notesAPI.updateNote(editingNote.id, {

@@ -307,6 +307,8 @@ export const notesAPI = {
     color?: string;
     tags?: string[];
     projectId?: string;
+    isPinned?: boolean;
+    isStarred?: boolean;
   }) => apiRequest(`/api/notes/${noteId}`, {
     method: 'PATCH',
     body: JSON.stringify(noteData),

@@ -106,7 +106,7 @@ export default function SimplePeopleSearch({
     setLoadingMembers(true);
     try {
       const response = await teamAPI.getMembers(projectId);
-      const memberIds = new Set(response.members?.map((member: any) => member.user?.id || member.userId) || []);
+      const memberIds = new Set<string>(response.members?.map((member: any) => member.user?.id || member.userId) || []);
       setProjectMembers(memberIds);
     } catch (error) {
       console.error('Failed to load project members:', error);

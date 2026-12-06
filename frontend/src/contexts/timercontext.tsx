@@ -128,12 +128,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // If timer already running for this task, do not reset
-    if (selectedTask && selectedTask.id === task.id && (state === 'running' || state === 'overtime' || state === 'paused')) {
-      console.log('⏱️ SelectTask: Task already running, not resetting');
-      return;
-    }
-
     console.log('⏱️ SelectTask: Selecting task', task.title, 'preserveState:', preserveState);
     setSelectedTask(task);
     setTimeLeft(task.estimatedMinutes * 60);

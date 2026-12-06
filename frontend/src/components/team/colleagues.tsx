@@ -303,7 +303,9 @@ export default function Colleagues({ onBack }: { onBack?: () => void }) {
                         <h3 className="text-white font-medium">
                           {colleague.firstName} {colleague.lastName}
                         </h3>
-                        <UserCheck className="w-4 h-4 text-green-400" title="Colleague" />
+                        <span title="Colleague">
+                          <UserCheck className="w-4 h-4 text-green-400" />
+                        </span>
                       </div>
                       <p className="text-slate-400 text-sm">{colleague.email}</p>
                     </div>

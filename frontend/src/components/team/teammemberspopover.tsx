@@ -157,8 +157,8 @@ export default function TeamMembersPopover({
     return userRole === 'OWNER' || userRole === 'ADMIN';
   };
 
-  const currentUserRole = members.find(m => m.user.id === currentProject?.owner?.id)?.role || 
-                          (currentProject?.ownerId === members.find(m => m.id === 'owner')?.user.id ? 'OWNER' : '');
+  const currentUserRole = members.find(m => m.user.id === currentProject?.owner?.id)?.role ||
+                          (currentProject?.owner?.id === members.find(m => m.id === 'owner')?.user.id ? 'OWNER' : '');
 
   if (!isOpen) return null;
 

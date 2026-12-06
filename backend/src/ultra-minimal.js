@@ -47,13 +47,12 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error' });
 });
 
-// CORS setup
-const allowedOrigins = [
-  'http://localhost:3000',
-  'https://valex-delta.vercel.app',
-  'https://valex-frontend.vercel.app',
-  'https://valex-git-main-saabachaoui-1974s-projects.vercel.app'
-];
+// CORS setup - comma-separated origins from CORS_ORIGIN, e.g.
+// "https://myapp.vercel.app,http://localhost:3000"
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000')
+  .split(',')
+  .map(origin => origin.trim())
+  .filter(Boolean);
 
 app.use(cors({ 
   origin: allowedOrigins,

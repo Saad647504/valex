@@ -2725,9 +2725,9 @@ app.put('/api/team/projects/:projectId/members/:userId/role', async (req, res) =
     // Update the member's role
     const updatedMembership = await prisma.projectMember.update({
       where: {
-        projectId_userId: {
-          projectId,
-          userId
+        userId_projectId: {
+          userId,
+          projectId
         }
       },
       data: { role },

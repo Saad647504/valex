@@ -1595,20 +1595,6 @@ app.get('/api/sessions/active', async (req, res) => {
   }
 });
 
-app.get('/api/sessions/stats', async (req, res) => {
-  try {
-    res.json({
-      totalSessions: 0,
-      totalTime: 0,
-      averageSession: 0,
-      productivity: 0
-    });
-  } catch (error) {
-    console.error('Session stats error:', error);
-    res.status(500).json({ error: 'Failed to fetch session stats' });
-  }
-});
-
 app.post('/api/sessions/start', async (req, res) => {
   try {
     const jwt = require('jsonwebtoken');
@@ -1889,9 +1875,12 @@ app.get('/api/sessions/stats', async (req, res) => {
           ) / sessions.length)
         : 0,
       streak: await calculateStreak(userId),
-      sessionsToday: sessions.filter(s => 
+      sessionsToday: sessions.filter(s =>
         s.startedAt.toDateString() === new Date().toDateString()
       ).length,
+      productivityScore: sessions.length > 0
+        ? Math.round((sessions.filter(s => s.status === 'COMPLETED').length / sessions.length) * 100)
+        : 0,
       recentSessions: sessions.slice(0, 10)
     };
 

@@ -560,6 +560,8 @@ app.patch('/api/tasks/:id', async (req, res) => {
       }
     });
 
+    emitToProject(task.projectId, 'task-updated', { task });
+
     res.json({ task, message: 'Task updated successfully' });
 
   } catch (error) {
@@ -602,6 +604,8 @@ app.delete('/api/tasks/:id', async (req, res) => {
     await prisma.task.delete({
       where: { id }
     });
+
+    emitToProject(existingTask.projectId, 'task-deleted', { taskId: id });
 
     res.json({ message: 'Task deleted successfully' });
 

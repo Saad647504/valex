@@ -58,47 +58,12 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
     try {
       const response = await searchAPI.search(query, {
         includeProjects: activeTab === 'all' || activeTab === 'projects',
-        includeTasks: activeTab === 'all' || activeTab === 'tasks', 
+        includeTasks: activeTab === 'all' || activeTab === 'tasks',
         includeUsers: activeTab === 'all' || activeTab === 'users',
         includeNotes: activeTab === 'all' || activeTab === 'notes'
       });
 
-      // Mock results for demo - replace with actual API response structure
-      const mockResults: SearchResult[] = [
-        {
-          id: '1',
-          type: 'task',
-          title: 'User Authentication System',
-          description: 'Implement JWT authentication with refresh tokens',
-          projectName: 'Main Project'
-        },
-        {
-          id: '2', 
-          type: 'user',
-          title: 'Sarah Wilson',
-          subtitle: 'sarah.wilson@company.com',
-          description: 'Frontend Developer'
-        },
-        {
-          id: '3',
-          type: 'project',
-          title: 'E-commerce Platform',
-          description: 'Full-stack e-commerce solution with React and Node.js'
-        },
-        {
-          id: '4',
-          type: 'note',
-          title: 'Meeting Notes - Q4 Planning',
-          description: 'Discussed roadmap priorities and resource allocation'
-        }
-      ].filter(result => {
-        const matchesQuery = result.title.toLowerCase().includes(query.toLowerCase()) ||
-                           result.description?.toLowerCase().includes(query.toLowerCase());
-        const matchesTab = activeTab === 'all' || result.type === activeTab.slice(0, -1);
-        return matchesQuery && matchesTab;
-      });
-
-      setResults(mockResults);
+      setResults(response.results || []);
       saveRecentSearch(query);
 
     } catch (error) {

@@ -326,7 +326,93 @@ app.get('/api/analytics/project/key/:projectKey', async (req, res) => {
 // Search endpoints
 app.post('/api/search', async (req, res) => {
   try {
-    res.json([]);
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    const { query, includeProjects = true, includeTasks = true, includeUsers = true, includeNotes = true } = req.body;
+    const q = (query || '').trim();
+    if (q.length < 2) {
+      return res.json({ results: [] });
+    }
+
+    const myProjectsFilter = { OR: [{ ownerId: userId }, { members: { some: { userId } } }] };
+    const results = [];
+
+    if (includeTasks) {
+      const tasks = await prisma.task.findMany({
+        where: {
+          project: myProjectsFilter,
+          OR: [
+            { title: { contains: q, mode: 'insensitive' } },
+            { description: { contains: q, mode: 'insensitive' } }
+          ]
+        },
+        include: { project: { select: { name: true } } },
+        take: 10
+      });
+      results.push(...tasks.map(t => ({
+        id: t.id, type: 'task', title: t.title, description: t.description || undefined, projectName: t.project.name
+      })));
+    }
+
+    if (includeProjects) {
+      const projects = await prisma.project.findMany({
+        where: {
+          ...myProjectsFilter,
+          OR: [
+            { name: { contains: q, mode: 'insensitive' } },
+            { description: { contains: q, mode: 'insensitive' } }
+          ]
+        },
+        take: 10
+      });
+      results.push(...projects.map(p => ({
+        id: p.id, type: 'project', title: p.name, description: p.description || undefined
+      })));
+    }
+
+    if (includeUsers) {
+      const users = await prisma.user.findMany({
+        where: {
+          id: { not: userId },
+          isActive: true,
+          OR: [
+            { username: { contains: q, mode: 'insensitive' } },
+            { firstName: { contains: q, mode: 'insensitive' } },
+            { lastName: { contains: q, mode: 'insensitive' } },
+            { email: { contains: q, mode: 'insensitive' } }
+          ]
+        },
+        select: SAFE_USER_SELECT,
+        take: 10
+      });
+      results.push(...users.map(u => ({
+        id: u.id, type: 'user', title: `${u.firstName} ${u.lastName}`, subtitle: u.email
+      })));
+    }
+
+    if (includeNotes) {
+      const notes = await prisma.note.findMany({
+        where: {
+          userId,
+          OR: [
+            { title: { contains: q, mode: 'insensitive' } },
+            { content: { contains: q, mode: 'insensitive' } }
+          ]
+        },
+        take: 10
+      });
+      results.push(...notes.map(n => ({
+        id: n.id, type: 'note', title: n.title, description: n.content.slice(0, 100)
+      })));
+    }
+
+    res.json({ results });
   } catch (error) {
     console.error('Search error:', error);
     res.status(500).json({ error: 'Search failed' });
@@ -335,7 +421,76 @@ app.post('/api/search', async (req, res) => {
 
 app.post('/api/search/tasks', async (req, res) => {
   try {
-    res.json({ tasks: [], total: 0 });
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ error: 'No token provided' });
+    }
+    const token = authHeader.split(' ')[1];
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
+
+    const { projectId, filters = {}, page = 1, limit = 20 } = req.body;
+    if (!projectId) {
+      return res.status(400).json({ error: 'projectId is required' });
+    }
+
+    const project = await prisma.project.findFirst({
+      where: { id: projectId, OR: [{ ownerId: userId }, { members: { some: { userId } } }] },
+      select: { id: true }
+    });
+    if (!project) {
+      return res.status(404).json({ error: 'Project not found or access denied' });
+    }
+
+    const where = {
+      projectId,
+      ...(filters.query && {
+        OR: [
+          { title: { contains: filters.query, mode: 'insensitive' } },
+          { description: { contains: filters.query, mode: 'insensitive' } }
+        ]
+      }),
+      ...(filters.status?.length && { status: { in: filters.status } }),
+      ...(filters.priority?.length && { priority: { in: filters.priority } })
+    };
+
+    const [tasks, totalCount, statusCounts, priorityCounts, assigneeCounts] = await Promise.all([
+      prisma.task.findMany({
+        where,
+        include: {
+          assignee: { select: { id: true, firstName: true, lastName: true } },
+          column: { select: { name: true } },
+          _count: { select: { comments: true } }
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit
+      }),
+      prisma.task.count({ where }),
+      prisma.task.groupBy({ by: ['status'], where: { projectId }, _count: true }),
+      prisma.task.groupBy({ by: ['priority'], where: { projectId }, _count: true }),
+      prisma.task.groupBy({ by: ['assigneeId'], where: { projectId, assigneeId: { not: null } }, _count: true })
+    ]);
+
+    const assigneeUsers = assigneeCounts.length
+      ? await prisma.user.findMany({
+          where: { id: { in: assigneeCounts.map(a => a.assigneeId) } },
+          select: { id: true, firstName: true, lastName: true }
+        })
+      : [];
+
+    res.json({
+      tasks,
+      totalCount,
+      facets: {
+        statuses: statusCounts.map(s => ({ value: s.status, count: s._count })),
+        priorities: priorityCounts.map(p => ({ value: p.priority, count: p._count })),
+        assignees: assigneeCounts.map(a => {
+          const u = assigneeUsers.find(x => x.id === a.assigneeId);
+          return { id: a.assigneeId, name: u ? `${u.firstName} ${u.lastName}` : 'Unknown', count: a._count };
+        })
+      }
+    });
   } catch (error) {
     console.error('Task search error:', error);
     res.status(500).json({ error: 'Task search failed' });

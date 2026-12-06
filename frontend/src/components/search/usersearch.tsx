@@ -66,7 +66,7 @@ export default function UserSearch({
       setLoading(true);
       try {
         const response = await userAPI.searchUsers(query.trim());
-        const filteredUsers = response.users.filter(user => !excludeUserIds.includes(user.id));
+        const filteredUsers = response.users.filter((user: User) => !excludeUserIds.includes(user.id));
         setUsers(filteredUsers);
         setShowResults(true);
         setSelectedIndex(-1);

@@ -6,6 +6,7 @@ import { PerformanceProvider } from "@/contexts/performancecontext";
 import { ProjectProvider } from "@/contexts/projectcontext";
 import { TimerProvider } from "@/contexts/timercontext";
 import { NotificationProvider } from "@/contexts/notificationcontext";
+import WakingServerBanner from "@/components/shared/wakingserverbanner";
 
 const inter = Inter({ subsets: ["latin"] });
 const kalam = Kalam({ 
@@ -109,6 +110,7 @@ export default function RootLayout({
           />
         </div>
         
+        <WakingServerBanner />
         <PerformanceProvider>
           <AuthProvider>
             <ProjectProvider>

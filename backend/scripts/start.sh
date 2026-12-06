@@ -11,5 +11,5 @@ if ! npx prisma migrate deploy 1>/dev/null; then
 fi
 
 echo "[start] Launching server..."
-node dist/server.js
+node src/ultra-minimal.js
 

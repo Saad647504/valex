@@ -12,6 +12,8 @@ import { useTimer } from '@/contexts/timercontext';
 
 const josefinSans = Josefin_Sans({ subsets: ['latin'] });
 
+const AI_UNAVAILABLE_MESSAGE = "AI Assistant is currently unavailable. This usually means the OpenAI account is out of credits or the API key isn't configured - try again later.";
+
 interface AIAssistantProps {
   onBack?: () => void;
 }
@@ -277,28 +279,6 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
     }
   };
 
-  const simulateAIResponse = (userMessage: string): string => {
-    const lowerMessage = userMessage.toLowerCase();
-    
-    if (lowerMessage.includes('create') && lowerMessage.includes('task')) {
-      return `I'll help you create that task. Based on your request, I suggest:\n\n**Task: User Authentication Implementation**\n- Priority: HIGH\n- Estimated: 6-8 hours\n- Best assignee: John (has JWT experience)\n- Tags: security, backend, auth\n\nShall I create this task with these details?`;
-    }
-    
-    if (lowerMessage.includes('team') || lowerMessage.includes('workload')) {
-      return `Current team analysis:\n\n**Sarah Wilson** - 85% capacity (20h/24h)\n**John Doe** - 110% capacity (26h/24h) ⚠️\n**Mike Chen** - 60% capacity (14h/24h)\n\nRecommendation: Redistribute 2 tasks from John to Mike for better balance.`;
-    }
-    
-    if (lowerMessage.includes('optimize') || lowerMessage.includes('improve')) {
-      return `Here are 3 optimization opportunities:\n\n1. **Automate testing** - Save 4h/week\n2. **Parallelize API tasks** - Reduce bottlenecks\n3. **Code review workflow** - Faster merge cycles\n\nImplementing these could increase velocity by 18%.`;
-    }
-    
-    if (lowerMessage.includes('suggest') || lowerMessage.includes('ideas')) {
-      return `Task suggestions for your project:\n\n1. **API Rate Limiting** (4h, Medium)\n2. **Error Monitoring Setup** (3h, High)\n3. **Database Optimization** (6h, Medium)\n4. **User Onboarding Flow** (8h, High)\n5. **Mobile Responsive Design** (12h, Medium)\n\nWhich would you like me to create first?`;
-    }
-    
-    return `I understand you're asking about "${userMessage}". I can help with task creation, team analysis, project optimization, and workflow suggestions. Try asking me to create a task or analyze team performance.`;
-  };
-
   const sendMessage = async () => {
     if (!input.trim() || !user) return;
 
@@ -332,15 +312,12 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       setMessages(prev => [...prev, aiResponse]);
     } catch (error) {
       console.error('AI chat error:', error);
-      // Fallback to mock response on error
-      const aiResponse: Message = {
+      setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
-        type: 'assistant',
-        content: simulateAIResponse(currentInput),
+        type: 'system',
+        content: AI_UNAVAILABLE_MESSAGE,
         timestamp: new Date()
-      };
-      
-      setMessages(prev => [...prev, aiResponse]);
+      }]);
     } finally {
       setIsTyping(false);
     }
@@ -377,15 +354,12 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       setMessages(prev => [...prev, aiResponse]);
     } catch (error) {
       console.error('AI chat error:', error);
-      // Fallback to mock response on error
-      const aiResponse: Message = {
+      setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
-        type: 'assistant',
-        content: simulateAIResponse(prompt),
+        type: 'system',
+        content: AI_UNAVAILABLE_MESSAGE,
         timestamp: new Date()
-      };
-      
-      setMessages(prev => [...prev, aiResponse]);
+      }]);
     } finally {
       setIsTyping(false);
     }
@@ -410,39 +384,14 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       
     } catch (error) {
       console.error('Error handling insight action:', error);
-      
-      // Fallback response based on action type
-      let fallbackResponse = '';
-      
-      switch (action) {
-        case 'View detailed analytics':
-          fallbackResponse = `📊 **Analytics Overview:**\n\nI can help you access detailed analytics for your projects. The analytics dashboard provides insights into:\n\n• Task completion rates and trends\n• Team performance metrics\n• Project velocity tracking\n• Time estimation accuracy\n\nWould you like me to guide you to the analytics section?`;
-          break;
-          
-        case 'Redistribute tasks':
-        case 'Optimize team workflow':
-          fallbackResponse = `🔄 **Task Management:**\n\nI can help optimize your task distribution by:\n\n• Analyzing current workload across team members\n• Identifying bottlenecks in your workflow\n• Suggesting task reassignments\n• Recommending workflow improvements\n\nLet me know which specific aspect you'd like to focus on.`;
-          break;
-          
-        case 'Prioritize tasks':
-        case 'Prioritize projects':
-          fallbackResponse = `⚠️ **Priority Management:**\n\nI can assist with prioritization by:\n\n• Analyzing urgent vs important tasks\n• Reviewing project deadlines and dependencies\n• Suggesting priority reordering\n• Creating focused work plans\n\nWhat specific priorities would you like me to help organize?`;
-          break;
-          
-        default:
-          fallbackResponse = `🤖 **Action: ${action}**\n\nI'm ready to help you with "${action}". Based on your current projects and tasks, I can provide specific recommendations and actionable steps.\n\nWhat particular aspect would you like me to focus on?`;
-      }
-
-      const fallbackMessage: Message = {
+      setMessages(prev => [...prev, {
         id: Date.now().toString(),
-        type: 'assistant',
-        content: fallbackResponse,
+        type: 'system',
+        content: AI_UNAVAILABLE_MESSAGE,
         timestamp: new Date()
-      };
-      
-      setMessages(prev => [...prev, fallbackMessage]);
+      }]);
     }
-    
+
     setIsTyping(false);
   };
 

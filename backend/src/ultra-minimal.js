@@ -23,6 +23,50 @@ const prisma = new PrismaClient();
 const signToken = (userId) => jwt.sign({ userId }, process.env.JWT_SECRET);
 const verifyToken = (token) => jwt.verify(token, process.env.JWT_SECRET);
 
+// Shared OpenAI helper. Throws an error with aiUnavailable=true for
+// anything that means "AI just isn't usable right now" (no key
+// configured, quota exhausted, bad key, deprecated/missing model) so
+// routes can tell that apart from a genuine bug and degrade gracefully.
+const callOpenAI = async (messages, { maxTokens = 150, temperature = 0.7 } = {}) => {
+  if (!process.env.OPENAI_API_KEY) {
+    const err = new Error('AI_UNAVAILABLE');
+    err.aiUnavailable = true;
+    throw err;
+  }
+
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ model: 'gpt-4o-mini', messages, max_tokens: maxTokens, temperature })
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const code = body?.error?.code;
+    const type = body?.error?.type;
+    const unavailable = [401, 404, 429].includes(response.status)
+      || ['insufficient_quota', 'model_not_found', 'invalid_api_key', 'credit_balance_exhausted'].includes(code)
+      || type === 'insufficient_quota';
+    if (unavailable) {
+      const err = new Error('AI_UNAVAILABLE');
+      err.aiUnavailable = true;
+      throw err;
+    }
+    throw new Error('OpenAI API request failed');
+  }
+
+  const data = await response.json();
+  return data.choices[0]?.message?.content || '';
+};
+
+const AI_UNAVAILABLE_RESPONSE = {
+  error: 'AI_UNAVAILABLE',
+  message: 'AI features are temporarily unavailable. Please try again later.'
+};
+
 // Fields safe to send to clients - never include `password`
 const SAFE_USER_SELECT = {
   id: true,
@@ -1500,43 +1544,26 @@ app.post('/api/ai/chat', async (req, res) => {
       select: { name: true, description: true }
     });
 
-    // Call OpenAI API
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
+    const aiMessage = await callOpenAI([
+      {
+        role: 'system',
+        content: `You are a helpful AI assistant for a task management app called Valex. The user's name is ${user?.firstName || 'User'}. They have ${tasks.length} tasks and ${projects.length} projects. Be helpful, concise, and focus on productivity and task management. Keep responses under 150 words.`
       },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'system',
-            content: `You are a helpful AI assistant for a task management app called Valex. The user's name is ${user?.firstName || 'User'}. They have ${tasks.length} tasks and ${projects.length} projects. Be helpful, concise, and focus on productivity and task management. Keep responses under 150 words.`
-          },
-          {
-            role: 'user',
-            content: message
-          }
-        ],
-        max_tokens: 150,
-        temperature: 0.7
-      })
-    });
+      {
+        role: 'user',
+        content: message
+      }
+    ], { maxTokens: 150, temperature: 0.7 });
 
-    if (!response.ok) {
-      throw new Error('OpenAI API request failed');
-    }
-
-    const data = await response.json();
-    const aiMessage = data.choices[0]?.message?.content || 'Sorry, I could not process your request.';
-
-    res.json({ 
-      message: aiMessage,
+    res.json({
+      message: aiMessage || 'Sorry, I could not process your request.',
       timestamp: new Date().toISOString()
     });
 
   } catch (error) {
+    if (error.aiUnavailable) {
+      return res.status(503).json(AI_UNAVAILABLE_RESPONSE);
+    }
     console.error('AI chat error:', error);
     res.status(500).json({ error: 'AI chat failed' });
   }
@@ -1602,32 +1629,23 @@ Generate 5 task suggestions that are:
 
 Format as a simple list.`;
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [
-          {
-            role: 'user',
-            content: prompt
-          }
-        ],
-        max_tokens: 300,
-        temperature: 0.8
-      })
-    });
+    const fallbackSuggestions = [
+      "Add password reset functionality",
+      "Create project search and filtering",
+      "Set up automated testing pipeline",
+      "Implement real-time notifications",
+      "Add task priority system"
+    ];
 
-    if (!response.ok) {
-      throw new Error('OpenAI API request failed');
+    let aiResponse = '';
+    try {
+      aiResponse = await callOpenAI([{ role: 'user', content: prompt }], { maxTokens: 300, temperature: 0.8 });
+    } catch (aiError) {
+      if (!aiError.aiUnavailable) throw aiError;
+      // AI is down - degrade to the generic fallback list instead of an error.
+      return res.json({ suggestions: fallbackSuggestions, aiUnavailable: true });
     }
 
-    const data = await response.json();
-    const aiResponse = data.choices[0]?.message?.content || '';
-    
     // Parse the response into individual suggestions
     const suggestions = aiResponse
       .split('\n')
@@ -1636,19 +1654,7 @@ Format as a simple list.`;
       .filter(suggestion => suggestion.length > 10)
       .slice(0, 5);
 
-    // Fallback suggestions if AI fails
-    if (suggestions.length === 0) {
-      const fallbackSuggestions = [
-        "Add password reset functionality",
-        "Create project search and filtering", 
-        "Set up automated testing pipeline",
-        "Implement real-time notifications",
-        "Add task priority system"
-      ];
-      res.json({ suggestions: fallbackSuggestions });
-    } else {
-      res.json({ suggestions });
-    }
+    res.json({ suggestions: suggestions.length > 0 ? suggestions : fallbackSuggestions });
   } catch (error) {
     console.error('AI suggest tasks error:', error);
     res.status(500).json({ error: 'Failed to generate task suggestions' });
@@ -1677,26 +1683,15 @@ Description: ${description || 'No additional description'}
 
 Reply with ONLY a number (hours, may be a decimal like 1.5), nothing else.`;
 
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${process.env.OPENAI_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'gpt-4o-mini',
-        messages: [{ role: 'user', content: prompt }],
-        max_tokens: 10,
-        temperature: 0.3
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error('OpenAI API request failed');
+    let raw = '';
+    try {
+      raw = await callOpenAI([{ role: 'user', content: prompt }], { maxTokens: 10, temperature: 0.3 });
+    } catch (aiError) {
+      if (!aiError.aiUnavailable) throw aiError;
+      // AI is down - degrade to a sensible default estimate instead of an error.
+      return res.json({ analysis: { estimatedHours: 1 }, aiUnavailable: true });
     }
 
-    const data = await response.json();
-    const raw = data.choices[0]?.message?.content || '';
     const match = raw.match(/[\d.]+/);
     const estimatedHours = match ? parseFloat(match[0]) : 1;
 

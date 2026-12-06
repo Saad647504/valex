@@ -199,10 +199,13 @@ app.get('/api/projects', async (req, res) => {
     const decoded = verifyToken(token);
     const userId = decoded.userId;
     
-    // Fetch projects owned by the user
+    // Fetch projects the user owns OR is a member of
     const projects = await prisma.project.findMany({
       where: {
-        ownerId: userId
+        OR: [
+          { ownerId: userId },
+          { members: { some: { userId } } }
+        ]
       },
       include: {
         columns: {
@@ -830,11 +833,14 @@ app.get('/api/projects/:projectId', async (req, res) => {
     
     const { projectId } = req.params;
     
-    // Fetch project with full details
+    // Fetch project with full details - owner or member can access
     const project = await prisma.project.findFirst({
       where: {
         id: projectId,
-        ownerId: userId // Ensure user owns the project
+        OR: [
+          { ownerId: userId },
+          { members: { some: { userId } } }
+        ]
       },
       include: {
         columns: {
@@ -2559,6 +2565,7 @@ app.post('/api/team/invite', async (req, res) => {
     const { email, projectId, role = 'MEMBER' } = req.body;
 
     if (!email || !projectId) {
+      console.warn(`[team/invite] rejected: missing email or projectId (userId=${userId})`);
       return res.status(400).json({ error: 'Email and project ID are required' });
     }
 
@@ -2571,6 +2578,7 @@ app.post('/api/team/invite', async (req, res) => {
     });
 
     if (!project) {
+      console.warn(`[team/invite] rejected: userId=${userId} is not the owner of projectId=${projectId}`);
       return res.status(403).json({ error: 'Only project owners can invite members' });
     }
 
@@ -2581,6 +2589,7 @@ app.post('/api/team/invite', async (req, res) => {
     });
 
     if (!invitedUser) {
+      console.warn(`[team/invite] rejected: no user found for email=${email} (projectId=${projectId})`);
       return res.status(404).json({ error: 'User not found' });
     }
 
@@ -2593,6 +2602,7 @@ app.post('/api/team/invite', async (req, res) => {
     });
 
     if (existingMember) {
+      console.warn(`[team/invite] rejected: userId=${invitedUser.id} is already a member of projectId=${projectId}`);
       return res.status(400).json({ error: 'User is already a project member' });
     }
 
@@ -2614,6 +2624,8 @@ app.post('/api/team/invite', async (req, res) => {
         }
       }
     });
+
+    console.log(`[team/invite] success: userId=${invitedUser.id} added to projectId=${projectId} as ${role} (invited by userId=${userId})`);
 
     // Best-effort notification - a failure here shouldn't fail the invite itself
     try {
@@ -2663,11 +2675,13 @@ app.delete('/api/team/projects/:projectId/members/:userId', async (req, res) => 
     });
 
     if (!project) {
+      console.warn(`[team/remove-member] rejected: userId=${currentUserId} is not the owner of projectId=${projectId}`);
       return res.status(403).json({ error: 'Only project owners can remove members' });
     }
 
     // Don't allow removing the owner
     if (userId === currentUserId) {
+      console.warn(`[team/remove-member] rejected: owner userId=${currentUserId} tried to remove themselves from projectId=${projectId}`);
       return res.status(400).json({ error: 'Cannot remove project owner' });
     }
 
@@ -2679,6 +2693,7 @@ app.delete('/api/team/projects/:projectId/members/:userId', async (req, res) => 
       }
     });
 
+    console.log(`[team/remove-member] success: userId=${userId} removed from projectId=${projectId} (by owner userId=${currentUserId})`);
     res.json({ message: 'Member removed successfully' });
   } catch (error) {
     console.error('Remove member error:', error);
@@ -2702,6 +2717,7 @@ app.put('/api/team/projects/:projectId/members/:userId/role', async (req, res) =
     const { role } = req.body;
 
     if (!role || !['MEMBER', 'ADMIN'].includes(role)) {
+      console.warn(`[team/update-role] rejected: invalid role "${role}" requested by userId=${currentUserId} for projectId=${projectId}`);
       return res.status(400).json({ error: 'Valid role is required (MEMBER or ADMIN)' });
     }
 
@@ -2714,6 +2730,7 @@ app.put('/api/team/projects/:projectId/members/:userId/role', async (req, res) =
     });
 
     if (!project) {
+      console.warn(`[team/update-role] rejected: userId=${currentUserId} is not the owner of projectId=${projectId}`);
       return res.status(403).json({ error: 'Only project owners can change member roles' });
     }
 
@@ -2738,9 +2755,10 @@ app.put('/api/team/projects/:projectId/members/:userId/role', async (req, res) =
       }
     });
 
-    res.json({ 
+    console.log(`[team/update-role] success: userId=${userId} role set to ${role} in projectId=${projectId} (by owner userId=${currentUserId})`);
+    res.json({
       membership: updatedMembership,
-      message: 'Member role updated successfully' 
+      message: 'Member role updated successfully'
     });
   } catch (error) {
     console.error('Update member role error:', error);

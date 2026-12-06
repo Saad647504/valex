@@ -11,11 +11,6 @@ services:
     ports:
       - '5432:5432'
 
-  redis:
-    image: redis:7-alpine
-    ports:
-      - '6379:6379'
-
   backend:
     build:
       context: .
@@ -24,11 +19,9 @@ services:
       - backend/.env.example
     environment:
       DATABASE_URL: postgres://postgres:postgres@db:5432/valex?schema=public
-      REDIS_URL: redis://redis:6379
       NODE_ENV: production
     depends_on:
       - db
-      - redis
     ports:
       - '5001:5001'
 

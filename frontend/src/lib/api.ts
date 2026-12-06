@@ -26,11 +26,26 @@ export const getAuthToken = (): string | null => {
   return authToken;
 };
 
+// Free-tier backend hosts (e.g. Render) spin the server down after a period
+// of inactivity and take up to ~a minute to wake back up on the next
+// request. Rather than let that look like a hang or a broken app, flag any
+// request that's still pending past SLOW_REQUEST_MS so the UI can show a
+// "waking up the server" message instead of silence.
+export const SLOW_REQUEST_EVENT = 'api:slow-request';
+const SLOW_REQUEST_MS = 3000;
+let activeSlowRequests = 0;
+
+const setSlowRequestState = (slow: boolean) => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SLOW_REQUEST_EVENT, { detail: { slow } }));
+  }
+};
+
 // Generic API request helper
 const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
   const token = getAuthToken();
   const fullUrl = `${API_BASE}${endpoint}`;
-  
+
   const config: RequestInit = {
     headers: {
       'Content-Type': 'application/json',
@@ -39,6 +54,13 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     },
     ...options,
   };
+
+  let countedAsSlow = false;
+  const slowTimer = setTimeout(() => {
+    countedAsSlow = true;
+    activeSlowRequests += 1;
+    if (activeSlowRequests === 1) setSlowRequestState(true);
+  }, SLOW_REQUEST_MS);
 
   try {
     const isDev = typeof window !== 'undefined' && process.env.NODE_ENV !== 'production';
@@ -75,6 +97,12 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     // eslint-disable-next-line no-console
     console.error('API: Fetch failed:', fetchError);
     throw fetchError;
+  } finally {
+    clearTimeout(slowTimer);
+    if (countedAsSlow) {
+      activeSlowRequests -= 1;
+      if (activeSlowRequests === 0) setSlowRequestState(false);
+    }
   }
 };
 

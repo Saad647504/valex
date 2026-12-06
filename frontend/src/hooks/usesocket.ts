@@ -4,6 +4,13 @@ import { useAuth } from '@/contexts/authcontext';
 
 export function useSocket() {
   const socketRef = useRef<Socket | null>(null);
+  // Rooms we're supposed to be in. Socket.IO's built-in reconnection
+  // (on by default) gets us a new connection after the server wakes from
+  // a free-tier cold start or a network blip, but room membership doesn't
+  // survive a reconnect - the server sees it as a brand new socket. Track
+  // what we've joined so we can re-join automatically every time 'connect'
+  // fires, not just the first time.
+  const joinedProjectsRef = useRef<Set<string>>(new Set());
   const { token } = useAuth();
 
   useEffect(() => {
@@ -18,7 +25,10 @@ export function useSocket() {
     });
 
     socketRef.current.on('connect', () => {
-    if (process.env.NODE_ENV !== 'production') console.log('Connected to WebSocket server');
+      if (process.env.NODE_ENV !== 'production') console.log('Connected to WebSocket server');
+      joinedProjectsRef.current.forEach(projectId => {
+        socketRef.current?.emit('join-project', projectId);
+      });
     });
 
     socketRef.current.on('disconnect', () => {
@@ -38,12 +48,14 @@ export function useSocket() {
   }, [token]);
 
   const joinProject = (projectId: string) => {
+    joinedProjectsRef.current.add(projectId);
     if (socketRef.current) {
       socketRef.current.emit('join-project', projectId);
     }
   };
 
   const leaveProject = (projectId: string) => {
+    joinedProjectsRef.current.delete(projectId);
     if (socketRef.current) {
       socketRef.current.emit('leave-project', projectId);
     }

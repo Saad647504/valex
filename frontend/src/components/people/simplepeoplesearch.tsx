@@ -192,7 +192,7 @@ export default function SimplePeopleSearch({
     }
   };
 
-  const ownedProjects = projects.filter(project => project.ownerId === user?.id);
+  const ownedProjects = projects.filter(project => project.owner?.id === user?.id);
 
   // Show colleagues link
   const ColleaguesInfo = () => (

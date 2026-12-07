@@ -61,7 +61,7 @@ export default function CreateProjectModal({ isOpen, onClose, onProjectCreated }
         setSuccess(false);
         onClose();
         onProjectCreated?.();
-      }, 1500);
+      }, 1200);
 
     } catch (error: any) {
       console.error('Failed to create project:', error);
@@ -74,83 +74,79 @@ export default function CreateProjectModal({ isOpen, onClose, onProjectCreated }
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4">
-      <div className="w-full max-w-lg bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden">
-        <div className="flex justify-between items-center p-6 border-b border-slate-700">
+    <div className="fixed inset-0 bg-ink/20 flex items-center justify-center z-50 p-4">
+      <div className="w-full max-w-lg bg-surface border border-line rounded-card shadow-card overflow-hidden">
+        <div className="flex justify-between items-center p-6 border-b border-line">
           <div className="flex items-center gap-3">
-            <Plus className="w-5 h-5 text-cyan-400" />
-            <h2 className="text-xl text-white">Create New Project</h2>
+            <Plus className="w-5 h-5 text-muted" />
+            <h2 className="text-lg font-bold text-ink font-heading">New project</h2>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
+          <button onClick={onClose} aria-label="Close" className="text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent rounded-btn p-1">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {success ? (
           <div className="p-8 text-center">
-            <div className="w-16 h-16 bg-green-600 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Folder className="w-8 h-8 text-white" />
+            <div className="w-14 h-14 bg-pastel-mint rounded-full flex items-center justify-center mx-auto mb-4">
+              <Folder className="w-6 h-6 text-ink" />
             </div>
-            <h3 className="text-xl text-white mb-2">Project Created!</h3>
-            <p className="text-slate-400">Your new project is ready to go.</p>
+            <h3 className="text-base font-bold text-ink mb-1 font-heading">Project created</h3>
+            <p className="text-muted text-sm">Your new project is ready to go.</p>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="p-6 space-y-6">
-            {/* Project Name */}
+          <form onSubmit={handleSubmit} className="p-6 space-y-5">
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Project Name *
+              <label className="block text-sm font-medium text-ink mb-1.5">
+                Project name
               </label>
               <input
                 type="text"
                 value={projectName}
                 onChange={(e) => handleNameChange(e.target.value)}
                 placeholder="Enter project name"
-                className="w-full px-3 py-3 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
+                className="w-full px-3 py-2.5 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent"
                 required
                 maxLength={50}
               />
             </div>
 
-            {/* Project Key */}
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Project Key *
+              <label className="block text-sm font-medium text-ink mb-1.5">
+                Project key
               </label>
               <input
                 type="text"
                 value={projectKey}
                 onChange={(e) => setProjectKey(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10))}
                 placeholder="AUTO-GENERATED"
-                className="w-full px-3 py-3 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400"
+                className="w-full px-3 py-2.5 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent"
                 required
                 maxLength={10}
               />
-              <p className="text-xs text-slate-500 mt-1">
-                This will be used for task IDs (e.g., {projectKey || 'PROJ'}-1, {projectKey || 'PROJ'}-2)
+              <p className="text-xs text-muted mt-1.5">
+                Used for task IDs (e.g., {projectKey || 'PROJ'}-1, {projectKey || 'PROJ'}-2)
               </p>
             </div>
 
-            {/* Description */}
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                Description (Optional)
+              <label className="block text-sm font-medium text-ink mb-1.5">
+                Description <span className="text-muted font-normal">(optional)</span>
               </label>
               <textarea
                 value={projectDescription}
                 onChange={(e) => setProjectDescription(e.target.value)}
                 placeholder="What is this project about?"
-                className="w-full px-3 py-3 bg-slate-800 border border-slate-600 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400 resize-none"
+                className="w-full px-3 py-2.5 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent resize-none"
                 rows={3}
                 maxLength={200}
               />
             </div>
 
-            {/* Color Picker */}
             <div>
-              <label className="block text-sm font-medium text-slate-300 mb-2">
-                <Palette className="w-4 h-4 inline mr-1" />
-                Project Color
+              <label className="flex items-center gap-1.5 text-sm font-medium text-ink mb-2">
+                <Palette className="w-4 h-4" />
+                Color
               </label>
               <div className="flex gap-2 flex-wrap">
                 {PROJECT_COLORS.map((color) => (
@@ -158,8 +154,9 @@ export default function CreateProjectModal({ isOpen, onClose, onProjectCreated }
                     key={color}
                     type="button"
                     onClick={() => setProjectColor(color)}
-                    className={`w-8 h-8 rounded-full border-2 transition-all ${
-                      projectColor === color ? 'border-white scale-110' : 'border-slate-600 hover:border-slate-400'
+                    aria-label={`Select color ${color}`}
+                    className={`w-7 h-7 rounded-full duration transition-transform ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                      projectColor === color ? 'ring-2 ring-ink ring-offset-2 ring-offset-surface scale-110' : 'hover:scale-105'
                     }`}
                     style={{ backgroundColor: color }}
                   />
@@ -167,29 +164,28 @@ export default function CreateProjectModal({ isOpen, onClose, onProjectCreated }
               </div>
             </div>
 
-            {/* Buttons */}
-            <div className="flex gap-3 pt-4">
+            <div className="flex gap-3 pt-2">
               <button
                 type="button"
                 onClick={onClose}
-                className="flex-1 px-4 py-3 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors"
+                className="flex-1 px-4 py-2.5 rounded-btn border border-line text-ink text-sm font-medium duration transition-colors ease-smooth hover:bg-bg"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={loading || !projectName.trim() || !projectKey.trim()}
-                className="flex-1 px-4 py-3 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="flex-1 px-4 py-2.5 rounded-btn bg-ink text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     Creating...
                   </>
                 ) : (
                   <>
                     <Plus className="w-4 h-4" />
-                    Create Project
+                    Create project
                   </>
                 )}
               </button>

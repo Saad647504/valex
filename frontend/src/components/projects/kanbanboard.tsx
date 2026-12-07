@@ -2,9 +2,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Josefin_Sans } from 'next/font/google';
-import { X, Clock, User, Zap, Save, ArrowLeft, Trello, Users, Search, Trash2 } from 'lucide-react';
-import GithubBadge from '@/components/integrations/githubbadge';
+import { X, Clock, User, Zap, Save, ArrowLeft, Trello, Users, Search, Trash2, Inbox, FolderPlus, Loader2 } from 'lucide-react';
 import {
   DndContext,
   DragEndEvent,
@@ -29,10 +27,8 @@ import { useTimer } from '@/contexts/timercontext';
 import { useNotifications } from '@/contexts/notificationcontext';
 import { useSocket } from '@/hooks/usesocket';
 import TaskSearch from '@/components/search/tasksearch';
-import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import TeamMembersModal from '@/components/team/teammembersmodal';
-
-const josefinSans = Josefin_Sans({ subsets: ['latin'] });
+import Sidebar from '@/components/shared/sidebar';
 
 interface Task {
   id: string;
@@ -57,13 +53,22 @@ interface Column {
 
 // Priority options for tasks
 const PRIORITY_OPTIONS = [
-  { value: 'LOW', label: '🟢 Low', color: '#10b981' },
-  { value: 'MEDIUM', label: '🟡 Medium', color: '#f59e0b' },
-  { value: 'HIGH', label: '🟠 High', color: '#f97316' },
-  { value: 'URGENT', label: '🔴 Urgent', color: '#ef4444' }
+  { value: 'LOW', label: 'Low', color: '#10b981' },
+  { value: 'MEDIUM', label: 'Medium', color: '#f59e0b' },
+  { value: 'HIGH', label: 'High', color: '#f97316' },
+  { value: 'URGENT', label: 'Urgent', color: '#ef4444' }
 ];
 
-// Create Task Modal Component (matching QuickNotes design)
+// Pastel icon tile per column status - small accent only, not a large fill
+const COLUMN_PASTELS: { match: RegExp; bg: string }[] = [
+  { match: /done|complete|finished|closed/i, bg: 'bg-pastel-mint' },
+  { match: /progress|doing|active|working|wip/i, bg: 'bg-pastel-yellow' },
+  { match: /review/i, bg: 'bg-pastel-peach' },
+  { match: /cancel/i, bg: 'bg-pastel-gray' },
+];
+const columnPastel = (name: string) => COLUMN_PASTELS.find(p => p.match.test(name))?.bg || 'bg-pastel-lavender';
+
+// Create Task Modal Component
 function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
   isOpen: boolean;
   onClose: () => void;
@@ -74,11 +79,10 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
   const [description, setDescription] = useState('');
   const [estimatedMinutes, setEstimatedMinutes] = useState(25);
   const [assigneeId, setAssigneeId] = useState('');
-  const [priorityInput, setPriorityInput] = useState('');
   const [selectedPriority, setSelectedPriority] = useState(PRIORITY_OPTIONS[1].value);
   const [loading, setLoading] = useState(false);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
-  
+
   const { createTask, currentProject } = useProjects();
   const { user } = useAuth();
   const { error: notifyError } = useNotifications();
@@ -86,9 +90,8 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
   // Get available team members (project owner + project members)
   const getTeamMembers = () => {
     if (!currentProject) return [];
-    
+
     const members = [
-      // Project owner
       {
         id: currentProject.owner.id,
         firstName: currentProject.owner.firstName,
@@ -98,7 +101,6 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
       }
     ];
 
-    // Add project members if they exist
     if (currentProject.members) {
       currentProject.members.forEach((member: any) => {
         if (member.user && member.user.id !== currentProject.owner.id) {
@@ -117,8 +119,7 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
   };
 
   const teamMembers = getTeamMembers();
-  
-  // Check if current user is project manager/owner
+
   const isProjectManager = !!(
     user && currentProject?.owner && (
       user.id === currentProject.owner.id ||
@@ -129,22 +130,10 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
   );
 
   const handleSubmit = async () => {
-    // At least title or description is required
     if (!title.trim() && !description.trim()) return;
-    
+
     setLoading(true);
     try {
-      console.log('🚀 Creating task with data:', {
-        title: title || 'Untitled Task',
-        description,
-        projectId,
-        columnId,
-        assigneeId: assigneeId || undefined,
-        priority: selectedPriority,
-        estimatedMinutes,
-        useAI: true
-      });
-
       await createTask({
         title: title || 'Untitled Task',
         description,
@@ -155,8 +144,7 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
         estimatedMinutes,
         useAI: true
       });
-      
-      // Reset form
+
       setTitle('');
       setDescription('');
       setSelectedPriority(PRIORITY_OPTIONS[1].value);
@@ -164,28 +152,10 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
       setAssigneeId('');
       onClose();
     } catch (error: any) {
-      console.error('❌ Failed to create task:', error);
-      console.error('❌ Error details:', error.message, error.status, error.body);
+      console.error('Failed to create task:', error);
       notifyError('Create Task Failed', error?.body?.error || error.message || 'Unknown error', { variant: 'center', duration: 2600 });
     } finally {
       setLoading(false);
-    }
-  };
-
-  const addPriorityTag = () => {
-    if (priorityInput.trim() && PRIORITY_OPTIONS.find(p => p.label.toLowerCase().includes(priorityInput.trim().toLowerCase()))) {
-      const foundPriority = PRIORITY_OPTIONS.find(p => p.label.toLowerCase().includes(priorityInput.trim().toLowerCase()));
-      if (foundPriority) {
-        setSelectedPriority(foundPriority.value);
-      }
-      setPriorityInput('');
-    }
-  };
-
-  const handleKeyPress = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      addPriorityTag();
     }
   };
 
@@ -202,84 +172,73 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
     }
   }, [isProjectManager, user]);
 
-
-  // removed misplaced team size logic from CreateTaskModal
-
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-50"
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 bg-ink/20 flex items-center justify-center z-50 p-4"
     >
-      <motion.div 
-        initial={{ scale: 0.9, opacity: 0 }}
+      <motion.div
+        initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        exit={{ scale: 0.9, opacity: 0 }}
-        className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-hidden"
+        exit={{ scale: 0.98, opacity: 0 }}
+        transition={{ duration: 0.18 }}
+        className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto"
       >
-        <div className="ultra-glass-card p-6">
+        <div className="rounded-card border border-line bg-surface shadow-card p-6">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h2 className="text-xl font-light text-white mb-1">Create Task</h2>
-              <p className="text-slate-400 text-sm">Add a new task to your project</p>
+              <h2 className="text-lg font-bold text-ink font-heading">Create task</h2>
+              <p className="text-muted text-sm">Add a new task to this project</p>
             </div>
-            <button 
-              onClick={onClose} 
-              className="w-8 h-8 rounded-full bg-slate-700/50 hover:bg-slate-600/50 flex items-center justify-center text-slate-400 hover:text-white transition-all"
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="w-8 h-8 rounded-full bg-bg hover:bg-line/60 flex items-center justify-center text-muted hover:text-ink duration transition-colors ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           <div className="space-y-4">
-            <div>
-              <input
-                type="text"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-4 py-3 bg-transparent border-0 text-white placeholder-slate-400 text-lg font-light focus:outline-none"
-                placeholder="Task title (optional)"
-              />
-            </div>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className="w-full px-1 py-2 bg-transparent border-0 text-ink placeholder-muted text-lg font-semibold focus:outline-none"
+              placeholder="Task title (optional)"
+            />
 
-            <div className="border-t border-slate-600/30 pt-4">
-              <textarea
-                ref={descriptionRef}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                rows={8}
-                className="w-full px-4 py-3 bg-slate-800/30 border border-slate-600/40 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20 resize-none transition-all"
-                placeholder="Describe what needs to be done..."
-              />
-            </div>
+            <textarea
+              ref={descriptionRef}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={6}
+              className="w-full px-3 py-2.5 bg-bg border border-line rounded-card text-ink placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent resize-none"
+              placeholder="Describe what needs to be done..."
+            />
 
-            {/* Priority & Time Section */}
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-light text-slate-300 mb-3">
-                  <Zap className="w-4 h-4 inline mr-2" />
+                <label className="flex items-center gap-1.5 text-sm font-medium text-ink mb-2">
+                  <Zap className="w-4 h-4 text-muted" />
                   Priority
                 </label>
-                <div className="flex space-x-2">
+                <div className="flex flex-wrap gap-2">
                   {PRIORITY_OPTIONS.map((priorityOption) => (
                     <button
                       key={priorityOption.value}
+                      type="button"
                       onClick={() => setSelectedPriority(priorityOption.value)}
-                      className={`px-3 py-2 rounded-lg border-2 transition-all text-xs ${
-                        selectedPriority === priorityOption.value 
-                          ? 'border-white scale-105 text-white' 
-                          : 'border-transparent hover:scale-105 text-slate-400 hover:text-white'
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-btn border text-xs font-medium duration transition-colors ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        selectedPriority === priorityOption.value
+                          ? 'border-ink text-ink'
+                          : 'border-line text-muted hover:text-ink'
                       }`}
-                      style={{ 
-                        backgroundColor: selectedPriority === priorityOption.value 
-                          ? `${priorityOption.color}20` 
-                          : 'transparent',
-                        borderColor: selectedPriority === priorityOption.value 
-                          ? priorityOption.color 
-                          : 'transparent'
-                      }}
                     >
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: priorityOption.color }} />
                       {priorityOption.label}
                     </button>
                   ))}
@@ -287,9 +246,9 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
               </div>
 
               <div>
-                <label className="block text-sm font-light text-slate-300 mb-3">
-                  <Clock className="w-4 h-4 inline mr-2" />
-                  Estimated Time (minutes)
+                <label className="flex items-center gap-1.5 text-sm font-medium text-ink mb-2">
+                  <Clock className="w-4 h-4 text-muted" />
+                  Estimate (minutes)
                 </label>
                 <input
                   type="number"
@@ -297,71 +256,69 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
                   onChange={(e) => setEstimatedMinutes(Number(e.target.value))}
                   min="5"
                   max="480"
-                  className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 text-sm"
+                  className="w-full px-3 py-2 bg-bg border border-line rounded-btn text-ink focus:outline-none focus:ring-2 focus:ring-accent text-sm"
                   placeholder="25"
                 />
               </div>
             </div>
 
-            {/* Assignment Section */}
             {isProjectManager && teamMembers.length > 0 && (
               <div>
-                <label className="block text-sm font-light text-slate-300 mb-3">
-                  <User className="w-4 h-4 inline mr-2" />
-                  Assign To
+                <label className="flex items-center gap-1.5 text-sm font-medium text-ink mb-2">
+                  <User className="w-4 h-4 text-muted" />
+                  Assign to
                 </label>
                 <select
                   value={assigneeId}
                   onChange={(e) => setAssigneeId(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white focus:outline-none focus:border-cyan-400/60 text-sm"
+                  className="w-full px-3 py-2 bg-bg border border-line rounded-btn text-ink focus:outline-none focus:ring-2 focus:ring-accent text-sm"
                   title="Pick a teammate or let AI choose"
                   aria-label="Assign task to teammate or AI"
                 >
-                  <option value="">🤖 Let AI choose (recommended)</option>
+                  <option value="">Let AI choose (recommended)</option>
                   {teamMembers.map((member) => (
                     <option key={member.id} value={member.id}>
-                      👤 {member.firstName} {member.lastName} ({member.role.toLowerCase()})
+                      {member.firstName} {member.lastName} ({member.role.toLowerCase()})
                     </option>
                   ))}
                 </select>
-                <div className="mt-2 text-[11px] text-slate-400 flex items-center gap-1">
-                  <Zap className="w-3 h-3 text-emerald-400" />
+                <div className="mt-2 text-xs text-muted flex items-center gap-1">
+                  <Zap className="w-3 h-3" />
                   AI balances workload and context to pick the best assignee.
                 </div>
               </div>
             )}
 
-            {/* Self-assignment for non-managers */}
             {!isProjectManager && user && (
-              <div className="bg-slate-700/30 border border-slate-600/40 rounded-lg p-3">
-                <div className="flex items-center space-x-2 text-sm text-slate-300">
-                  <User className="w-4 h-4" />
+              <div className="bg-bg border border-line rounded-btn p-3">
+                <div className="flex items-center gap-2 text-sm text-ink">
+                  <User className="w-4 h-4 text-muted" />
                   <span>Assigned to: {user.firstName} {user.lastName}</span>
                 </div>
               </div>
             )}
 
-            <div className="flex justify-end space-x-3 pt-4 border-t border-slate-600/30">
+            <div className="flex justify-end gap-3 pt-4 border-t border-line">
               <button
                 onClick={onClose}
-                className="px-4 py-2 text-slate-400 hover:text-white transition-colors"
+                className="px-4 py-2 rounded-btn text-sm font-medium text-muted hover:text-ink duration transition-colors ease-smooth"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={loading || (!title.trim() && !description.trim())}
-                className="px-6 py-2 bg-gradient-to-r from-green-500 to-cyan-600 hover:from-green-400 hover:to-cyan-500 disabled:from-slate-600 disabled:to-slate-600 text-white rounded-lg transition-all font-light flex items-center space-x-2"
+                className="px-5 py-2 rounded-btn bg-ink text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
               >
                 {loading ? (
                   <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
                     <span>Creating...</span>
                   </>
                 ) : (
                   <>
                     <Save className="w-4 h-4" />
-                    <span>Create Task</span>
+                    <span>Create task</span>
                   </>
                 )}
               </button>
@@ -399,9 +356,9 @@ function TaskCard({ task, onDelete }: { task: Task; onDelete: (taskId: string) =
     switch (priority.toLowerCase()) {
       case 'urgent': return 'bg-red-500';
       case 'high': return 'bg-orange-500';
-      case 'medium': return 'bg-yellow-500';
-      case 'low': return 'bg-green-500';
-      default: return 'bg-slate-500';
+      case 'medium': return 'bg-amber-500';
+      case 'low': return 'bg-emerald-500';
+      default: return 'bg-muted';
     }
   };
 
@@ -433,68 +390,55 @@ function TaskCard({ task, onDelete }: { task: Task; onDelete: (taskId: string) =
       ref={setNodeRef}
       style={style}
       {...attributes}
-      className={`bg-slate-800/40 border border-slate-700/50 rounded-xl p-4 text-left hover:border-slate-600/50 transition-all duration-150 cursor-grab active:cursor-grabbing group relative ${
-        isDragging ? 'opacity-80 rotate-2 scale-105' : ''
+      className={`bg-surface border border-line rounded-card p-4 text-left hover:border-ink/20 duration transition-[border-color,transform,opacity] ease-smooth cursor-grab active:cursor-grabbing group relative ${
+        isDragging ? 'opacity-80 rotate-1 scale-[1.02]' : ''
       }`}
     >
-      <div {...listeners} className="flex items-start gap-4">
-        <div className={`w-1.5 h-1.5 rounded-full mt-2.5 ${getPriorityIndicator(task.priority)}`} />
+      <div {...listeners} className="flex items-start gap-3">
+        <div className={`w-1.5 h-1.5 rounded-full mt-2 flex-shrink-0 ${getPriorityIndicator(task.priority)}`} />
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-light text-slate-500 uppercase tracking-wide">
-              {task.key}
-            </span>
-          </div>
-          <h3 className="text-white font-light group-hover:text-cyan-400 transition-colors text-sm mb-2">
+          <span className="text-xs font-medium text-muted uppercase tracking-wide">
+            {task.key}
+          </span>
+          <h3 className="text-ink font-medium text-sm mt-0.5 mb-1.5">
             {task.title}
           </h3>
           {task.description && (
-            <p className="text-slate-500 text-xs font-light line-clamp-2 mb-2">
+            <p className="text-muted text-xs line-clamp-2 mb-1.5">
               {task.description}
             </p>
           )}
           {task.assignee && (
-            <div className="text-xs text-slate-500 font-light">
+            <div className="text-xs text-muted">
               {task.assignee.firstName} {task.assignee.lastName}
             </div>
           )}
         </div>
       </div>
-      
-      {/* Action Buttons */}
+
       <button
         onClick={handleDelete}
-        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 p-1 rounded-md bg-red-900/20 hover:bg-red-900/40 text-red-400 hover:text-red-300 transition-all duration-150"
-        title="Delete task"
+        aria-label="Delete task"
+        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded-btn text-muted hover:text-red-600 hover:bg-red-50 duration transition-colors ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
       >
-        <Trash2 className="w-3 h-3" />
+        <Trash2 className="w-3.5 h-3.5" />
       </button>
-      {/* AI auto-assign is available for solo and group projects */}
-      <>
-        <button
-          onClick={handleAutoAssign}
-          className="absolute top-2 right-9 opacity-0 group-hover:opacity-100 p-1 rounded-md bg-emerald-900/20 hover:bg-emerald-900/40 text-emerald-400 hover:text-emerald-300 transition-all duration-150"
-          title={isSoloProject ? 'Assign to you with AI' : 'Reassign with AI'}
-          aria-label={isSoloProject ? 'Assign to me with AI' : 'Reassign with AI'}
-        >
-          <Zap className="w-3 h-3" />
-        </button>
-        {/* Subtle AI label shown when hovering the card to make the intent obvious */}
-        <span
-          className="absolute top-2 right-16 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 opacity-0 group-hover:opacity-100 transition-opacity"
-          title={isSoloProject ? 'Only you in this project — AI assigns to you' : 'AI balances workload and context'}
-        >
-          AI
-        </span>
-      </>
+      <button
+        onClick={handleAutoAssign}
+        aria-label={isSoloProject ? 'Assign to me with AI' : 'Reassign with AI'}
+        title={isSoloProject ? 'Assign to you with AI' : 'Reassign with AI'}
+        className="absolute top-2 right-9 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded-btn text-muted hover:text-ink hover:bg-pastel-yellow duration transition-colors ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <Zap className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 }
 
 // Droppable Column Component
-function KanbanColumn({ column, currentProject, onOpenTaskModal, onDeleteTask }: { 
-  column: Column; 
-  currentProject: any; 
+function KanbanColumn({ column, onOpenTaskModal, onDeleteTask }: {
+  column: Column;
+  currentProject: any;
   onOpenTaskModal: (columnId: string) => void;
   onDeleteTask: (taskId: string) => void;
 }) {
@@ -508,23 +452,25 @@ function KanbanColumn({ column, currentProject, onOpenTaskModal, onDeleteTask }:
   const taskIds = column.tasks.map(task => task.id);
 
   return (
-    <div 
+    <div
       ref={setNodeRef}
-      className={`w-full md:min-w-0 rounded-xl p-4 transition-all duration-150 backdrop-blur ${
-        isOver ? 'bg-slate-800/60 border-2 border-slate-600/50' : 'bg-slate-800/40 border border-slate-700/50'
+      className={`w-full md:min-w-0 rounded-card p-4 duration transition-colors ease-smooth ${
+        isOver ? 'bg-bg border-2 border-ink/20' : 'bg-surface border border-line'
       }`}
     >
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="font-light text-white">{column.name}</h3>
-        <div className="flex items-center space-x-2">
-          <span className="text-xs text-slate-500 font-light">{column.tasks.length}</span>
-          <button
-            onClick={() => onOpenTaskModal(column.id)}
-            className="w-6 h-6 bg-slate-700/50 text-slate-400 rounded-full flex items-center justify-center hover:bg-slate-600/50 hover:text-white transition-all duration-150 text-xs"
-          >
-            +
-          </button>
-        </div>
+      <div className="flex items-center gap-2 mb-4">
+        <span className={`h-5 w-5 rounded-btn flex-shrink-0 ${columnPastel(column.name)}`} />
+        <h3 className="font-semibold text-ink text-sm">{column.name}</h3>
+        <span className="rounded-full bg-pastel-gray px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+          {column.tasks.length}
+        </span>
+        <button
+          onClick={() => onOpenTaskModal(column.id)}
+          aria-label={`Add task to ${column.name}`}
+          className="ml-auto w-6 h-6 bg-bg text-muted rounded-full flex items-center justify-center hover:bg-line/60 hover:text-ink duration transition-colors ease-smooth text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+        >
+          +
+        </button>
       </div>
 
       <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
@@ -532,11 +478,11 @@ function KanbanColumn({ column, currentProject, onOpenTaskModal, onDeleteTask }:
           {column.tasks.map((task) => (
             <TaskCard key={task.id} task={task} onDelete={onDeleteTask} />
           ))}
-          
+
           {column.tasks.length === 0 && (
-            <div className="text-center py-8 text-slate-500 text-xs border-2 border-dashed border-slate-700/50 rounded-xl bg-slate-800/20 transition-all duration-150 hover:border-slate-600/50">
-              <div className="text-lg mb-2 opacity-50">📋</div>
-              <div className="font-light">Drop tasks here</div>
+            <div className="text-center py-8 text-muted text-xs border-2 border-dashed border-line rounded-card duration transition-colors ease-smooth">
+              <Inbox className="w-5 h-5 mx-auto mb-2 opacity-50" />
+              <div>Drop tasks here</div>
             </div>
           )}
         </div>
@@ -548,16 +494,15 @@ function KanbanColumn({ column, currentProject, onOpenTaskModal, onDeleteTask }:
 export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?: () => void; projectId?: string; onNavigate?: (view: string, projectId?: string) => void }) {
   // ALL HOOKS MUST BE AT THE TOP BEFORE ANY EARLY RETURNS
   const { user } = useAuth();
-  const { projects, currentProject, loading, loadProject, loadProjects, createProject } = useProjects();
-  const { selectTask, startTimer, selectTaskAndStart, state, markDone, selectedTask, checkAndClearDeletedTask } = useTimer() as any;
+  const { currentProject, loading, loadProject, createProject } = useProjects();
+  const { selectTaskAndStart, markDone, selectedTask, checkAndClearDeletedTask } = useTimer() as any;
   const { info, error: notifyError } = useNotifications();
-  
+
   const [activeTask, setActiveTask] = useState<Task | null>(null);
   const [showSearch, setShowSearch] = useState(false);
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [selectedColumnId, setSelectedColumnId] = useState('');
-  const [projectLoading, setProjectLoading] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; title: string } | null>(null);
 
   // Load project when component mounts
@@ -609,7 +554,6 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
     })
   );
 
-  // Handle opening task creation modal
   const handleOpenTaskModal = (columnId: string) => {
     setSelectedColumnId(columnId);
     setShowTaskModal(true);
@@ -629,7 +573,6 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
     if (!deleteConfirm) return;
     const taskId = deleteConfirm.id;
     try {
-      // Clear from timer if it's currently selected
       checkAndClearDeletedTask(taskId);
       await taskAPI.deleteTask(taskId);
       if (currentProject) await loadProject(currentProject.id);
@@ -642,112 +585,45 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
     }
   };
 
-  // Load projects and auto-select first one if none selected
-  // Projects are now loaded automatically by ProjectProvider, no need to load here
-
   // Check if user is logged in
   if (!user) {
     return (
-      <div className={`min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 relative ${josefinSans.className}`}>
-        <BackgroundAnimation />
-        
-        <div className="relative z-10">
-          <div className="flex items-center justify-between p-6">
-            <h1 className="text-2xl font-light text-white">Kanban Board</h1>
-            {onBack && (
-              <button
-                onClick={onBack}
-                className="flex items-center gap-2 bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 text-white px-4 py-2 rounded-lg hover:bg-slate-700/50"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back
-              </button>
-            )}
-          </div>
-          
-          <div className="max-w-md mx-auto mt-20 p-6">
-            <div className="bg-slate-900/60 backdrop-blur-xl p-8 rounded-2xl border border-slate-700/50 text-center">
-              <Trello className="w-16 h-16 text-cyan-400 mx-auto mb-4" />
-              <h2 className="text-xl font-light text-white mb-4">Kanban Board</h2>
-              <p className="text-gray-300 mb-6 leading-relaxed">
-                Sign in to access your project board, manage tasks with drag-and-drop, and collaborate with your team.
-              </p>
-              <button
-                onClick={() => {
-                  if (onNavigate) {
-                    onNavigate('login');
-                  } else if (onBack) {
-                    onBack();
-                  }
-                }}
-                className="bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-6 py-3 rounded-lg font-light hover:from-cyan-600 hover:to-blue-700 transition-all duration-200"
-              >
-                Sign In to Manage Tasks
-              </button>
-            </div>
-          </div>
+      <div className="min-h-screen bg-bg">
+        <div className="max-w-md mx-auto mt-24 px-6 text-center">
+          <Trello className="w-10 h-10 text-muted mx-auto mb-4" />
+          <h2 className="text-xl font-bold text-ink mb-2 font-heading">Kanban Board</h2>
+          <p className="text-muted mb-6 text-sm leading-relaxed">
+            Sign in to access your project board and collaborate with your team.
+          </p>
+          <button
+            onClick={() => (onNavigate ? onNavigate('login') : onBack?.())}
+            className="rounded-btn bg-ink px-5 py-2.5 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+          >
+            Sign in
+          </button>
         </div>
       </div>
     );
   }
 
-
-  // If we're navigating to a specific project, but the currentProject
-  // hasn't updated yet (or is from a different project), show a safe loader.
-  if (projectId && currentProject?.id !== projectId) {
+  // If we're navigating to a specific project, but currentProject hasn't
+  // updated yet (or is from a different project), show a safe loader.
+  if ((projectId && currentProject?.id !== projectId) || !currentProject) {
     return (
-      <div className={`min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 relative ${josefinSans.className}`}>
-        <BackgroundAnimation />
-        
-        <div className="relative z-10">
-          <div className="flex items-center justify-between p-6">
-            <h1 className="text-2xl font-light text-white">Kanban Board</h1>
-            {onBack && (
-              <button
-                onClick={onBack}
-                className="flex items-center gap-2 bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 text-white px-4 py-2 rounded-lg hover:bg-slate-700/50"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Back
-              </button>
-            )}
-          </div>
-          
-          <div className="max-w-md mx-auto mt-20 p-6">
-            <div className="bg-slate-900/60 backdrop-blur-xl p-8 rounded-2xl border border-slate-700/50 text-center">
-              <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <h2 className="text-xl font-light text-white mb-2">Loading Project</h2>
-              <p className="text-slate-400">Preparing your board...</p>
-            </div>
+      <div className="flex min-h-screen bg-bg">
+        <Sidebar onNavigate={onNavigate || (() => {})} activeProjectId={projectId} />
+        <div className="flex-1 flex items-center justify-center">
+          <div className="flex items-center gap-3 text-muted text-sm">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            Loading project...
           </div>
         </div>
       </div>
     );
   }
-
-  // Guard: if currentProject is still null (initial load), show loader
-  if (!currentProject) {
-    return (
-      <div className={`min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 relative ${josefinSans.className}`}>
-        <BackgroundAnimation />
-        <div className="relative z-10">
-          <div className="max-w-md mx-auto mt-20 p-6">
-            <div className="bg-slate-900/60 backdrop-blur-xl p-8 rounded-2xl border border-slate-700/50 text-center">
-              <div className="w-8 h-8 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <h2 className="text-xl font-light text-white mb-2">Loading Project</h2>
-              <p className="text-slate-400">Preparing your board...</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  // sensors already declared above to satisfy Rules of Hooks
 
   const handleDragStart = (event: DragStartEvent) => {
     const { active } = event;
-    
     const task = findTaskById(active.id as string);
     setActiveTask(task);
   };
@@ -765,18 +641,15 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
     const targetColumn = findColumnById(overId) || findColumnByTaskId(overId);
 
     if (!sourceColumn || !targetColumn) return;
-    
-    // Build target list and compute insertion index/position
+
     const isOverTask = !!findTaskById(overId);
-    // Remove the active task from the target tasks if it exists there already
     const targetTasksFiltered = (targetColumn.tasks || []).filter(t => t.id !== taskId);
-    let insertIndex = targetTasksFiltered.length; // default to end
+    let insertIndex = targetTasksFiltered.length;
     if (isOverTask) {
       const idx = targetTasksFiltered.findIndex(t => t.id === overId);
-      if (idx >= 0) insertIndex = idx; // insert before the hovered task
+      if (idx >= 0) insertIndex = idx;
     }
 
-    // Compute new position using neighbor positions
     const prevTask = insertIndex > 0 ? targetTasksFiltered[insertIndex - 1] : undefined;
     const nextTask = insertIndex < targetTasksFiltered.length ? targetTasksFiltered[insertIndex] : undefined;
     const EPS = 1e-4;
@@ -784,14 +657,13 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
     if (prevTask && prevTask.position != null && nextTask && nextTask.position != null) {
       newPosition = (prevTask.position + nextTask.position) / 2;
       if (!isFinite(newPosition) || Math.abs(prevTask.position - nextTask.position) < EPS) {
-        newPosition = prevTask.position + EPS; // avoid equal positions
+        newPosition = prevTask.position + EPS;
       }
     } else if (prevTask && prevTask.position != null) {
       newPosition = prevTask.position + 1;
     } else if (nextTask && nextTask.position != null) {
       newPosition = nextTask.position - 1;
     } else {
-      // Empty column or no neighbors
       newPosition = 1;
     }
 
@@ -802,7 +674,6 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
         fromColumn: sourceColumn.id
       });
 
-      // If moved into an "In Progress" column, start the timer in background
       const targetName = (targetColumn.name || '').toLowerCase();
       const targetNameNormalized = targetName.replace(/\s|-/g, '');
       const movedToInProgress = (
@@ -820,19 +691,10 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
         targetName.includes('finished') ||
         targetName.includes('closed')
       );
-      // Prefer server-confirmed status; fallback to alias match
       const serverInProgress = moveRes?.task?.status === 'IN_PROGRESS';
-      if (process.env.NODE_ENV !== 'production') console.log('🎯 Task move result:', {
-        taskId,
-        targetColumnName: targetColumn.name,
-        serverInProgress,
-        movedToInProgress,
-        shouldStartTimer: serverInProgress || movedToInProgress
-      });
-      
+
       if (serverInProgress || movedToInProgress) {
         const task = findTaskById(taskId);
-        if (process.env.NODE_ENV !== 'production') console.log('🎯 Starting timer for task:', task?.title);
         if (task && currentProject) {
           const toMinutesByPriority = (p: string | undefined) => {
             const v = (p || '').toUpperCase();
@@ -852,43 +714,35 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
             status: 'in-progress',
             priority: (task.priority || 'MEDIUM').toLowerCase() as any,
           };
-          
+
           try {
-            if (process.env.NODE_ENV !== 'production') console.log('🎯 Starting timer with selectTaskAndStart...');
             await selectTaskAndStart(taskData as any);
-            if (process.env.NODE_ENV !== 'production') {
-              console.log('🎯 Timer started successfully!');
-              console.log('🎯 Showing notification...');
-            }
             info('Timer Started', `"${task.title}" started in Focus Timer`);
-            if (process.env.NODE_ENV !== 'production') console.log('🎯 Notification called');
           } catch (e: any) {
-            console.error('🎯 Failed to start timer:', e);
+            console.error('Failed to start timer:', e);
             notifyError('Failed to Start Timer', e?.message || 'Could not start focus session');
           }
         }
       }
 
-      // If moved to Done and this task is currently being timed, finalize it
       if (movedToDone && selectedTask && selectedTask.id === taskId) {
         try {
           await markDone();
           info('Task Completed', 'Focus session ended for the completed task');
         } catch (e) {
-          if (process.env.NODE_ENV !== 'production') console.error('Failed to end focus session on Done move:', e);
+          console.error('Failed to end focus session on Done move:', e);
         }
       }
 
       await loadProject(currentProject.id);
     } catch (error: any) {
-      if (process.env.NODE_ENV !== 'production') console.error('Failed to move task:', error);
+      console.error('Failed to move task:', error);
       notifyError('Move Failed', error?.message || 'Could not move task');
     }
   };
 
   const findTaskById = (taskId: string): Task | null => {
     if (!currentProject) return null;
-    
     for (const column of (currentProject?.columns ?? [])) {
       const task = column.tasks.find(task => task.id === taskId);
       if (task) return task;
@@ -898,7 +752,6 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
 
   const findColumnByTaskId = (taskId: string) => {
     if (!currentProject) return null;
-    
     return (currentProject?.columns ?? []).find(column =>
       column.tasks.some(task => task.id === taskId)
     );
@@ -906,159 +759,73 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
 
   const findColumnById = (columnId: string) => {
     if (!currentProject) return null;
-    
     return (currentProject.columns ?? []).find(column => column.id === columnId);
   };
 
   if (loading) {
     return (
-      <div className={`min-h-screen bg-slate-900 relative overflow-hidden ${josefinSans.className}`}>
-        <BackgroundAnimation />
-        <div className="relative z-20">
-          {/* Header */}
-          <div className="relative z-10 border-b border-slate-700/30 bg-black/90 backdrop-blur-xl">
-            <div className="max-w-7xl mx-auto px-4 h-12 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                {onBack && (
-                  <motion.button 
-                    whileHover={{ x: -2 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={onBack}
-                    className="flex items-center gap-2 text-slate-400 hover:text-white transition-all text-xs font-light group"
-                  >
-                    <svg className="w-3.5 h-3.5 group-hover:text-cyan-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                    </svg>
-                    <span>Back</span>
-                  </motion.button>
-                )}
-                
-                <div className="h-4 w-px bg-slate-600/50" />
-                
-                <div className="flex items-center space-x-3">
-                  <div>
-                    <h1 className="text-lg font-light text-white">Project Board</h1>
-                    <div className="flex items-center space-x-3 text-xs">
-                      <span className="text-slate-400 font-light">Task Management</span>
-                      <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></div>
-                      <span className="text-cyan-400 font-light">Loading...</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-              <div className="flex items-center space-x-4">
-                <div className="w-1.5 h-1.5 bg-green-400 rounded-full"></div>
-              </div>
-            </div>
+      <div className="flex min-h-screen bg-bg">
+        <Sidebar onNavigate={onNavigate || (() => {})} activeProjectId={projectId} />
+        <div className="flex-1">
+          <div className="border-b border-line bg-surface px-6 py-4">
+            <div className="h-5 w-40 rounded bg-bg animate-pulse" />
           </div>
-          
-          {/* Loading Content */}
-          <div className="relative z-10 max-w-7xl mx-auto p-6">
-            <div className="flex items-center justify-center min-h-[70vh]">
-              <div className="text-center">
-                <div className="w-8 h-8 border-2 border-slate-600/50 border-t-cyan-400 rounded-full animate-spin mx-auto mb-4"></div>
-                <div className="text-slate-400 text-sm font-light">Loading project...</div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-6">
+            {[0, 1, 2].map(i => (
+              <div key={i} className="rounded-card border border-line bg-surface p-4 space-y-3">
+                <div className="h-4 w-20 rounded bg-bg animate-pulse" />
+                <div className="h-16 rounded-card bg-bg animate-pulse" />
+                <div className="h-16 rounded-card bg-bg animate-pulse" />
               </div>
-            </div>
+            ))}
           </div>
         </div>
       </div>
     );
   }
 
-  if (!currentProject && !loading) {
+  if (!currentProject) {
     return (
-      <div className={`min-h-screen bg-slate-900 relative overflow-hidden ${josefinSans.className}`}>
-        <BackgroundAnimation />
-        <div className="relative z-20">
-          {/* Header */}
-          <div className="relative z-10 border-b border-slate-700/30 bg-black/90 backdrop-blur-xl">
-            <div className="max-w-7xl mx-auto px-4 h-12 flex items-center justify-between">
-              <div className="flex items-center space-x-3">
-                {onBack && (
-                  <motion.button 
-                    whileHover={{ x: -2 }}
-                    whileTap={{ scale: 0.95 }}
-                    onClick={onBack}
-                    className="flex items-center gap-2 text-slate-400 hover:text-white transition-all text-xs font-light group"
-                  >
-                    <svg className="w-3.5 h-3.5 group-hover:text-cyan-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                    </svg>
-                    <span>Back</span>
-                  </motion.button>
-                )}
-                
-                <div className="h-4 w-px bg-slate-600/50" />
-                
-                <div className="flex items-center space-x-3">
-                  <div>
-                    <h1 className="text-lg font-light text-white">Project Board</h1>
-                    <div className="flex items-center space-x-3 text-xs">
-                      <span className="text-slate-400 font-light">Task Management</span>
-                      <div className="w-1.5 h-1.5 rounded-full bg-yellow-400"></div>
-                      <span className="text-yellow-400 font-light">No projects found</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-              
-          <div className="flex items-center space-x-4">
-            <GithubBadge />
-            <div className="w-1.5 h-1.5 bg-yellow-400 rounded-full"></div>
-          </div>
+      <div className="flex min-h-screen bg-bg">
+        <Sidebar onNavigate={onNavigate || (() => {})} />
+        <div className="flex-1 flex items-center justify-center p-6">
+          <div className="text-center max-w-md">
+            <div className="w-16 h-16 bg-pastel-lavender rounded-card mx-auto mb-5 flex items-center justify-center">
+              <FolderPlus className="w-7 h-7 text-ink" />
             </div>
-          </div>
-          
-          {/* Empty State Content */}
-          <div className="relative z-10 max-w-7xl mx-auto p-6">
-            <div className="flex items-center justify-center min-h-[70vh]">
-              <div className="text-center max-w-md">
-                <div className="w-24 h-24 bg-gradient-to-br from-cyan-500/20 to-blue-600/20 rounded-2xl mx-auto mb-6 flex items-center justify-center border border-cyan-500/20">
-                  <div className="text-4xl">📋</div>
-                </div>
-                <h2 className="text-2xl font-light text-white mb-4">Create Your First Project</h2>
-                <p className="text-slate-400 text-sm font-light mb-8 leading-relaxed">
-                  Start your productivity journey by creating a project. You'll be able to organize tasks, 
-                  track progress, and focus on what matters most.
-                </p>
-                
-                <div className="space-y-4">
-                  <button 
-                    onClick={async () => {
-                      if (process.env.NODE_ENV !== 'production') console.log('Create Sample Project button clicked!');
-                      try {
-                        if (process.env.NODE_ENV !== 'production') console.log('Attempting to create sample project...');
-                        // Create a sample project for first-time users with unique key
-                        const uniqueKey = `PROJ${Date.now().toString().slice(-6)}`;
-                        if (process.env.NODE_ENV !== 'production') console.log('Using unique project key:', uniqueKey);
-                        const result = await createProject({
-                          name: "My First Project",
-                          description: "Getting started with task management",
-                          key: uniqueKey,
-                          color: "#3B82F6"
-                        });
-                        if (process.env.NODE_ENV !== 'production') console.log('Sample project created successfully:', result);
-                      } catch (error: any) {
-                        if (process.env.NODE_ENV !== 'production') console.error('Failed to create sample project:', error);
-                        notifyError('Create Failed', error?.body?.error || 'Failed to create project', { variant: 'center', duration: 2600 });
-                      }
-                    }}
-                    className="w-full px-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-medium rounded-lg transition-all duration-200 flex items-center justify-center gap-2"
-                  >
-                    <span>🚀</span>
-                    Create Sample Project
-                  </button>
-                  
-                  <button 
-                    onClick={() => onBack && onBack()}
-                    className="w-full px-6 py-3 bg-slate-800/50 hover:bg-slate-700/50 text-slate-300 hover:text-white font-light rounded-lg transition-all duration-200 border border-slate-700/50"
-                  >
-                    Back to Dashboard
-                  </button>
-                </div>
-              </div>
+            <h2 className="text-xl font-bold text-ink mb-2 font-heading">Create your first project</h2>
+            <p className="text-muted text-sm mb-6 leading-relaxed">
+              Organize tasks into a board, track progress, and bring your team in.
+            </p>
+            <div className="space-y-3">
+              <button
+                onClick={async () => {
+                  try {
+                    const uniqueKey = `PROJ${Date.now().toString().slice(-6)}`;
+                    await createProject({
+                      name: 'My First Project',
+                      description: 'Getting started with task management',
+                      key: uniqueKey,
+                      color: '#3B82F6'
+                    });
+                  } catch (error: any) {
+                    console.error('Failed to create sample project:', error);
+                    notifyError('Create Failed', error?.body?.error || 'Failed to create project', { variant: 'center', duration: 2600 });
+                  }
+                }}
+                className="w-full px-5 py-2.5 rounded-btn bg-ink text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 flex items-center justify-center gap-2"
+              >
+                <FolderPlus className="w-4 h-4" />
+                Create sample project
+              </button>
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  className="w-full px-5 py-2.5 rounded-btn border border-line text-ink text-sm font-medium duration transition-colors ease-smooth hover:bg-surface"
+                >
+                  Back to dashboard
+                </button>
+              )}
             </div>
           </div>
         </div>
@@ -1067,97 +834,63 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
   }
 
   return (
-    <div className={`min-h-screen bg-slate-900 relative overflow-hidden ${josefinSans.className}`}>
-      <BackgroundAnimation />
-      
-      <div className="relative z-20">
-        {/* Header */}
-        <div className="relative z-10 border-b border-slate-700/30 bg-black/90 backdrop-blur-xl">
-          <div className="max-w-7xl mx-auto px-4 h-12 flex items-center justify-between">
-            <div className="flex items-center space-x-3">
-              {onBack && (
-                <motion.button 
-                  whileHover={{ x: -2 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={onBack}
-                  className="flex items-center gap-2 text-slate-400 hover:text-white transition-all text-xs font-light group"
-                >
-                  <svg className="w-3.5 h-3.5 group-hover:text-cyan-400 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-                  </svg>
-                  <span>Back</span>
-                </motion.button>
-              )}
-              
-              <div className="h-4 w-px bg-slate-600/50" />
-              
-              <div className="flex items-center space-x-3">
-                <div>
-                  <h1 className="text-lg font-light text-white">{currentProject?.name || 'Project'}</h1>
-                  <div className="flex items-center space-x-3 text-xs">
-                    <span className="text-slate-400 font-light">Task Management</span>
-                    <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></div>
-                    <span className="text-cyan-400 font-light">{(currentProject?.columns ?? []).reduce((sum, col) => sum + col.tasks.length, 0)} tasks</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-            
-            <div className="flex items-center space-x-4">
-              <div className="hidden md:flex items-center space-x-4 px-3 py-1.5 bg-slate-800/40 rounded-lg backdrop-blur">
-                <div className="flex items-center space-x-1.5 text-xs">
-                  <div className="w-1.5 h-1.5 bg-emerald-400 rounded-full"></div>
-                  <span className="text-slate-300 font-light">Active</span>
-                </div>
-                <div className="flex items-center space-x-1.5 text-xs">
-                  <div className="w-1.5 h-1.5 bg-cyan-400 rounded-full"></div>
-                  <span className="text-slate-300 font-light">{currentProject?.columns?.length || 0} Columns</span>
-                </div>
-              </div>
-              <div className="flex items-center space-x-2">
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => setShowTeamModal(true)}
-                  className="flex items-center gap-2 px-3 py-2 bg-slate-700/40 hover:bg-slate-600/50 text-slate-300 hover:text-white transition-all duration-200 rounded-lg text-xs font-light border border-slate-600/30 hover:border-slate-500/50"
-                >
-                  <Users className="w-3.5 h-3.5" />
-                  Team
-                </motion.button>
-                
-                <motion.button
-                  whileHover={{ scale: 1.05 }}
-                  whileTap={{ scale: 0.95 }}
-                  onClick={() => setShowSearch(true)}
-                  className="flex items-center gap-2 px-3 py-2 bg-slate-700/40 hover:bg-slate-600/50 text-slate-300 hover:text-white transition-all duration-200 rounded-lg text-xs font-light border border-slate-600/30 hover:border-slate-500/50 hover:shadow-lg hover:shadow-cyan-500/10"
-                >
-                  <Search className="w-3.5 h-3.5" />
-                  Search
-                </motion.button>
-              </div>
-              <div className="w-1.5 h-1.5 bg-green-400 rounded-full"></div>
-            </div>
-        </div>
-      </div>
+    <div className="flex min-h-screen bg-bg">
+      <Sidebar onNavigate={onNavigate || (() => {})} activeProjectId={currentProject.id} />
 
-        {/* Main Content */}
-        <div className="relative z-10 w-full px-6 md:px-8">
-          
-          {/* Project Description */}
-          {currentProject?.description && (
-            <div className="mb-8">
-              <p className="text-slate-400 text-sm font-light">{currentProject?.description}</p>
+      <div className="flex-1 min-w-0">
+        <div className="border-b border-line bg-surface px-6 sm:px-8 py-4">
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <div className="flex items-center gap-3 min-w-0">
+              {onBack && (
+                <button
+                  onClick={onBack}
+                  aria-label="Back"
+                  className="md:hidden p-1.5 -ml-1.5 text-muted hover:text-ink rounded-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+              )}
+              <div className="min-w-0">
+                <h1 className="text-lg font-bold text-ink font-heading truncate">{currentProject?.name || 'Project'}</h1>
+                <div className="flex items-center gap-2 text-xs text-muted mt-0.5">
+                  <span>{(currentProject?.columns ?? []).reduce((sum, col) => sum + col.tasks.length, 0)} tasks</span>
+                  <span>&middot;</span>
+                  <span>{currentProject?.columns?.length || 0} columns</span>
+                </div>
+              </div>
             </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowTeamModal(true)}
+                className="flex items-center gap-2 px-3 py-2 rounded-btn border border-line text-ink text-xs font-medium duration transition-colors ease-smooth hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Team
+              </button>
+              <button
+                onClick={() => setShowSearch(true)}
+                className="flex items-center gap-2 px-3 py-2 rounded-btn border border-line text-ink text-xs font-medium duration transition-colors ease-smooth hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                <Search className="w-3.5 h-3.5" />
+                Search
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="w-full px-6 sm:px-8 py-6">
+          {currentProject?.description && (
+            <p className="text-muted text-sm mb-6">{currentProject?.description}</p>
           )}
 
-          {/* Kanban Board */}
           <DndContext
             sensors={sensors}
             collisionDetection={closestCorners}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 min-h-[70vh] md:w-full md:max-w-none md:overflow-x-hidden mt-2 md:mt-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 min-h-[70vh] md:w-full md:max-w-none md:overflow-x-hidden">
               {(currentProject?.columns ?? []).map((column) => (
                 <KanbanColumn key={column.id} column={column} currentProject={currentProject} onOpenTaskModal={handleOpenTaskModal} onDeleteTask={handleDeleteTask} />
               ))}
@@ -1165,19 +898,16 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
 
             <DragOverlay>
               {activeTask ? (
-                <div className="bg-slate-800/90 backdrop-blur rounded-lg p-4 shadow-lg border border-slate-700/50 opacity-95 rotate-3">
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-xs font-light text-slate-500 uppercase tracking-wide">
-                      {activeTask.key}
-                    </span>
-                  </div>
-                  <h3 className="text-white font-light text-sm">{activeTask.title}</h3>
+                <div className="bg-surface rounded-card p-4 shadow-card border border-line opacity-95 rotate-1">
+                  <span className="text-xs font-medium text-muted uppercase tracking-wide">
+                    {activeTask.key}
+                  </span>
+                  <h3 className="text-ink font-medium text-sm mt-0.5">{activeTask.title}</h3>
                 </div>
               ) : null}
             </DragOverlay>
           </DndContext>
 
-          {/* Task Search Modal */}
           {showSearch && currentProject && (
             <TaskSearch
               projectId={currentProject.id}
@@ -1185,7 +915,6 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
             />
           )}
 
-          {/* Team Members Modal */}
           {showTeamModal && currentProject && (
             <TeamMembersModal
               isOpen={showTeamModal}
@@ -1195,7 +924,6 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
             />
           )}
 
-          {/* Create Task Modal */}
           <AnimatePresence>
             {showTaskModal && currentProject && (
               <CreateTaskModal
@@ -1209,56 +937,47 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
         </div>
       </div>
 
-      {/* Delete Confirmation Modal */}
       <AnimatePresence>
         {deleteConfirm && (
           <>
-            <motion.div 
+            <motion.div
               key="del-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-40"
+              transition={{ duration: 0.18 }}
+              className="fixed inset-0 bg-ink/20 z-40"
               onClick={() => setDeleteConfirm(null)}
             />
             <motion.div
               key="del-modal"
-              initial={{ opacity: 0, y: 10, scale: 0.98 }}
-              animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 10, scale: 0.98 }}
-              transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.2 }}
               className="fixed inset-0 z-50 flex items-center justify-center px-4"
               onKeyDown={(e) => { if (e.key === 'Escape') setDeleteConfirm(null); }}
               tabIndex={-1}
             >
-              <div className="w-full max-w-md rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900/80 via-slate-900/70 to-black/70 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.6)] p-6">
+              <div className="w-full max-w-md rounded-card border border-line bg-surface shadow-card p-6">
                 <div className="flex items-start gap-3">
-                  <div className="w-8 h-8 rounded-full grid place-items-center bg-gradient-to-br from-red-400/25 to-transparent text-red-400">
+                  <div className="w-9 h-9 rounded-full bg-red-50 flex items-center justify-center text-red-600 flex-shrink-0">
                     <Trash2 className="w-4 h-4" />
                   </div>
                   <div className="flex-1">
-                    <h3 className="text-white text-lg font-medium">Delete Task?</h3>
-                    <p className="text-slate-300 text-sm mt-1">Are you sure you want to delete “{deleteConfirm.title}”? This action cannot be undone.</p>
+                    <h3 className="text-ink text-base font-bold font-heading">Delete task?</h3>
+                    <p className="text-muted text-sm mt-1">Are you sure you want to delete &ldquo;{deleteConfirm.title}&rdquo;? This action cannot be undone.</p>
                   </div>
                 </div>
                 <div className="mt-6 flex items-center justify-end gap-3">
-                  <button onClick={() => setDeleteConfirm(null)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10">Cancel</button>
-                  <button onClick={confirmDelete} className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white border border-red-500/30">Delete</button>
+                  <button onClick={() => setDeleteConfirm(null)} className="px-4 py-2 rounded-btn border border-line text-ink text-sm font-medium duration transition-colors ease-smooth hover:bg-bg">Cancel</button>
+                  <button onClick={confirmDelete} className="px-4 py-2 rounded-btn bg-red-600 text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90">Delete</button>
                 </div>
               </div>
             </motion.div>
           </>
         )}
       </AnimatePresence>
-
-      <style jsx>{`
-        .glass-card-minimal {
-          background: rgba(30, 41, 59, 0.4);
-          border: 1px solid rgba(148, 163, 184, 0.1);
-          border-radius: 12px;
-          backdrop-filter: blur(8px);
-        }
-      `}</style>
     </div>
   );
 }

@@ -14,11 +14,7 @@ import UserSettings from '@/components/profile/usersettings';
 import GlobalSearch from '@/components/search/globalsearch';
 import NotificationsPage from '@/components/notifications/notificationspage';
 import Colleagues from '@/components/team/colleagues';
-import ExplosiveAnalyticsSection from '@/components/landing/explosiveanalyticsection';
-import CyberpunkAIAssistant from '@/components/landing/cyberpunk-optimized';
-import OrganicKanbanFlow from '@/components/landing/organickanbanflow';
-import FocusTimerLandingSection from '@/components/landing/focustimerladingsection';
-import QuickNotesLandingSection from '@/components/landing/quicknoteslandingsection';
+import LandingSections from '@/components/landing/landingsections';
 import PendingInvitations from '@/components/team/pendinginvitations';
 import ProjectsDashboard from '@/components/projects/projectsdashboard';
 
@@ -246,11 +242,7 @@ function MainPage() {
     return (
       <div className="relative">
         <DeskScene onNavigate={handleNavigation} isLoggedIn={false} />
-        <ExplosiveAnalyticsSection />
-        <CyberpunkAIAssistant />
-        <OrganicKanbanFlow />
-        <FocusTimerLandingSection />
-        <QuickNotesLandingSection />
+        <LandingSections onNavigate={handleNavigation} />
       </div>
     );
   } catch (error) {

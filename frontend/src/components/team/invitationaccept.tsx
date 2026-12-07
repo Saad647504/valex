@@ -253,7 +253,7 @@ export default function InvitationAccept({ invitationToken, onBack, onNavigate }
                 className="bg-green-500/10 border border-green-500/20 rounded-xl p-8 text-center mb-6"
               >
                 <CheckCircle className="w-16 h-16 text-green-400 mx-auto mb-4" />
-                <h2 className="text-2xl font-light text-white mb-2">Welcome to the Team! 🎉</h2>
+                <h2 className="text-2xl font-light text-white mb-2">Welcome to the team</h2>
                 <p className="text-green-300">
                   You&apos;ve successfully joined <strong>{invitation.projectName}</strong>
                 </p>

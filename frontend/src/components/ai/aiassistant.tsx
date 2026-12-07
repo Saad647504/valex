@@ -66,7 +66,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
     const welcomeMessage: Message = {
       id: '1',
       type: 'system',
-      content: `Hey ${user?.firstName || 'there'}! 👋 I'm your AI productivity assistant. I can help you:\n\n✨ Break down complex tasks into manageable steps\n🎯 Generate project ideas and task suggestions\n📊 Analyze your workflow and provide insights\n⚡ Optimize your productivity patterns\n\nWhat would you like to work on today?`,
+      content: `Hey ${user?.firstName || 'there'}! I'm your AI productivity assistant. I can help you:\n\n- Break down complex tasks into manageable steps\n- Generate project ideas and task suggestions\n- Analyze your workflow and provide insights\n- Optimize your productivity patterns\n\nWhat would you like to work on today?`,
       timestamp: new Date()
     };
     setMessages([welcomeMessage]);
@@ -106,7 +106,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       setInsights([
         {
           type: 'suggestion',
-          title: 'Welcome to AI Insights! 🎯',
+          title: 'Welcome to AI Insights',
           description: 'Start your productivity journey by creating your first project. I recommend beginning with a simple project structure.',
           action: 'Create Project'
         },

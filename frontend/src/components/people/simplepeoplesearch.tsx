@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Josefin_Sans } from 'next/font/google';
-import { ArrowLeft, Users, Crown, Shield, User, UserPlus, Search, Check, X } from 'lucide-react';
+import { ArrowLeft, Users, Crown, Shield, User, UserPlus, Search, Check, X, ArrowUp } from 'lucide-react';
 import { userAPI, teamAPI } from '@/lib/api';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
@@ -271,7 +271,7 @@ export default function SimplePeopleSearch({
                       !selectedProject ? 'border-yellow-500' : 'border-slate-600'
                     }`}
                   >
-                    <option value="">⚠️ Choose a project first...</option>
+                    <option value="">Choose a project first...</option>
                     {ownedProjects.map(project => (
                       <option key={project.id} value={project.id}>{project.name}</option>
                     ))}
@@ -296,8 +296,9 @@ export default function SimplePeopleSearch({
               
               {!selectedProject && (
                 <div className="bg-yellow-900/20 border border-yellow-500/30 rounded-lg p-3 mt-4">
-                  <p className="text-yellow-300 text-sm">
-                    👆 Please select a project above before searching for people to invite
+                  <p className="text-yellow-300 text-sm flex items-center gap-2">
+                    <ArrowUp className="w-4 h-4 flex-shrink-0" />
+                    Please select a project above before searching for people to invite
                   </p>
                 </div>
               )}

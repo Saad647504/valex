@@ -8,8 +8,9 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
+import { useNotifications } from '@/contexts/notificationcontext';
 import { notificationsAPI } from '@/lib/api';
-import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight } from 'lucide-react';
+import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight, Github } from 'lucide-react';
 import desk1 from '../images/deskfinal.png';
 import tablet1 from '../images/tabletfinal.png';
 import coffee from '../images/coffeecupfinal.png';
@@ -17,7 +18,6 @@ import headphones from '../images/headphonesfinal.png';
 import stickynote from '../images/stickynotefinal.png';
 import notepad from '../images/notepadfinal.png';
 import LaptopScreen from '@/components/shared/laptopscreen';
-import MiniFocusTimer from '@/components/shared/minifocustimer';
 import TeamMembersPopover from '@/components/team/teammemberspopover';
 
 interface DeskSceneProps {
@@ -55,7 +55,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     image: notepad,
     label: 'Kanban Board',
     description: 'Drag-and-drop tasks, synced live across your team',
-    position: { top: '52%', left: '5%', width: '26%' },
+    position: { top: '62%', left: '58%', width: '10%' },
     view: 'projects',
     hover: { y: -15, scale: 1.05, duration: 0.6 },
     tap: { scale: 0.95 },
@@ -104,12 +104,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     image: stickynote,
     label: 'Quick Notes',
     description: 'Jot down ideas before you lose them',
-    position: { top: '83%', left: '30%', width: '7%' },
+    position: { top: '76%', left: '43%', width: '6%' },
     view: 'notes',
     hover: { y: -10, scale: 1.1, rotate: 5, duration: 0.5 },
     tap: { scale: 0.9 },
     floatDelay: 1.6,
-    tooltipSide: 'above',
+    tooltipSide: 'below',
   },
 ];
 
@@ -170,7 +170,7 @@ function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; on
           isBelow ? 'top-full mt-3 -translate-y-1.5' : 'bottom-full mb-3 translate-y-1.5'
         }`}
       >
-        <div className="rounded-card border border-desk-line bg-desk-surface/95 p-3 text-left shadow-card backdrop-blur-sm">
+        <div className="rounded-card border border-desk-line bg-desk-surface p-3 text-left shadow-card">
           <div className="text-xs font-bold text-desk-ink">{label}</div>
           <p className="mt-1 text-[11px] leading-relaxed text-desk-muted">{description}</p>
           <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-desk-amber">
@@ -217,8 +217,22 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
-  const { user, logout } = useAuth();
+  const [demoLoading, setDemoLoading] = useState(false);
+  const { user, logout, demoLogin } = useAuth();
   const { currentProject } = useProjects();
+  const { error: notifyError } = useNotifications();
+
+  const handleTryDemo = async () => {
+    setDemoLoading(true);
+    try {
+      await demoLogin();
+      onNavigate('projects');
+    } catch {
+      notifyError('Demo unavailable', 'Could not start the demo right now. Please try again.', { variant: 'center', duration: 2600 });
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   const generateInitials = (firstName: string, lastName: string) => {
     return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
@@ -506,7 +520,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
 
       {/* Desktop/tablet: the desk scene, percentage-positioned inside a fixed-aspect-ratio box so it scales without ever overlapping */}
       <div className="hidden md:block bg-desk-bg">
-        <div className="relative mx-auto w-full" style={{ maxWidth: '1400px' }}>
+        <div className="relative w-full">
           <div className="relative w-full aspect-video overflow-hidden">
             <Image
               src={desk1}
@@ -516,7 +530,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
               quality={90}
               priority
-              sizes="(max-width: 1400px) 100vw, 1400px"
+              sizes="100vw"
             />
 
             {/* Laptop screen overlay - decorative, never blocks clicks */}
@@ -531,15 +545,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               }}
             >
               <LaptopScreen />
-            </div>
-
-            {/* Mini focus-timer preview inside the tablet screen - pointer-events-none
-                so it never steals the hover/click meant for the tablet button beneath it */}
-            <div
-              className="absolute z-20 overflow-hidden rounded-[2px] pointer-events-none"
-              style={{ top: '48.5%', right: '14%', width: '13%', height: '21%' }}
-            >
-              <MiniFocusTimer />
             </div>
 
             {/* Warm ambient glow where the neon cyan/blue glow used to be */}
@@ -574,13 +579,91 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             ))}
 
             <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-desk-bg via-desk-bg/40 to-transparent pointer-events-none z-10" />
+
+            {/* Hero copy, overlaid bottom-left on the scene itself so the
+                headline is part of the hero rather than a separate section
+                below it. Scrim behind it is its own gradient (stronger than
+                the ambient bottom fade) so the text stays readable over the
+                photo regardless of what's behind it. */}
+            <div
+              className="absolute z-20 flex flex-col justify-end pointer-events-none"
+              style={{ left: 0, bottom: 0, width: '46%', height: '62%', padding: '5%' }}
+            >
+              <div
+                className="absolute inset-0 pointer-events-none"
+                style={{ background: 'radial-gradient(ellipse 100% 100% at 0% 100%, rgba(28,23,18,0.92) 0%, rgba(28,23,18,0.7) 45%, transparent 85%)' }}
+              />
+              <div className="relative">
+                <h1 className="font-heading font-extrabold tracking-tight text-desk-ink leading-[0.95]" style={{ fontSize: 'clamp(2.25rem, 4.2vw, 4.25rem)' }}>
+                  VALEX
+                </h1>
+                <p className="mt-3 text-desk-muted" style={{ fontSize: 'clamp(0.95rem, 1.1vw, 1.15rem)', maxWidth: '26ch' }}>
+                  Real-time project boards for small teams
+                </p>
+                <div className="pointer-events-auto mt-6 flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={handleTryDemo}
+                    disabled={demoLoading}
+                    className="rounded-btn bg-desk-amber px-5 py-2.5 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+                  >
+                    {demoLoading ? 'Loading demo...' : 'Try demo'}
+                  </button>
+                  <button
+                    onClick={() => onNavigate('login')}
+                    className="rounded-btn border border-desk-line px-5 py-2.5 text-sm font-bold text-desk-ink motion-safe:transition-colors motion-safe:duration-150 hover:bg-desk-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+                  >
+                    Sign in
+                  </button>
+                  <a
+                    href="https://github.com/Saad647504/valex"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 rounded-btn px-3 py-2.5 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+                  >
+                    <Github className="w-4 h-4" />
+                    GitHub
+                  </a>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Phone (<768px): vertical card grid, same objects, same warm-dark style - no squeezed scene */}
-      <div className="md:hidden bg-desk-bg px-4 py-6">
-        <div className="grid grid-cols-1 gap-3">
+      {/* Phone (<768px): hero copy first, then the objects become a card grid */}
+      <div className="md:hidden bg-desk-bg px-4 py-8">
+        <h1 className="font-heading font-extrabold tracking-tight text-desk-ink leading-[1.05] text-[2.5rem]">
+          VALEX
+        </h1>
+        <p className="mt-2 text-desk-muted text-base max-w-[32ch]">
+          Real-time project boards for small teams
+        </p>
+        <div className="mt-5 flex flex-wrap items-center gap-3">
+          <button
+            onClick={handleTryDemo}
+            disabled={demoLoading}
+            className="rounded-btn bg-desk-amber px-5 py-2.5 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+          >
+            {demoLoading ? 'Loading demo...' : 'Try demo'}
+          </button>
+          <button
+            onClick={() => onNavigate('login')}
+            className="rounded-btn border border-desk-line px-5 py-2.5 text-sm font-bold text-desk-ink motion-safe:transition-colors motion-safe:duration-150 hover:bg-desk-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+          >
+            Sign in
+          </button>
+          <a
+            href="https://github.com/Saad647504/valex"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-2 rounded-btn px-3 py-2.5 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+          >
+            <Github className="w-4 h-4" />
+            GitHub
+          </a>
+        </div>
+
+        <div className="mt-8 grid grid-cols-1 gap-3">
           {DESK_OBJECTS.map((object, index) => (
             <DeskObjectCard key={object.id} object={object} onNavigate={onNavigate} index={index} />
           ))}

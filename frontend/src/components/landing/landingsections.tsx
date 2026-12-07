@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Github, Zap, Clock, StickyNote, Users, CheckCircle2, ArrowRight } from 'lucide-react';
-import { useAuth } from '@/contexts/authcontext';
-import { useNotifications } from '@/contexts/notificationcontext';
 
 interface LandingSectionsProps {
   onNavigate: (view: string) => void;
@@ -75,60 +73,8 @@ function BoardPreview() {
 }
 
 export default function LandingSections({ onNavigate }: LandingSectionsProps) {
-  const { demoLogin } = useAuth();
-  const { error: notifyError } = useNotifications();
-  const [demoLoading, setDemoLoading] = useState(false);
-
-  const handleTryDemo = async () => {
-    setDemoLoading(true);
-    try {
-      await demoLogin();
-      onNavigate('projects');
-    } catch (e) {
-      notifyError('Demo unavailable', 'Could not start the demo right now. Please try again.', { variant: 'center', duration: 2600 });
-    } finally {
-      setDemoLoading(false);
-    }
-  };
-
   return (
     <main className="bg-bg">
-      {/* a. Headline */}
-      <section className="max-w-6xl mx-auto px-6 py-16 md:py-32 text-center">
-        <Reveal>
-          <h1 className="font-heading font-extrabold tracking-tight text-ink text-4xl sm:text-5xl md:text-6xl leading-[1.05]">
-            Valex &mdash; <span className="bg-accent px-2 rounded-btn">real-time</span> project boards for small teams
-          </h1>
-          <p className="mt-6 text-lg md:text-xl text-muted max-w-2xl mx-auto">
-            Drag-and-drop tasks that sync instantly across everyone looking at the board.
-          </p>
-          <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-            <button
-              onClick={handleTryDemo}
-              disabled={demoLoading}
-              className="rounded-btn bg-ink px-6 py-3 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              {demoLoading ? 'Loading demo...' : 'Try demo'}
-            </button>
-            <button
-              onClick={() => onNavigate('login')}
-              className="rounded-btn border border-line bg-surface px-6 py-3 text-sm font-semibold text-ink duration transition-colors ease-smooth hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              Sign in
-            </button>
-            <a
-              href="https://github.com/Saad647504/valex"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex items-center gap-2 rounded-btn border border-line bg-surface px-6 py-3 text-sm font-semibold text-ink duration transition-colors ease-smooth hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-            >
-              <Github className="w-4 h-4" />
-              GitHub
-            </a>
-          </div>
-        </Reveal>
-      </section>
-
       {/* b. Real-time Kanban */}
       <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>

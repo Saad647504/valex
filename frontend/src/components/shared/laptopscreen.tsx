@@ -1,54 +1,47 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BarChart3, Brain, Activity, Network, Atom, Layers, Users } from 'lucide-react';
+import { BarChart3, Brain, Activity, Network, Atom, Layers, Users, Github } from 'lucide-react';
 
-interface Particle {
-  id: number;
-  x: number;
-  y: number;
-  delay: number;
-  duration: number;
+interface LaptopScreenProps {
+  onNavigate: (view: string) => void;
+  onTryDemo: () => void;
+  demoLoading: boolean;
 }
 
-export default function LaptopScreen() {
-  const [currentView, setCurrentView] = useState(-1);
-  const [showWelcome, setShowWelcome] = useState(true);
-  const [particles, setParticles] = useState<Particle[]>([]);
+// The cycling panels below the mini homepage carry their own fixed-px
+// text/padding. The screen's own aspect ratio is fixed (it's a % of a
+// fixed-ratio canvas), so instead of chasing an exact-fit measurement,
+// the panel block is scaled against a known reference screen width - tuned
+// by eye across every required breakpoint rather than computed at runtime.
+const PANEL_REFERENCE_WIDTH = 560;
+const PANEL_MIN_SCALE = 0.62;
 
-  useEffect(() => {
-    // Create floating particles for welcome screen
-    const createParticles = () => {
-      const newParticles = Array.from({ length: 15 }, (_, i) => ({
-        id: i,
-        x: Math.random() * 100,
-        y: Math.random() * 100,
-        delay: Math.random() * 3,
-        duration: 8 + Math.random() * 4
-      }));
-      setParticles(newParticles);
+export default function LaptopScreen({ onNavigate, onTryDemo, demoLoading }: LaptopScreenProps) {
+  const [currentView, setCurrentView] = useState(0);
+  const screenRef = useRef<HTMLDivElement>(null);
+  const [panelScale, setPanelScale] = useState(1);
+
+  useLayoutEffect(() => {
+    const el = screenRef.current;
+    if (!el) return;
+    const update = () => {
+      const width = el.offsetWidth;
+      setPanelScale(Math.max(PANEL_MIN_SCALE, Math.min(1, width / PANEL_REFERENCE_WIDTH)));
     };
-
-    createParticles();
-
-    // Show welcome for 4 seconds, then start cycling
-    const welcomeTimer = setTimeout(() => {
-      setShowWelcome(false);
-      setCurrentView(0);
-    }, 4000);
-
-    return () => clearTimeout(welcomeTimer);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
-    if (!showWelcome) {
-      const interval = setInterval(() => {
-        setCurrentView(prev => (prev + 1) % 4);
-      }, 5000);
-      return () => clearInterval(interval);
-    }
-  }, [showWelcome]);
+    const interval = setInterval(() => {
+      setCurrentView(prev => (prev + 1) % 4);
+    }, 5000);
+    return () => clearInterval(interval);
+  }, []);
 
   const features = [
     {
@@ -466,8 +459,15 @@ export default function LaptopScreen() {
 
   return (
     <div
+      ref={screenRef}
       className="w-full h-full relative bg-black overflow-hidden"
       style={{
+        containerType: 'inline-size',
+        /* Clipped to the screen's actual visible trapezoid in the photo
+           (measured from the source pixels - the screen is very slightly
+           narrower at the bottom than the top), so content never floats
+           past the bezel even though the box above is a plain rectangle. */
+        clipPath: 'polygon(0% 0%, 100% 0%, 98% 100%, 2% 100%)',
         borderRadius: '1px',
         border: '1px solid rgba(0,0,0,0.95)',
         boxShadow: `
@@ -507,211 +507,69 @@ export default function LaptopScreen() {
           }}
         />
 
-        {/* Premium interface container */}
-        <div className="h-full flex flex-col justify-center p-2">
-
-          <AnimatePresence mode="wait">
-            {showWelcome ? (
-              <motion.div
-                key="welcome"
-                initial={{ opacity: 0, scale: 0.8, rotateY: -10 }}
-                animate={{ opacity: 1, scale: 1, rotateY: 0 }}
-                exit={{ opacity: 0, scale: 1.1, rotateY: 10 }}
-                transition={{
-                  duration: 1,
-                  ease: [0.23, 1, 0.320, 1],
-                  staggerChildren: 0.2
-                }}
-                className="text-center h-full flex flex-col justify-center relative"
+        {/* Real homepage + live preview, stacked */}
+        <div className="h-full flex flex-col p-[6%]">
+          {/* Mini homepage - the actual hero, with real clickable buttons */}
+          <div className="flex-shrink-0 pb-[2.5%] border-b border-amber-500/10">
+            <div
+              className="font-bold tracking-tight text-white"
+              style={{ fontSize: '10cqw', lineHeight: 1 }}
+            >
+              VALEX
+            </div>
+            <div
+              className="text-slate-300 mt-[2%]"
+              style={{ fontSize: '3.8cqw', lineHeight: 1.25 }}
+            >
+              Real-time project boards for small teams
+            </div>
+            <div className="flex items-center gap-[2%] mt-[3%]">
+              <button
+                onClick={onTryDemo}
+                disabled={demoLoading}
+                className="rounded-[2px] bg-amber-400 font-bold text-black disabled:opacity-60"
+                style={{ fontSize: '3.4cqw', padding: '1.5cqw 3cqw' }}
               >
-                {/* Floating particles background */}
-                {particles.map(particle => (
-                  <motion.div
-                    key={particle.id}
-                    className="absolute w-0.5 h-0.5 bg-amber-400/60 rounded-full"
-                    style={{
-                      left: `${particle.x}%`,
-                      top: `${particle.y}%`,
-                    }}
-                    animate={{
-                      y: [0, -20, 0],
-                      opacity: [0, 1, 0],
-                      scale: [0, 1, 0]
-                    }}
-                    transition={{
-                      duration: particle.duration,
-                      repeat: Infinity,
-                      delay: particle.delay,
-                      ease: "easeInOut"
-                    }}
-                  />
-                ))}
+                {demoLoading ? '...' : 'Try demo'}
+              </button>
+              <button
+                onClick={() => onNavigate('login')}
+                className="rounded-[2px] border border-slate-500 font-semibold text-slate-200"
+                style={{ fontSize: '3.4cqw', padding: '1.5cqw 3cqw' }}
+              >
+                Sign in
+              </button>
+              <a
+                href="https://github.com/Saad647504/valex"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center text-slate-400"
+                style={{ gap: '1.2cqw', fontSize: '3.4cqw', padding: '1.5cqw 2cqw' }}
+              >
+                <Github style={{ width: '3.6cqw', height: '3.6cqw' }} />
+                GitHub
+              </a>
+            </div>
+          </div>
 
-                {/* Matrix-style scanning lines */}
-                <motion.div
-                  className="absolute inset-0 opacity-20"
-                  style={{
-                    background: `repeating-linear-gradient(
-                      90deg,
-                      transparent,
-                      transparent 2px,
-                      rgba(232, 168, 85, 0.1) 2px,
-                      rgba(232, 168, 85, 0.1) 4px
-                    )`
-                  }}
-                  animate={{ x: ['-100%', '100%'] }}
-                  transition={{ duration: 3, repeat: Infinity, ease: "linear" }}
-                />
-
-                {/* Holographic VALEX logo */}
-                <motion.div
-                  className="mb-2 relative"
-                  initial={{ y: -30, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  transition={{ delay: 0.3, duration: 1, ease: "easeOut" }}
-                >
-                  <motion.div
-                    className="text-xl font-bold tracking-[0.3em] mb-1 relative z-10"
-                    style={{
-                      background: 'linear-gradient(135deg, #ffffff 0%, #e8a855 30%, #c9822f 60%, #ffffff 100%)',
-                      WebkitBackgroundClip: 'text',
-                      WebkitTextFillColor: 'transparent',
-                    }}
-                    animate={{
-                      filter: [
-                        'drop-shadow(0 0 10px rgba(232, 168, 85, 0.6)) blur(0px)',
-                        'drop-shadow(0 0 20px rgba(232, 168, 85, 1)) blur(0px)',
-                        'drop-shadow(0 0 10px rgba(232, 168, 85, 0.6)) blur(0px)'
-                      ],
-                      textShadow: [
-                        '0 0 10px rgba(232, 168, 85, 0.8)',
-                        '0 0 20px rgba(232, 168, 85, 1)',
-                        '0 0 10px rgba(232, 168, 85, 0.8)'
-                      ]
-                    }}
-                    transition={{ duration: 3, repeat: Infinity }}
-                  >
-                    VALEX
-                  </motion.div>
-
-                  {/* Holographic outline effect */}
-                  <motion.div
-                    className="absolute inset-0 text-xl font-bold tracking-[0.3em] text-amber-400/30 -z-10"
-                    animate={{
-                      scale: [1, 1.02, 1],
-                      opacity: [0.3, 0.6, 0.3]
-                    }}
-                    transition={{ duration: 2, repeat: Infinity }}
-                  >
-                    VALEX
-                  </motion.div>
-                </motion.div>
-
-                {/* Subtitle */}
-                <motion.div
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.8, duration: 0.8 }}
-                  className="space-y-2 relative"
-                >
-                  <motion.div
-                    className="text-[8px] text-amber-400 font-mono tracking-[0.3em] uppercase relative"
-                    animate={{
-                      textShadow: [
-                        '0 0 5px rgba(232, 168, 85, 0.6)',
-                        '0 0 10px rgba(232, 168, 85, 0.8)',
-                        '0 0 5px rgba(232, 168, 85, 0.6)'
-                      ]
-                    }}
-                    transition={{ duration: 4, repeat: Infinity }}
-                  >
-                    TASK ORCHESTRATION
-                  </motion.div>
-
-                  <motion.div
-                    className="text-[7px] text-slate-300 leading-relaxed max-w-[85%] mx-auto"
-                    initial={{ y: 15, opacity: 0 }}
-                    animate={{ y: 0, opacity: 1 }}
-                    transition={{ delay: 1.4, duration: 0.6 }}
-                  >
-                    Real-time task management for small teams
-                  </motion.div>
-
-                  {/* Loading sequence */}
-                  <motion.div
-                    className="flex justify-center mt-3 gap-1"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 2.2, duration: 0.4 }}
-                  >
-                    {[0, 1, 2, 3, 4].map(i => (
-                      <motion.div
-                        key={i}
-                        className="w-1 h-0.5 bg-amber-400 rounded-full"
-                        animate={{
-                          scaleY: [1, 3, 1],
-                          opacity: [0.3, 1, 0.3],
-                          boxShadow: [
-                            '0 0 2px rgba(232, 168, 85, 0.5)',
-                            '0 0 8px rgba(232, 168, 85, 1)',
-                            '0 0 2px rgba(232, 168, 85, 0.5)'
-                          ]
-                        }}
-                        transition={{
-                          duration: 1,
-                          repeat: Infinity,
-                          delay: i * 0.1,
-                          ease: "easeInOut"
-                        }}
-                      />
-                    ))}
-                  </motion.div>
-
-                  {/* System initialization text */}
-                  <motion.div
-                    className="text-[6px] text-slate-400 font-mono mt-2"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: 2.8, duration: 0.6 }}
-                    >
-                      <motion.span
-                        animate={{ opacity: [0, 1, 0] }}
-                        transition={{ duration: 2, repeat: Infinity, delay: 0.5 }}
-                      >
-                        Loading workspace...
-                      </motion.span>
-                    </motion.div>
-                  </motion.div>
-
-                  {/* Holographic grid overlay */}
-                  <motion.div
-                    className="absolute inset-0 opacity-10"
-                    style={{
-                      backgroundImage: `
-                        linear-gradient(rgba(232, 168, 85, 0.3) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(232, 168, 85, 0.3) 1px, transparent 1px)
-                      `,
-                      backgroundSize: '20px 20px'
-                    }}
-                    animate={{
-                      backgroundPosition: ['0px 0px', '20px 20px'],
-                      opacity: [0.05, 0.15, 0.05]
-                    }}
-                    transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-                  />
-              </motion.div>
-            ) : (
+          {/* Live preview - the original cycling panels, restyled warm. The
+              panels inside were designed at their own fixed padding, so the
+              whole block is measured against the real available space here
+              and scaled down by exactly the ratio needed, never overflowing
+              into the homepage above it or past the bezel below. */}
+          <div className="flex-1 min-h-0 pt-[4%] flex flex-col justify-center overflow-hidden">
+            <AnimatePresence mode="wait">
               <motion.div
                 key="features"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 transition={{ duration: 0.8 }}
-                className="h-full flex flex-col justify-center"
+                className="flex flex-col justify-center"
+                style={{ zoom: panelScale } as React.CSSProperties}
               >
-                {/* Feature showcase */}
                 <div className="relative">
                   <motion.div
-                    className="bg-gradient-to-br from-black/80 to-slate-900/60 rounded border border-amber-500/20 p-2 backdrop-blur-sm relative overflow-hidden"
+                    className="bg-gradient-to-br from-black/80 to-slate-900/60 rounded border border-amber-500/20 p-2 relative overflow-hidden"
                     key={currentView}
                     initial={{ opacity: 0, y: 10, scale: 0.95 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -864,8 +722,8 @@ export default function LaptopScreen() {
                   </motion.div>
                 </div>
               </motion.div>
-            )}
-          </AnimatePresence>
+            </AnimatePresence>
+          </div>
         </div>
 
         {/* Professional edge treatment */}
@@ -880,11 +738,17 @@ export default function LaptopScreen() {
           }}
         />
 
-        {/* Subtle screen reflection */}
+        {/* Slightly lower contrast, like a real display under ambient light */}
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{ background: 'rgba(40, 38, 35, 0.06)' }}
+        />
+
+        {/* Subtle screen reflection / glare */}
         <motion.div
           className="absolute inset-0 pointer-events-none"
           style={{
-            background: `linear-gradient(125deg, transparent 0%, rgba(255,255,255,0.004) 20%, transparent 25%, transparent 75%, rgba(255,255,255,0.002) 80%, transparent 100%)`,
+            background: `linear-gradient(125deg, transparent 0%, rgba(255,255,255,0.05) 20%, transparent 32%, transparent 68%, rgba(255,255,255,0.025) 80%, transparent 100%)`,
             borderRadius: '1px'
           }}
           animate={{ opacity: [0.5, 0.8, 0.5] }}

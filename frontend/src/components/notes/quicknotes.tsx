@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { Josefin_Sans } from 'next/font/google';
-import { ArrowLeft, Plus, Search, Hash, Pin, Trash2, Edit3, Save, X, Filter, Grid3X3, List, Clock, Star } from 'lucide-react';
+import { ArrowLeft, Plus, Search, Hash, Pin, Trash2, Edit3, Save, X, Filter, Grid3X3, List, Clock, Star, StickyNote } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import { useAuth } from '@/contexts/authcontext';
@@ -1097,7 +1097,7 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
               animate={{ opacity: 1 }}
               className="text-center py-20"
             >
-              <div className="text-6xl mb-4 opacity-30">📝</div>
+              <StickyNote className="w-12 h-12 mb-4 mx-auto opacity-30" />
               <h3 className="text-xl font-light text-white mb-2">No notes found</h3>
               <p className="text-slate-400 mb-6">
                 {searchQuery || selectedTags.length > 0

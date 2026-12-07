@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Josefin_Sans } from 'next/font/google';
-import { Clock, ArrowLeft } from 'lucide-react';
+import { Clock, ArrowLeft, ClipboardList, PartyPopper } from 'lucide-react';
 import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
@@ -298,7 +298,7 @@ export default function FocusTimer({ onBack, onNavigate, projectId }: FocusTimer
       await markDone();
       
       // Show success notification
-      success('Task Completed! 🎉', `"${selectedTask?.title}" has been marked as done and moved to your Kanban board`);
+      success('Task completed', `"${selectedTask?.title}" has been marked as done and moved to your Kanban board`);
       
       // Hide completion UI and return to task selection after delay
       setTimeout(() => {
@@ -499,7 +499,7 @@ export default function FocusTimer({ onBack, onNavigate, projectId }: FocusTimer
                 </div>
               ) : (projects?.length || 0) === 0 ? (
                 <div className="text-center py-12">
-                  <div className="text-6xl mb-4">📋</div>
+                  <ClipboardList className="w-12 h-12 mb-4 mx-auto text-slate-500" />
                   <div className="text-slate-300 font-light text-lg mb-2">No projects yet</div>
                   <div className="text-slate-400 text-sm mb-6">
                     Create your first project to start tracking focus sessions
@@ -572,7 +572,7 @@ export default function FocusTimer({ onBack, onNavigate, projectId }: FocusTimer
                 </div>
               ) : !currentProject ? (
                 <div className="text-center py-12">
-                  <div className="text-6xl mb-4">📋</div>
+                  <ClipboardList className="w-12 h-12 mb-4 mx-auto text-slate-500" />
                   <div className="text-slate-300 font-light text-lg mb-2">No projects yet</div>
                   <div className="text-slate-400 text-sm mb-6">
                     Create your first project to start tracking focus sessions
@@ -594,7 +594,7 @@ export default function FocusTimer({ onBack, onNavigate, projectId }: FocusTimer
                 </div>
               ) : activeTasks.length === 0 ? (
                 <div className="text-center py-12">
-                  <div className="text-4xl mb-4">🎉</div>
+                  <PartyPopper className="w-10 h-10 mb-4 mx-auto text-slate-500" />
                   <div className="text-slate-300 font-light text-lg mb-2">All tasks completed!</div>
                   <div className="text-slate-400 text-sm">
                     Great job! Check your Kanban board to see completed tasks or create new ones.
@@ -951,7 +951,7 @@ export default function FocusTimer({ onBack, onNavigate, projectId }: FocusTimer
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.3 }}
                 >
-                  Task Completed! 🎉
+                  Task Completed!
                 </motion.h2>
                 
                 <motion.p 

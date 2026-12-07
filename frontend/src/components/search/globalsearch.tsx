@@ -203,7 +203,10 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
                           <p className="text-slate-500 text-xs mt-1">{result.subtitle}</p>
                         )}
                         {result.projectName && (
-                          <p className="text-blue-400 text-xs mt-1">📁 {result.projectName}</p>
+                          <p className="text-blue-400 text-xs mt-1 flex items-center gap-1">
+                            <FolderOpen className="w-3 h-3" />
+                            {result.projectName}
+                          </p>
                         )}
                       </div>
                     </div>

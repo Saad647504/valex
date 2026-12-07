@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Josefin_Sans } from 'next/font/google';
 const josefinSans = Josefin_Sans({ subsets: ['latin'] });
-import { Github, CheckCircle2, Info, ExternalLink } from 'lucide-react';
+import { Github, CheckCircle2, Info, ExternalLink, X } from 'lucide-react';
 import { githubAPI } from '@/lib/api';
 
 export default function GithubBadge() {
@@ -92,7 +92,7 @@ export default function GithubBadge() {
               <Github className="w-4 h-4 text-cyan-400" />
               <span className="text-sm font-medium">GitHub Integration</span>
             </div>
-            <button onClick={() => setOpen(false)} className="text-slate-400 hover:text-white text-sm">✕</button>
+            <button onClick={() => setOpen(false)} aria-label="Close" className="text-slate-400 hover:text-white"><X className="w-4 h-4" /></button>
           </div>
 
           {connected && (

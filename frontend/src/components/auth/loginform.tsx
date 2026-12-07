@@ -1,13 +1,8 @@
-// frontend/src/components/auth/LoginForm.tsx
 'use client';
 
 import { useState } from 'react';
 import { useAuth } from '@/contexts/authcontext';
-import { ArrowLeft, User, Lock, Eye, EyeOff } from 'lucide-react';
-import BackgroundAnimation from '@/components/shared/backgroundanimation';
-import { Josefin_Sans } from 'next/font/google';
-
-const josefinSans = Josefin_Sans({ subsets: ['latin'] });
+import { ArrowLeft, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 
 interface LoginFormProps {
   onBack?: () => void;
@@ -20,8 +15,9 @@ export default function LoginForm({ onBack, onSwitchToSignup }: LoginFormProps) 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  
-  const { login } = useAuth();
+  const [demoLoading, setDemoLoading] = useState(false);
+
+  const { login, demoLogin } = useAuth();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,160 +26,128 @@ export default function LoginForm({ onBack, onSwitchToSignup }: LoginFormProps) 
 
     try {
       await login(email, password);
-      // Redirect to main view after successful login
       if (onBack) {
         onBack();
       }
     } catch (err: any) {
       console.error('Login error:', err);
-      setError(err.response?.data?.error || err.message || 'Login failed');
+      setError(err.body?.error || err.response?.data?.error || 'Could not sign in. Check your email and password.');
     } finally {
       setLoading(false);
     }
   };
 
+  const handleTryDemo = async () => {
+    setDemoLoading(true);
+    setError('');
+    try {
+      await demoLogin();
+      if (onBack) onBack();
+    } catch {
+      setError('Demo is unavailable right now. Please try again.');
+    } finally {
+      setDemoLoading(false);
+    }
+  };
+
   return (
-    <div className={`min-h-screen bg-gradient-to-br from-slate-950 via-cyan-950 to-slate-950 relative overflow-hidden ${josefinSans.className}`}>
-      <BackgroundAnimation />
-      
-      <div className="relative z-20 min-h-screen flex items-center justify-center p-6">
-        <div className="w-full max-w-md">
-          {/* Back Button */}
-          {onBack && (
-            <button
-              onClick={onBack}
-              className="flex items-center gap-2 mb-8 text-slate-300 hover:text-white transition-colors"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              Back to Home
-            </button>
+    <div className="min-h-screen bg-bg flex items-center justify-center p-6">
+      <div className="w-full max-w-md">
+        {onBack && (
+          <button
+            onClick={onBack}
+            className="flex items-center gap-2 mb-8 text-muted hover:text-ink duration transition-colors ease-smooth"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            Back to home
+          </button>
+        )}
+
+        <div className="bg-surface p-8 rounded-card border border-line">
+          <div className="text-center mb-8">
+            <h1 className="font-heading font-extrabold text-2xl text-ink mb-2">Welcome back</h1>
+            <p className="text-muted text-sm">Sign in to access your workspace</p>
+          </div>
+
+          {error && (
+            <div className="mb-6 p-3 rounded-btn border border-line bg-pastel-peach/40 text-ink text-sm">
+              {error}
+            </div>
           )}
 
-          {/* Login Card */}
-          <div className="bg-slate-900/60 backdrop-blur-xl p-8 rounded-2xl border border-slate-700/50 relative overflow-hidden">
-            {/* Glow effects */}
-            <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/10 to-blue-500/10 rounded-2xl" />
-            <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent" />
-            
-            <div className="relative z-10">
-              {/* Header */}
-              <div className="text-center mb-8">
-                <div className="w-20 h-20 bg-gradient-to-br from-cyan-500/20 to-blue-600/20 rounded-2xl mx-auto mb-4 flex items-center justify-center border border-cyan-500/20">
-                  <User className="w-10 h-10 text-cyan-400" />
-                </div>
-                <h1 className="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-blue-400 bg-clip-text text-transparent mb-2">
-                  Welcome Back
-                </h1>
-                <p className="text-slate-300">Sign in to access your workspace</p>
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div className="space-y-1.5">
+              <label htmlFor="email" className="text-sm font-medium text-ink">Email address</label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2.5 rounded-btn border border-line bg-bg text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent duration transition-colors ease-smooth"
+                  placeholder="you@example.com"
+                />
               </div>
-
-              {/* Error Message */}
-              {error && (
-                <div className="mb-6 p-4 bg-red-900/20 border border-red-500/50 rounded-xl text-red-400 text-sm">
-                  {error}
-                </div>
-              )}
-
-              {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-6">
-                {/* Email Input */}
-                <div className="space-y-2">
-                  <label htmlFor="email" className="text-sm font-medium text-slate-300">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                      <User className="h-5 w-5 text-slate-400" />
-                    </div>
-                    <input
-                      id="email"
-                      name="email"
-                      type="email"
-                      required
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className="w-full pl-10 pr-4 py-3 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
-                      placeholder="Enter your email"
-                    />
-                  </div>
-                </div>
-
-                {/* Password Input */}
-                <div className="space-y-2">
-                  <label htmlFor="password" className="text-sm font-medium text-slate-300">
-                    Password
-                  </label>
-                  <div className="relative">
-                    <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                      <Lock className="h-5 w-5 text-slate-400" />
-                    </div>
-                    <input
-                      id="password"
-                      name="password"
-                      type={showPassword ? "text" : "password"}
-                      required
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className="w-full pl-10 pr-12 py-3 bg-slate-800/50 border border-slate-600/50 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent transition-all"
-                      placeholder="Enter your password"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword(!showPassword)}
-                      className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-300"
-                    >
-                      {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                    </button>
-                  </div>
-                </div>
-
-                {/* Submit Button */}
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="w-full bg-gradient-to-r from-cyan-500 to-blue-600 text-white py-3 px-4 rounded-xl font-semibold hover:from-cyan-600 hover:to-blue-700 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:ring-offset-2 focus:ring-offset-slate-900 disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 transform hover:scale-[1.02]"
-                >
-                  {loading ? (
-                    <div className="flex items-center justify-center">
-                      <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2"></div>
-                      Signing in...
-                    </div>
-                  ) : (
-                    'Sign In'
-                  )}
-                </button>
-
-                {/* Switch to Signup */}
-                <div className="text-center mt-6">
-                  <p className="text-slate-400 text-sm">
-                    Don't have an account?{' '}
-                    <button
-                      type="button"
-                      onClick={onSwitchToSignup}
-                      className="text-cyan-400 hover:text-cyan-300 font-medium transition-colors"
-                    >
-                      Create one here
-                    </button>
-                  </p>
-                </div>
-
-                {/* Demo Credentials */}
-                <div className="mt-6 p-4 bg-slate-800/30 rounded-xl border border-slate-600/30">
-                  <p className="text-xs text-slate-400 text-center mb-2">Demo Credentials:</p>
-                  <div className="space-y-1 text-xs">
-                    <div className="flex justify-between text-slate-300">
-                      <span>john@valex.dev</span>
-                      <span>password123</span>
-                    </div>
-                    <div className="flex justify-between text-slate-300">
-                      <span>sarah@valex.dev</span>
-                      <span>password123</span>
-                    </div>
-                  </div>
-                </div>
-              </form>
             </div>
-          </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="password" className="text-sm font-medium text-ink">Password</label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted" />
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full pl-10 pr-12 py-2.5 rounded-btn border border-line bg-bg text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent duration transition-colors ease-smooth"
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-muted hover:text-ink"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full rounded-btn bg-ink py-2.5 px-4 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {loading ? 'Signing in...' : 'Sign in'}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleTryDemo}
+              disabled={demoLoading}
+              className="w-full rounded-btn border border-line bg-bg py-2.5 px-4 text-sm font-semibold text-ink duration transition-colors ease-smooth hover:bg-surface disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              {demoLoading ? 'Loading demo...' : 'Try the demo instead'}
+            </button>
+
+            <div className="text-center mt-2">
+              <p className="text-muted text-sm">
+                Don&apos;t have an account?{' '}
+                <button
+                  type="button"
+                  onClick={onSwitchToSignup}
+                  className="text-ink font-medium underline-offset-2 hover:underline"
+                >
+                  Create one
+                </button>
+              </p>
+            </div>
+          </form>
         </div>
       </div>
     </div>

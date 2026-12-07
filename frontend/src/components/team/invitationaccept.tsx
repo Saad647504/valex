@@ -102,7 +102,7 @@ export default function InvitationAccept({ invitationToken, onBack, onNavigate }
         
         setInvitation(invitation);
       } catch (err: any) {
-        setError(err.message || 'Failed to load invitation details');
+        setError(err.body?.error || 'Failed to load invitation details');
       } finally {
         setLoading(false);
       }

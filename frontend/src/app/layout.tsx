@@ -17,17 +17,18 @@ const kalam = Kalam({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://valex-delta.vercel.app'),
   title: {
-    default: 'Valex – Task Management',
+    default: 'Valex – Real-time project boards for small teams',
     template: '%s – Valex',
   },
-  description: 'Professional task management for development teams',
+  description: 'Drag-and-drop task boards that sync instantly across your team, with a focus timer and quick notes built in.',
   icons: {
-    icon: ['/favicon.ico', '/favicon.svg', { url: '/favicon.png', type: 'image/png' }],
+    icon: ['/favicon.svg', '/favicon.ico'],
   },
   openGraph: {
-    title: 'Valex – Task Management',
-    description: 'Professional task management for development teams',
+    title: 'Valex – Real-time project boards for small teams',
+    description: 'Drag-and-drop task boards that sync instantly across your team, with a focus timer and quick notes built in.',
     url: '/',
     siteName: 'Valex',
     type: 'website',

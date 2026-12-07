@@ -25,7 +25,26 @@ function MainPage() {
   // Track where the user launched the Focus Timer from so Back can return correctly
   const [timerEntryFrom, setTimerEntryFrom] = useState<string | null>(null);
   const { user } = useAuth();
-  
+
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      timer: 'Focus Timer – Valex',
+      analytics: 'Analytics – Valex',
+      ai: 'AI Assistant – Valex',
+      projects: 'Projects – Valex',
+      kanban: 'Board – Valex',
+      notes: 'Quick Notes – Valex',
+      people: 'Find People – Valex',
+      colleagues: 'Colleagues – Valex',
+      search: 'Search – Valex',
+      notifications: 'Notifications – Valex',
+      profile: 'Settings – Valex',
+      invitations: 'Team Invitations – Valex',
+      login: 'Sign in – Valex',
+    };
+    document.title = selectedView ? titles[selectedView] ?? 'Valex' : 'Valex – Real-time project boards for small teams';
+  }, [selectedView]);
+
   const handleNavigation = (view: string, projectId?: string) => {
     // Update navigation history and view together
     if (selectedView && selectedView !== view) {

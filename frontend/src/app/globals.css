@@ -3,8 +3,6 @@
 @tailwind utilities;
 
 :root {
-  --background: #f5f0e6;
-  --foreground: #1a1a1a;
 
   /* Light warm theme - the app's default theme everywhere except the desk scene */
   --bg: #f5f0e6;
@@ -35,11 +33,6 @@
 }
 
 /* This app is light-themed by default, deliberately - no OS dark-mode override */
-
-body {
-  color: var(--foreground);
-  background: var(--background);
-}
 
 /* CRITICAL PERFORMANCE FIXES */
 * {
@@ -651,4 +644,55 @@ section, div {
   box-shadow: 
     0 0 0 3px rgba(6, 182, 212, 0.3),
     0 6px 12px rgba(0, 0, 0, 0.4);
+}
+
+/* shadcn/ui component tokens, mapped onto the warm palette above instead of
+   the library's neutral black/white defaults. --muted and --accent reuse the
+   exact same HSL values as --muted/--accent above so the ~150 existing
+   text-muted / bg-accent / ring-accent usages stay pixel-identical; every
+   other token here is net-new (only consumed by shadcn-sourced components). */
+@layer base {
+  :root {
+    --background: 40 43% 93%;
+    --foreground: 0 0% 10%;
+    --card: 42 100% 98%;
+    --card-foreground: 0 0% 10%;
+    --popover: 42 100% 98%;
+    --popover-foreground: 0 0% 10%;
+    --primary: 0 0% 10%;
+    --primary-foreground: 42 100% 98%;
+    --secondary: 40 26% 86%;
+    --secondary-foreground: 0 0% 10%;
+    --muted: 0 0% 42%;
+    --muted-foreground: 0 0% 42%;
+    --accent: 47 86% 74%;
+    --accent-foreground: 0 0% 10%;
+    --destructive: 0 72% 51%;
+    --border: 40 26% 86%;
+    --input: 40 26% 86%;
+    --ring: 47 86% 74%;
+    --chart-1: 47 86% 74%;
+    --chart-2: 253 55% 85%;
+    --chart-3: 144 40% 80%;
+    --chart-4: 20 75% 83%;
+    --chart-5: 0 0% 42%;
+    --radius: 0.5rem;
+    --sidebar-background: 42 100% 98%;
+    --sidebar-foreground: 0 0% 10%;
+    --sidebar-primary: 0 0% 10%;
+    --sidebar-primary-foreground: 42 100% 98%;
+    --sidebar-accent: 47 86% 74%;
+    --sidebar-accent-foreground: 0 0% 10%;
+    --sidebar-border: 40 26% 86%;
+    --sidebar-ring: 47 86% 74%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
 }

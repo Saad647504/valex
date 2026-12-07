@@ -167,6 +167,14 @@ export const authAPI = {
   },
 
   getMe: () => apiRequest('/api/auth/me'),
+
+  demoLogin: async () => {
+    const response = await apiRequest('/api/auth/demo', { method: 'POST' });
+    if (response.token) {
+      setAuthToken(response.token);
+    }
+    return response;
+  },
 };
 
 // Project APIs

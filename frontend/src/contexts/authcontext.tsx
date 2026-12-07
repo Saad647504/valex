@@ -17,6 +17,7 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   login: (email: string, password: string) => Promise<void>;
+  demoLogin: () => Promise<void>;
   register: (userData: RegisterData) => Promise<void>;
   logout: () => void;
   loading: boolean;
@@ -83,6 +84,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const demoLogin = async () => {
+    const response = await authAPI.demoLogin();
+    const { user, token } = response;
+    setUser(user);
+    setToken(token);
+  };
+
   const register = async (userData: RegisterData) => {
     try {
       console.log('AuthContext: Attempting registration for:', userData.email);
@@ -118,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       user,
       token,
       login,
+      demoLogin,
       register,
       logout,
       loading

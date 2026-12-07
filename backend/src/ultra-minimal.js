@@ -2955,10 +2955,105 @@ app.post('/api/auth/register', async (req, res) => {
     
   } catch (error) {
     console.error('Registration error:', error);
-    res.status(500).json({ 
+    res.status(500).json({
       error: 'Registration failed',
       details: error?.message || 'Unknown error'
     });
+  }
+});
+
+// Demo login - idempotently ensures a shared demo account (with a sample
+// project and tasks) exists, then logs the caller into it. Lets "Try demo"
+// on the landing page show a real, populated board instead of an empty one.
+app.post('/api/auth/demo', async (req, res) => {
+  try {
+    const bcrypt = require('bcryptjs');
+    const DEMO_EMAIL = 'demo@valex.app';
+
+    let user = await prisma.user.findUnique({ where: { email: DEMO_EMAIL } });
+
+    if (!user) {
+      const hashedPassword = await bcrypt.hash(require('crypto').randomBytes(24).toString('hex'), 10);
+      user = await prisma.user.create({
+        data: {
+          email: DEMO_EMAIL,
+          username: 'demo',
+          firstName: 'Demo',
+          lastName: 'Account',
+          password: hashedPassword
+        }
+      });
+    }
+
+    let project = await prisma.project.findFirst({ where: { ownerId: user.id } });
+
+    if (!project) {
+      project = await prisma.project.create({
+        data: {
+          name: 'Product Launch',
+          key: 'DEMO',
+          color: '#3B82F6',
+          ownerId: user.id,
+          description: 'Sample project for exploring Valex'
+        }
+      });
+
+      await prisma.column.createMany({
+        data: [
+          { name: 'To Do', position: 1, color: '#64748B', projectId: project.id },
+          { name: 'In Progress', position: 2, color: '#F59E0B', projectId: project.id },
+          { name: 'Done', position: 3, color: '#10B981', isDefault: true, projectId: project.id }
+        ]
+      });
+      const [todo, inProgress, done] = await prisma.column.findMany({
+        where: { projectId: project.id },
+        orderBy: { position: 'asc' }
+      });
+
+      const sampleTasks = [
+        { title: 'Design new landing page', columnId: todo.id, priority: 'HIGH', status: 'TODO' },
+        { title: 'Set up analytics tracking', columnId: todo.id, priority: 'MEDIUM', status: 'TODO' },
+        { title: 'Write onboarding emails', columnId: todo.id, priority: 'LOW', status: 'TODO' },
+        { title: 'Fix mobile nav overflow bug', columnId: inProgress.id, priority: 'URGENT', status: 'IN_PROGRESS' },
+        { title: 'Implement dark mode toggle', columnId: inProgress.id, priority: 'MEDIUM', status: 'IN_PROGRESS' },
+        { title: 'Migrate database to new schema', columnId: done.id, priority: 'HIGH', status: 'DONE' },
+        { title: 'Launch beta waitlist', columnId: done.id, priority: 'MEDIUM', status: 'DONE' },
+      ];
+
+      for (let i = 0; i < sampleTasks.length; i++) {
+        const t = sampleTasks[i];
+        await prisma.task.create({
+          data: {
+            title: t.title,
+            key: `DEMO-${i + 1}`,
+            columnId: t.columnId,
+            projectId: project.id,
+            creatorId: user.id,
+            priority: t.priority,
+            position: i,
+            status: t.status,
+            completedAt: t.status === 'DONE' ? new Date() : null
+          }
+        });
+      }
+    }
+
+    const token = signToken(user.id);
+    res.json({
+      message: 'Demo login successful',
+      user: {
+        id: user.id,
+        email: user.email,
+        username: user.username,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        role: user.role
+      },
+      token
+    });
+  } catch (error) {
+    console.error('Demo login error:', error);
+    res.status(500).json({ error: 'Demo login failed' });
   }
 });
 

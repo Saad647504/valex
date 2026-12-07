@@ -3,16 +3,38 @@
 @tailwind utilities;
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f5f0e6;
+  --foreground: #1a1a1a;
+
+  /* Light warm theme - the app's default theme everywhere except the desk scene */
+  --bg: #f5f0e6;
+  --surface: #fffcf5;
+  --ink: #1a1a1a;
+  --muted: #6b6b6b;
+  --line: #e5dfd3;
+  --accent: #f6dd84;
+  --pastel-lavender: #e4defa;
+  --pastel-yellow: #fdf0c4;
+  --pastel-mint: #d9f2e3;
+  --pastel-peach: #fde2d4;
+  --pastel-gray: #e9e7e2;
+
+  /* Desk scene signature palette - stays dark/warm, not part of the light theme */
+  --desk-bg: #1c1712;
+  --desk-surface: #262019;
+  --desk-ink: #f5f0e6;
+  --desk-muted: #b8ac9a;
+  --desk-line: #3d342a;
+  --desk-amber: #e8a855;
+
+  /* One timing system, used everywhere instead of ad-hoc durations per component */
+  --dur-fast: 140ms;
+  --dur: 200ms;
+  --dur-slow: 260ms;
+  --ease: cubic-bezier(.3, .7, .4, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
+/* This app is light-themed by default, deliberately - no OS dark-mode override */
 
 body {
   color: var(--foreground);

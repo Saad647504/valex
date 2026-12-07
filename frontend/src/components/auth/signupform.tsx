@@ -56,7 +56,6 @@ export default function SignupForm({ onBack, onSwitchToLogin }: SignupFormProps)
         password: formData.password
       });
       // Success - user should be automatically logged in and redirected
-      console.log('Registration successful!');
       setError(''); // Clear any previous errors
       
       // Navigate back to main app now that user is logged in

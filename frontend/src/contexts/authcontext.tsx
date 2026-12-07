@@ -66,18 +66,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     try {
-      console.log('AuthContext: Attempting login for:', email);
       const response = await authAPI.login(email, password);
-      console.log('AuthContext: Login response received:', { 
-        user: response.user ? 'user data received' : 'no user data',
-        token: response.token ? 'token received' : 'no token' 
-      });
-      
       const { user, token } = response;
       setUser(user);
       setToken(token);
       setAuthToken(token); // Save token to localStorage
-      console.log('AuthContext: Login successful, user and token set');
     } catch (error) {
       console.error('AuthContext: Login failed:', error);
       throw error;
@@ -93,22 +86,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = async (userData: RegisterData) => {
     try {
-      console.log('AuthContext: Attempting registration for:', userData.email);
       const response = await authAPI.register(userData);
-      console.log('AuthContext: Registration response received:', response);
-      
+
       if (!response || !response.user || !response.token) {
         throw new Error('Invalid response format from registration');
       }
-      
+
       const { user, token } = response;
-      console.log('AuthContext: Setting user and token...');
-      
       setUser(user);
       setToken(token);
       setAuthToken(token); // Save token to localStorage
-      
-      console.log('AuthContext: Registration successful, user and token set');
     } catch (error) {
       console.error('AuthContext: Registration failed:', error);
       throw error;

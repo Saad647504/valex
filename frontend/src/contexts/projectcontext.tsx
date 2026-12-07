@@ -117,10 +117,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     setLastLoadTime(now);
     try {
-      console.log('📂 Loading projects for user...');
       const response = await projectAPI.getProjects();
-      console.log('📂 Projects API response:', response);
-      console.log('📂 Number of projects:', response.projects?.length || 0);
       setProjects(response.projects || []);
       setHasInitialized(true);
       
@@ -141,34 +138,25 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
   }, [token, currentProject]);
 
   const loadProject = useCallback(async (id: string) => {
-    console.log('🔥 loadProject called with:', id, 'token:', !!token, 'currently loading:', projectLoadingRef.current);
-    
     if (!token) {
-      console.log('❌ No token, returning');
       return;
     }
-    
+
     // Prevent duplicate calls for the same project
     if (projectLoadingRef.current === id) {
-      console.log('🔄 Already loading this project, skipping:', id);
       return;
     }
-    
-    console.log('🚀 Starting to load project:', id);
+
     projectLoadingRef.current = id;
     setLoading(true);
-    
+
     try {
-      console.log('📡 Calling API for project:', id);
       const response = await projectAPI.getProject(id);
-      console.log('✅ Project API response:', response);
-      console.log('✅ Project loaded successfully:', response.project?.name);
       setCurrentProject(response.project);
     } catch (error) {
       console.error('❌ Failed to load project:', error);
       // Don't set currentProject to null on error, keep existing state
     } finally {
-      console.log('🏁 Finally block: clearing loading state');
       projectLoadingRef.current = null;
       setLoading(false);
     }
@@ -194,13 +182,10 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     }
     
     try {
-      console.log('📝 ProjectContext: Creating task with data:', data);
       const response = await taskAPI.createTask(data as any);
-      console.log('✅ ProjectContext: Task created successfully:', response);
-      
+
       // Refresh current project to show new task
       if (currentProject && currentProject.id === data.projectId) {
-        console.log('🔄 ProjectContext: Refreshing project to show new task');
         await loadProject(currentProject.id);
       }
       return response.task;
@@ -224,14 +209,12 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
     const unsubscribeTaskCreated = onTaskCreated((data) => {
       if (currentProject && currentProject.id === data.task.projectId) {
-        console.log('📡 Real-time: Task created, refreshing project');
         loadProject(currentProject.id);
       }
     });
 
     const unsubscribeTaskMoved = onTaskMoved((data) => {
       if (currentProject && currentProject.id === data.task.projectId) {
-        console.log('📡 Real-time: Task moved, refreshing project');
         loadProject(currentProject.id);
       }
     });

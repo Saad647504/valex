@@ -120,24 +120,20 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const selectTask = (task: Task, preserveState = false) => {
     // If timer is running, show warning modal instead of silently ignoring
     if (state === 'running' || state === 'overtime' || state === 'paused') {
-      console.log('🎯 MODAL TRIGGER: Timer is running, showing warning modal');
-      console.log('🎯 Current task:', selectedTask?.title, 'New task:', task.title);
       setPendingTask(task);
       setPendingAction('select');
       setShowWarningModal(true);
       return;
     }
 
-    console.log('⏱️ SelectTask: Selecting task', task.title, 'preserveState:', preserveState);
     setSelectedTask(task);
     setTimeLeft(task.estimatedMinutes * 60);
     setActualTimeSpent(0);
-    
+
     // Only set to idle if we're not preserving state (for auto-start scenarios)
     if (!preserveState) {
       setState('idle');
     }
-    console.log('⏱️ SelectTask: State set to', preserveState ? 'preserved' : 'idle');
   };
 
   const clearTask = () => {
@@ -149,11 +145,8 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   };
 
   const selectTaskAndStart = async (task: Task) => {
-    console.log('⏱️ SelectTaskAndStart: Starting task:', task.title);
-    
     // If timer is already running for a different task, show warning modal
     if ((state === 'running' || state === 'overtime' || state === 'paused') && selectedTask && selectedTask.id !== task.id) {
-      console.log('⏱️ SelectTaskAndStart: Timer is running for different task, showing warning modal');
       setPendingTask(task);
       setPendingAction('selectAndStart');
       setShowWarningModal(true);
@@ -176,9 +169,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         sessionType: 'FOCUS'
       });
 
-      console.log('⏱️ Session created:', sessionResponse.session.id);
       setCurrentSessionId(sessionResponse.session.id);
-      console.log('⏱️ Setting state to running...');
       setState('running');
       return sessionResponse;
     } catch (error) {
@@ -190,10 +181,8 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
 
   const startTimer = async () => {
     if (!selectedTask) {
-      console.log('⏱️ StartTimer: No selected task');
       return;
     }
-    console.log('⏱️ StartTimer: Starting timer for task:', selectedTask.title);
 
     try {
       // Create session
@@ -204,9 +193,7 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
         sessionType: 'FOCUS'
       });
 
-      console.log('⏱️ Session created:', sessionResponse.session.id);
       setCurrentSessionId(sessionResponse.session.id);
-      console.log('⏱️ Setting state to running...');
       setState('running');
 
       // Move task to "In Progress" column
@@ -310,7 +297,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   const checkAndClearDeletedTask = (taskId: string) => {
     if (selectedTask && selectedTask.id === taskId) {
       // If this task is currently selected in the timer, clear it
-      console.log('⏱️ Clearing deleted task from timer:', taskId);
       clearTask();
     }
   };
@@ -318,8 +304,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   // Warning Modal Actions
   const confirmTaskSwitch = async () => {
     if (!pendingTask || !pendingAction) return;
-
-    console.log('⏱️ User confirmed task switch');
 
     // Stop current timer
     if (intervalRef.current) {
@@ -374,7 +358,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
           sessionType: 'FOCUS'
         });
 
-        console.log('⏱️ Session created:', sessionResponse.session.id);
         setCurrentSessionId(sessionResponse.session.id);
         setState('running');
 
@@ -401,8 +384,6 @@ export function TimerProvider({ children }: { children: React.ReactNode }) {
   };
 
   const cancelTaskSwitch = () => {
-    console.log('⏱️ User cancelled task switch');
-    
     // Reject the promise if it exists
     if (pendingPromiseRef.current?.reject) {
       pendingPromiseRef.current.reject(new Error('Task switch cancelled by user'));

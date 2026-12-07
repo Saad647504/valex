@@ -25,14 +25,9 @@ export function useSocket() {
     });
 
     socketRef.current.on('connect', () => {
-      if (process.env.NODE_ENV !== 'production') console.log('Connected to WebSocket server');
       joinedProjectsRef.current.forEach(projectId => {
         socketRef.current?.emit('join-project', projectId);
       });
-    });
-
-    socketRef.current.on('disconnect', () => {
-    if (process.env.NODE_ENV !== 'production') console.log('Disconnected from WebSocket server');
     });
 
     socketRef.current.on('connect_error', (error) => {

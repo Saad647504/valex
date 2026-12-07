@@ -76,7 +76,6 @@ export default function AnalyticsDashboard({ userId, onBack }: AnalyticsDashboar
     
     try {
       const data = await analyticsAPI.getPersonalAnalytics(user.id);
-      console.log('Analytics data loaded:', data);
       setAnalytics(data);
     } finally {
       setLoading(false);

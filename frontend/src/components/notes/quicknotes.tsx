@@ -578,7 +578,6 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
               onClick={(e) => {
                 e.stopPropagation();
                 e.preventDefault();
-                console.log('Edit clicked for note:', note.id);
                 onEdit(note);
               }}
               className="p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-cyan-400/10 rounded-md transition-all cursor-pointer z-10"
@@ -591,7 +590,6 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
               onClick={(e) => {
                 e.stopPropagation();
                 e.preventDefault();
-                console.log('Delete clicked for note:', note.id);
                 onDelete(note.id);
               }}
               className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-md transition-all cursor-pointer z-10"

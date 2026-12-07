@@ -6,14 +6,6 @@ import { useProjects } from '@/contexts/projectcontext';
 export default function TestDebug() {
   const { user } = useAuth();
   const { projects, currentProject, loading } = useProjects();
-  
-  console.log('TestDebug - Raw state:', {
-    user,
-    projects,
-    currentProject,
-    loading,
-    projectsLength: projects.length
-  });
 
   return (
     <div style={{ 

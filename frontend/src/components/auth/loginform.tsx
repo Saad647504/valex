@@ -28,11 +28,8 @@ export default function LoginForm({ onBack, onSwitchToSignup }: LoginFormProps) 
     setLoading(true);
     setError('');
 
-    console.log('Attempting login with:', { email, password: '***' });
-
     try {
       await login(email, password);
-      console.log('Login successful');
       // Redirect to main view after successful login
       if (onBack) {
         onBack();

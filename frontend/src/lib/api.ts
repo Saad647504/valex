@@ -63,36 +63,17 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
   }, SLOW_REQUEST_MS);
 
   try {
-    const isDev = typeof window !== 'undefined' && process.env.NODE_ENV !== 'production';
-    if (isDev) {
-      const safeConfig = { ...config, headers: { ...(config.headers as any), Authorization: 'REDACTED' } };
-      // eslint-disable-next-line no-console
-      console.log('🌐 API Request:', fullUrl, safeConfig);
-    }
     const response = await fetch(fullUrl, config);
-    if (isDev) {
-      // eslint-disable-next-line no-console
-      console.log('🌐 API Response status:', response.status, response.statusText);
-    }
 
     if (!response.ok) {
       const errorBody = await response.json().catch(() => ({ error: 'Network error' }));
-      if (isDev) {
-        // eslint-disable-next-line no-console
-        console.log('❌ API Error body:', errorBody);
-      }
       const err: any = new Error(errorBody.error || `HTTP ${response.status}`);
       err.status = response.status;
       err.body = errorBody;
       throw err;
     }
 
-    const data = await response.json();
-    if (isDev) {
-      // eslint-disable-next-line no-console
-      console.log('🌐 API Success data:', data);
-    }
-    return data;
+    return await response.json();
   } catch (fetchError) {
     // eslint-disable-next-line no-console
     console.error('API: Fetch failed:', fetchError);
@@ -109,23 +90,13 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
 // Auth APIs
 export const authAPI = {
   login: async (email: string, password: string) => {
-    // eslint-disable-next-line no-console
-    console.log('API: Making login request to /api/auth/login');
     const response = await apiRequest('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
     });
-    // eslint-disable-next-line no-console
-    console.log('API: Login response received:', {
-      hasUser: !!response.user,
-      hasToken: !!response.token,
-      message: response.message
-    });
-    
+
     if (response.token) {
       setAuthToken(response.token);
-      // eslint-disable-next-line no-console
-      console.log('API: Token saved to localStorage');
     }
     return response;
   },
@@ -137,22 +108,10 @@ export const authAPI = {
     username: string;
     password: string;
   }) => {
-    // eslint-disable-next-line no-console
-    console.log('API: Making registration request to /api/auth/register with data:', userData);
     try {
       const response = await apiRequest('/api/auth/register', {
         method: 'POST',
         body: JSON.stringify(userData),
-      });
-      // eslint-disable-next-line no-console
-      console.log('API: Raw registration response:', response);
-      // eslint-disable-next-line no-console
-      console.log('API: Response structure check:', {
-        hasUser: !!response.user,
-        hasToken: !!response.token,
-        message: response.message,
-        userKeys: response.user ? Object.keys(response.user) : 'no user',
-        tokenType: typeof response.token
       });
       return response;
     } catch (error) {

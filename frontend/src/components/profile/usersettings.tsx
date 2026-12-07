@@ -85,7 +85,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
   const handleProfileSave = async () => {
     setLoading(true);
     try {
-      const response = await userAPI.updateProfile({
+      await userAPI.updateProfile({
         firstName: profileData.firstName,
         lastName: profileData.lastName,
         username: profileData.username,
@@ -93,7 +93,6 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         avatar: profileData.avatar
       });
       
-      console.log('Profile updated successfully:', response);
       notifySuccess('Profile Updated', 'Your profile was saved.', { variant: 'center', duration: 2200 });
       
       // Force page reload to update navbar with new user info
@@ -124,7 +123,6 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         newPassword: passwordData.newPassword
       });
       
-      console.log('Password updated successfully');
       notifySuccess('Password Updated', 'Your password was changed.', { variant: 'center', duration: 2200 });
       setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (error: any) {

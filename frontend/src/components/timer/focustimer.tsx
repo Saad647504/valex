@@ -52,29 +52,19 @@ export default function FocusTimer({ onBack, onNavigate, projectId }: FocusTimer
   
   // Handle step-by-step back navigation - just use the existing states
   const handleStepBack = () => {
-    console.log('🔙 Current state:', {
-      hasSelectedTask: !!selectedTask,
-      showProjectSelection,
-      hasCurrentProject: !!currentProject,
-      showTimerView
-    });
-
     if (showTimerView) {
       // From timer view, go back to task selection without killing context
-      console.log('🔙 Hiding timer to return to task selection');
       setShowTimerView(false);
       return;
     }
 
     if (!showProjectSelection && currentProject) {
       // From task selection, go back to project selection
-      console.log('🔙 Going back to project selection');
       setShowProjectSelection(true);
       return;
     }
 
     // From project selection, exit completely
-    console.log('🔙 Exiting focus timer');
     onBack?.();
   };
   
@@ -101,16 +91,6 @@ export default function FocusTimer({ onBack, onNavigate, projectId }: FocusTimer
   
   const [showProjectSelection, setShowProjectSelection] = useState(!projectId);
 
-  // Auto-hide project selection if projects are loaded and we don't have a specific projectId
-  useEffect(() => {
-    // Debug removed
-    // If we're showing project selection and we have projects now, make sure selection stays visible
-    if (showProjectSelection && (projects?.length || 0) > 0 && !projectId) {
-      console.log('🎯 Projects loaded, keeping selection screen visible');
-      // Keep selection screen visible - user needs to choose
-    }
-  }, [projects?.length || 0, showProjectSelection, projectId]);
-  
   // Get real tasks from current project that are assigned to current user
   const projectTasks = currentProject?.columns?.flatMap(column => 
     column.tasks

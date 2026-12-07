@@ -27,17 +27,9 @@ function MainPage() {
   const { user } = useAuth();
   
   const handleNavigation = (view: string, projectId?: string) => {
-    if (process.env.NODE_ENV !== 'production') {
-      console.log('🚀 NAVIGATION: From', selectedView, 'to', view, 'projectId:', projectId);
-      console.log('🚀 Current history before:', navigationHistory);
-    }
-    
     // Update navigation history and view together
     if (selectedView && selectedView !== view) {
       const newHistory = [...navigationHistory, selectedView];
-      if (process.env.NODE_ENV !== 'production') {
-        console.log('🚀 Added', selectedView, 'to history. New history will be:', newHistory);
-      }
       setNavigationHistory(newHistory);
     }
 
@@ -60,18 +52,12 @@ function MainPage() {
   };
 
   const handleBack = () => {
-    if (process.env.NODE_ENV !== 'production') {
-      console.log('🔙 BACK BUTTON: Current view:', selectedView, 'History:', navigationHistory);
-    }
-
     // Special handling: exiting Focus Timer should return to where it was launched from
     if (selectedView === 'timer') {
       if (timerEntryFrom === 'landing' || timerEntryFrom === null) {
-        console.log('🔙 Exiting Timer back to landing');
         setSelectedView(null);
         setSelectedProjectId(null);
       } else {
-        console.log('🔙 Exiting Timer back to', timerEntryFrom);
         setSelectedView(timerEntryFrom);
         if (timerEntryFrom !== 'kanban' && timerEntryFrom !== 'timer') {
           setSelectedProjectId(null);
@@ -79,44 +65,27 @@ function MainPage() {
       }
       return;
     }
-    
+
     if (navigationHistory.length > 0) {
       // Go back to the previous view in history
       const previousView = navigationHistory[navigationHistory.length - 1];
       const newHistory = navigationHistory.slice(0, -1);
-      
-      if (process.env.NODE_ENV !== 'production') {
-        console.log('🔙 Going back from', selectedView, 'to', previousView);
-        console.log('🔙 New history will be:', newHistory);
-      }
-      
+
       setNavigationHistory(newHistory);
       setSelectedView(previousView);
-      
+
       // Clear project ID when going back to non-project views
       if (previousView !== 'kanban' && previousView !== 'timer') {
         setSelectedProjectId(null);
-        if (process.env.NODE_ENV !== 'production') {
-          console.log('🔙 Cleared project ID');
-        }
       }
     } else {
       // No history - provide smart defaults based on current view
-      if (process.env.NODE_ENV !== 'production') {
-        console.log('🔙 No history available');
-      }
       // Improve logic: if we are in timer, return to where we came from
       if (selectedView === 'timer') {
         if (timerEntryFrom === 'landing' || timerEntryFrom === null) {
-          if (process.env.NODE_ENV !== 'production') {
-            console.log('🔙 Exiting Timer back to landing');
-          }
           setSelectedView(null);
           setSelectedProjectId(null);
         } else {
-          if (process.env.NODE_ENV !== 'production') {
-            console.log('🔙 Exiting Timer back to', timerEntryFrom);
-          }
           setSelectedView(timerEntryFrom);
           if (timerEntryFrom !== 'kanban' && timerEntryFrom !== 'timer') {
             setSelectedProjectId(null);
@@ -124,15 +93,9 @@ function MainPage() {
         }
       } else if (selectedView === 'kanban') {
         // Keep existing behavior for kanban fallback
-        if (process.env.NODE_ENV !== 'production') {
-          console.log('🔙 Going from kanban to projects (smart default)');
-        }
         setSelectedView('projects');
       } else {
         // Otherwise go to landing
-        if (process.env.NODE_ENV !== 'production') {
-          console.log('🔙 Going to landing page');
-        }
         setSelectedView(null);
         setSelectedProjectId(null);
       }

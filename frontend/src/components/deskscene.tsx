@@ -4,7 +4,7 @@ import { Inter_Tight } from 'next/font/google';
 const interTight = Inter_Tight({ subsets: ['latin'], weight: ['700', '800'] });
 
 import Image, { type StaticImageData } from 'next/image';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
@@ -30,7 +30,11 @@ interface DeskObjectConfig {
   image: StaticImageData;
   label: string;
   description: string;
-  position: { top: string; left?: string; right?: string; width: string };
+  /* Percentages of the 1536x1024 native canvas (the photo's own pixel
+     dimensions) - converted directly from the original commit's fixed
+     pixel positions/sizes, so they land in exactly the same place and
+     at exactly the same size at any canvas scale. */
+  position: { top: string; left?: string; right?: string; width: string; height: string };
   rotate?: number;
   view: string;
   /* Per-object hover motion, restored from the original desk scene - kept
@@ -55,7 +59,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     image: notepad,
     label: 'Kanban Board',
     description: 'Drag-and-drop tasks, synced live across your team',
-    position: { top: '62%', left: '58%', width: '10%' },
+    position: { top: '52%', left: '5%', width: '26%', height: '33.2%' },
     view: 'projects',
     hover: { y: -15, scale: 1.05, duration: 0.6 },
     tap: { scale: 0.95 },
@@ -67,7 +71,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     image: headphones,
     label: 'Focus Timer',
     description: 'Pomodoro sessions and deep-work tracking',
-    position: { top: '14%', left: '12%', width: '16%' },
+    position: { top: '14%', left: '12%', width: '15.6%', height: '23.4%' },
     rotate: 15,
     view: 'timer',
     hover: { y: -12, scale: 1.08, rotate: 15, duration: 0.6 },
@@ -80,7 +84,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     image: coffee,
     label: 'AI Assistant',
     description: 'Ask for help with tasks, estimates and planning',
-    position: { top: '17%', right: '16%', width: '10%' },
+    position: { top: '17%', right: '16%', width: '9.8%', height: '14.6%' },
     view: 'ai',
     hover: { y: -15, scale: 1.1, duration: 0.6 },
     tap: { scale: 0.9 },
@@ -92,7 +96,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     image: tablet1,
     label: 'Analytics',
     description: 'Progress and focus time across your projects',
-    position: { top: '45%', right: '11.5%', width: '19%' },
+    position: { top: '45%', right: '11.5%', width: '18.9%', height: '28.3%' },
     view: 'analytics',
     hover: { y: -25, scale: 1.02, duration: 0.8 },
     tap: { scale: 0.98, y: -20, duration: 0.2 },
@@ -104,12 +108,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     image: stickynote,
     label: 'Quick Notes',
     description: 'Jot down ideas before you lose them',
-    position: { top: '76%', left: '43%', width: '6%' },
+    position: { top: '83%', left: '30%', width: '6.5%', height: '9.8%' },
     view: 'notes',
     hover: { y: -10, scale: 1.1, rotate: 5, duration: 0.5 },
     tap: { scale: 0.9 },
     floatDelay: 1.6,
-    tooltipSide: 'below',
+    tooltipSide: 'above',
   },
 ];
 
@@ -124,43 +128,49 @@ function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; on
       onClick={() => onNavigate(object.view)}
       aria-label={`${label} - ${description}`}
       className="group absolute cursor-pointer focus:outline-none hover:z-40 focus-visible:z-40"
-      style={{ top: position.top, left: position.left, right: position.right, width: position.width }}
-      initial={{ rotate }}
-      animate={
-        shouldReduceMotion
-          ? { rotate }
-          : { y: [0, -6, 0], rotate }
-      }
-      transition={
-        shouldReduceMotion
-          ? undefined
-          : { y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay } }
-      }
-      whileHover={{
-        y: hover.y,
-        scale: hover.scale,
-        rotate: hover.rotate ?? rotate,
-        transition: { duration: hover.duration, ease: EASE_DESK },
-      }}
-      whileTap={{
-        scale: tap.scale,
-        y: tap.y,
-        rotate: hover.rotate ?? rotate,
-        transition: { duration: tap.duration ?? 0.2, ease: EASE_DESK },
-      }}
+      style={{ top: position.top, left: position.left, right: position.right, width: position.width, height: position.height }}
     >
-      <div className="relative w-full">
+      {/* Rotation/lift/scale live on this inner wrapper, not the button
+          itself - headphones and the sticky note have a resting tilt, and
+          if the button root rotated, the tooltip (a sibling below, anchored
+          to the button's own untilted box) would inherit that tilt too and
+          render with slanted text. */}
+      <motion.div
+        className="relative w-full h-full"
+        initial={{ rotate }}
+        animate={
+          shouldReduceMotion
+            ? { rotate }
+            : { y: [0, -6, 0], rotate }
+        }
+        transition={
+          shouldReduceMotion
+            ? undefined
+            : { y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay } }
+        }
+        whileHover={{
+          y: hover.y,
+          scale: hover.scale,
+          rotate: hover.rotate ?? rotate,
+          transition: { duration: hover.duration, ease: EASE_DESK },
+        }}
+        whileTap={{
+          scale: tap.scale,
+          y: tap.y,
+          rotate: hover.rotate ?? rotate,
+          transition: { duration: tap.duration ?? 0.2, ease: EASE_DESK },
+        }}
+      >
         <Image
           src={image}
           alt=""
-          width={400}
-          height={400}
-          className="w-full h-auto object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)] group-focus-visible:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)]"
+          fill
+          className="object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)] group-focus-visible:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)]"
           quality={90}
           sizes="(max-width: 1400px) 20vw, 280px"
         />
         <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
-      </div>
+      </motion.div>
 
       {/* Tooltip card - anchored to the button itself (never the viewport, so it
           can't fly off-screen at narrow widths), restoring the original's
@@ -288,16 +298,34 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
     { label: 'Search', view: 'search' },
   ];
 
+  // Measured (not guessed) so the scene's "fit below the nav" math is exact
+  // regardless of font-loading/zoom/OS differences that change the real
+  // header height by a few pixels.
+  const headerRef = useRef<HTMLElement>(null);
+  const [navHeight, setNavHeight] = useState(65);
+
+  useLayoutEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const update = () => setNavHeight(el.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className={interTight.className}>
       {/* Header - always a dedicated bar, never overlaying the scene, so it never collides at any width */}
-      <header className="sticky top-0 z-40 border-b border-desk-line bg-desk-bg/95 backdrop-blur">
+      <header ref={headerRef} className="sticky top-0 z-40 border-b border-desk-line bg-desk-bg/95 backdrop-blur">
         <div className="flex items-center justify-between px-4 sm:px-8 py-4">
           <h1 className="text-xl font-extrabold uppercase tracking-tight text-desk-ink">VALEX</h1>
 
-          {/* Desktop nav */}
+          {/* Desktop nav - signed-out visitors only see GitHub + Log in; the
+              rest only makes sense once there's an account/project/inbox
+              behind it */}
           <div className="hidden md:flex items-center gap-6">
-            {navLinks.map(link => (
+            {user && navLinks.map(link => (
               <button
                 key={link.view}
                 onClick={() => onNavigate(link.view)}
@@ -321,6 +349,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               </button>
             )}
 
+            {user && (
             <div className="relative">
               <button
                 onClick={() => setShowNotifications(!showNotifications)}
@@ -390,6 +419,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                 )}
               </AnimatePresence>
             </div>
+            )}
 
             {user ? (
               <div className="relative">
@@ -444,12 +474,23 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                 </AnimatePresence>
               </div>
             ) : (
-              <button
-                onClick={() => onNavigate('login')}
-                className="rounded-btn bg-desk-amber px-4 py-2 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
-              >
-                Log in
-              </button>
+              <>
+                <a
+                  href="https://github.com/Saad647504/valex"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-2 py-2 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
+                >
+                  <Github className="w-4 h-4" />
+                  GitHub
+                </a>
+                <button
+                  onClick={() => onNavigate('login')}
+                  className="rounded-btn bg-desk-amber px-4 py-2 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+                >
+                  Log in
+                </button>
+              </>
             )}
           </div>
 
@@ -474,7 +515,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               className="md:hidden overflow-hidden border-t border-desk-line bg-desk-bg"
             >
               <div className="px-4 py-3 space-y-1">
-              {navLinks.map(link => (
+              {user && navLinks.map(link => (
                 <button
                   key={link.view}
                   onClick={() => { onNavigate(link.view); setShowMobileMenu(false); }}
@@ -505,12 +546,23 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                   </button>
                 </>
               ) : (
-                <button
-                  onClick={() => { onNavigate('login'); setShowMobileMenu(false); }}
-                  className="mt-2 block w-full rounded-btn bg-desk-amber px-3 py-2.5 text-center text-sm font-bold text-desk-bg"
-                >
-                  Log in
-                </button>
+                <>
+                  <a
+                    href="https://github.com/Saad647504/valex"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2 w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+                  >
+                    <Github className="w-4 h-4" />
+                    GitHub
+                  </a>
+                  <button
+                    onClick={() => { onNavigate('login'); setShowMobileMenu(false); }}
+                    className="mt-2 block w-full rounded-btn bg-desk-amber px-3 py-2.5 text-center text-sm font-bold text-desk-bg"
+                  >
+                    Log in
+                  </button>
+                </>
               )}
               </div>
             </motion.div>
@@ -518,10 +570,17 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
         </AnimatePresence>
       </header>
 
-      {/* Desktop/tablet: the desk scene, percentage-positioned inside a fixed-aspect-ratio box so it scales without ever overlapping */}
-      <div className="hidden md:block bg-desk-bg">
-        <div className="relative w-full">
-          <div className="relative w-full aspect-video overflow-hidden">
+      {/* Desktop/tablet: a fixed 3:2 canvas (the photo's own ratio) scaled
+          to always fit entirely below the nav, at any viewport size - width
+          is min(100vw, available-height * 1.5), so it's never cropped and
+          never needs the page to scroll to see the whole scene. Everything
+          inside is positioned in % of this canvas, so it all scales together. */}
+      <div className="hidden md:flex justify-center bg-desk-bg" style={{ height: `calc(100dvh - ${navHeight}px)` }}>
+        <div
+          className="relative"
+          style={{ width: `min(100vw, calc((100dvh - ${navHeight}px) * 1.5))`, aspectRatio: '3 / 2' }}
+        >
+          <div className="relative w-full h-full overflow-hidden">
             <Image
               src={desk1}
               alt=""
@@ -533,28 +592,32 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               sizes="100vw"
             />
 
-            {/* Laptop screen overlay - decorative, never blocks clicks */}
+            {/* Laptop screen overlay - decorative, never blocks clicks.
+                Box measured directly from the source photo's pixels (the
+                screen's dark region starts/ends at x=507-996, y=180-459 out
+                of the 1536x1024 image), so the content lines up with the
+                real screen rather than an eyeballed guess. */}
             <div
               className="absolute z-20 pointer-events-none"
               style={{
-                top: '20%',
-                left: '33.9%',
-                width: '30%',
-                height: '26.9%',
-                transform: 'perspective(1000px) rotateX(-10deg)',
+                top: '17.6%',
+                left: '33%',
+                width: '31.8%',
+                height: '27.2%',
+                transform: 'perspective(1400px) rotateX(-4deg)',
               }}
             >
-              <LaptopScreen />
+              <LaptopScreen onNavigate={onNavigate} onTryDemo={handleTryDemo} demoLoading={demoLoading} />
             </div>
 
-            {/* Warm ambient glow where the neon cyan/blue glow used to be */}
+            {/* Warm ambient glow spilling from the screen onto the keyboard below it */}
             <div
               className="absolute pointer-events-none"
               style={{
-                top: '25%',
-                left: '30%',
-                width: '38%',
-                height: '35%',
+                top: '20%',
+                left: '27%',
+                width: '44%',
+                height: '42%',
                 background: 'radial-gradient(ellipse 60% 80% at center, rgba(232,168,85,0.10) 0%, rgba(232,168,85,0.04) 60%, transparent 100%)',
                 filter: 'blur(15px)',
               }}
@@ -577,55 +640,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             {DESK_OBJECTS.map(object => (
               <DeskObjectButton key={object.id} object={object} onNavigate={onNavigate} />
             ))}
-
-            <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-desk-bg via-desk-bg/40 to-transparent pointer-events-none z-10" />
-
-            {/* Hero copy, overlaid bottom-left on the scene itself so the
-                headline is part of the hero rather than a separate section
-                below it. Scrim behind it is its own gradient (stronger than
-                the ambient bottom fade) so the text stays readable over the
-                photo regardless of what's behind it. */}
-            <div
-              className="absolute z-20 flex flex-col justify-end pointer-events-none"
-              style={{ left: 0, bottom: 0, width: '46%', height: '62%', padding: '5%' }}
-            >
-              <div
-                className="absolute inset-0 pointer-events-none"
-                style={{ background: 'radial-gradient(ellipse 100% 100% at 0% 100%, rgba(28,23,18,0.92) 0%, rgba(28,23,18,0.7) 45%, transparent 85%)' }}
-              />
-              <div className="relative">
-                <h1 className="font-heading font-extrabold tracking-tight text-desk-ink leading-[0.95]" style={{ fontSize: 'clamp(2.25rem, 4.2vw, 4.25rem)' }}>
-                  VALEX
-                </h1>
-                <p className="mt-3 text-desk-muted" style={{ fontSize: 'clamp(0.95rem, 1.1vw, 1.15rem)', maxWidth: '26ch' }}>
-                  Real-time project boards for small teams
-                </p>
-                <div className="pointer-events-auto mt-6 flex flex-wrap items-center gap-3">
-                  <button
-                    onClick={handleTryDemo}
-                    disabled={demoLoading}
-                    className="rounded-btn bg-desk-amber px-5 py-2.5 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
-                  >
-                    {demoLoading ? 'Loading demo...' : 'Try demo'}
-                  </button>
-                  <button
-                    onClick={() => onNavigate('login')}
-                    className="rounded-btn border border-desk-line px-5 py-2.5 text-sm font-bold text-desk-ink motion-safe:transition-colors motion-safe:duration-150 hover:bg-desk-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
-                  >
-                    Sign in
-                  </button>
-                  <a
-                    href="https://github.com/Saad647504/valex"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 rounded-btn px-3 py-2.5 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
-                  >
-                    <Github className="w-4 h-4" />
-                    GitHub
-                  </a>
-                </div>
-              </div>
-            </div>
           </div>
         </div>
       </div>

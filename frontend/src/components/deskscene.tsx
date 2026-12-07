@@ -1,15 +1,14 @@
 'use client';
-import { Josefin_Sans } from 'next/font/google'
-const josefinSans = Josefin_Sans({ subsets: ['latin'] })
 
+import { Inter_Tight } from 'next/font/google';
+const interTight = Inter_Tight({ subsets: ['latin'], weight: ['700', '800'] });
 
-import { motion } from 'framer-motion';
-import Image from 'next/image';
+import Image, { type StaticImageData } from 'next/image';
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { notificationsAPI } from '@/lib/api';
-import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Zap, CheckCircle2, Clock, Users } from 'lucide-react';
+import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X } from 'lucide-react';
 import desk1 from '../images/deskfinal.png';
 import tablet1 from '../images/tabletfinal.png';
 import coffee from '../images/coffeecupfinal.png';
@@ -24,11 +23,125 @@ interface DeskSceneProps {
   isLoggedIn?: boolean;
 }
 
+interface DeskObjectConfig {
+  id: string;
+  image: StaticImageData;
+  label: string;
+  description: string;
+  position: { top: string; left?: string; right?: string; width: string };
+  rotate?: number;
+  view: string;
+}
+
+const DESK_OBJECTS: DeskObjectConfig[] = [
+  {
+    id: 'notepad',
+    image: notepad,
+    label: 'Kanban Board',
+    description: 'Drag-and-drop tasks, synced live across your team',
+    position: { top: '52%', left: '5%', width: '26%' },
+    view: 'projects',
+  },
+  {
+    id: 'headphones',
+    image: headphones,
+    label: 'Focus Timer',
+    description: 'Pomodoro sessions and deep-work tracking',
+    position: { top: '14%', left: '12%', width: '16%' },
+    rotate: 15,
+    view: 'timer',
+  },
+  {
+    id: 'coffee',
+    image: coffee,
+    label: 'AI Assistant',
+    description: 'Ask for help with tasks, estimates and planning',
+    position: { top: '17%', right: '16%', width: '10%' },
+    view: 'ai',
+  },
+  {
+    id: 'tablet',
+    image: tablet1,
+    label: 'Analytics',
+    description: 'Progress and focus time across your projects',
+    position: { top: '45%', right: '11.5%', width: '19%' },
+    view: 'analytics',
+  },
+  {
+    id: 'sticky',
+    image: stickynote,
+    label: 'Quick Notes',
+    description: 'Jot down ideas before you lose them',
+    position: { top: '83%', left: '30%', width: '7%' },
+    view: 'notes',
+  },
+];
+
+function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; onNavigate: (view: string) => void }) {
+  const { image, label, description, position, rotate = 0 } = object;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onNavigate(object.view)}
+      aria-label={`${label} - ${description}`}
+      className="group absolute cursor-pointer focus:outline-none"
+      style={{
+        top: position.top,
+        left: position.left,
+        right: position.right,
+        width: position.width,
+      }}
+    >
+      <div
+        className="relative w-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-smooth group-hover:-translate-y-[6%] group-hover:scale-[1.04] group-focus-visible:-translate-y-[6%] group-focus-visible:scale-[1.04]"
+        style={{ transform: rotate ? `rotate(${rotate}deg)` : undefined }}
+      >
+        <Image
+          src={image}
+          alt=""
+          width={400}
+          height={400}
+          className="w-full h-auto object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_10px_22px_rgba(232,168,85,0.4)] group-focus-visible:drop-shadow-[0_10px_22px_rgba(232,168,85,0.4)]"
+          quality={90}
+          unoptimized
+        />
+        <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
+      </div>
+
+      {/* Tooltip label - positioned relative to the button itself, never the viewport */}
+      <span
+        className="pointer-events-none absolute left-1/2 top-full z-30 mt-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-btn border border-desk-line bg-desk-surface px-2.5 py-1 text-xs font-medium text-desk-ink opacity-0 shadow-card motion-safe:transition-all motion-safe:duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+      >
+        {label}
+      </span>
+    </button>
+  );
+}
+
+function DeskObjectCard({ object, onNavigate }: { object: DeskObjectConfig; onNavigate: (view: string) => void }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onNavigate(object.view)}
+      className="flex w-full items-center gap-4 rounded-card border border-desk-line bg-desk-surface p-4 text-left motion-safe:transition-colors motion-safe:duration-200 hover:bg-desk-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+    >
+      <div className="relative h-14 w-14 flex-shrink-0">
+        <Image src={object.image} alt="" fill className="object-contain" quality={90} unoptimized />
+      </div>
+      <div className="min-w-0">
+        <div className={`text-sm font-bold text-desk-ink ${interTight.className}`}>{object.label}</div>
+        <div className="mt-0.5 text-xs leading-snug text-desk-muted">{object.description}</div>
+      </div>
+    </button>
+  );
+}
+
 export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneProps) {
-  const [hoveredItem, setHoveredItem] = useState<string | null>(null);
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showTeamPopover, setShowTeamPopover] = useState(false);
+  const [showMobileMenu, setShowMobileMenu] = useState(false);
   const [teamPopoverPosition, setTeamPopoverPosition] = useState({ top: 0, left: 0 });
   const [notifications, setNotifications] = useState<any[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -40,10 +153,9 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
     return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
   };
 
-  // Fetch notifications
   const fetchNotifications = async () => {
     if (!user) return;
-    
+
     setLoadingNotifications(true);
     try {
       const response = await notificationsAPI.getNotifications(false, 10);
@@ -51,48 +163,12 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
       setUnreadCount(response.unreadCount || 0);
     } catch (error) {
       console.error('Failed to fetch notifications:', error);
-      // Fallback to demo notifications
-      setNotifications([
-        {
-          id: '1',
-          type: 'TEAM_INVITE',
-          title: 'Team Invitation',
-          message: 'John Doe invited you to join Project Alpha',
-          createdAt: new Date(Date.now() - 2 * 60 * 1000).toISOString(),
-          isRead: false
-        },
-        {
-          id: '2', 
-          type: 'AI_INSIGHT',
-          title: 'AI Suggestion',
-          message: 'AI suggests breaking down your "User Authentication" task into smaller subtasks',
-          createdAt: new Date(Date.now() - 15 * 60 * 1000).toISOString(),
-          isRead: false
-        },
-        {
-          id: '3',
-          type: 'TASK_COMPLETED', 
-          title: 'Task Completed',
-          message: 'Sarah Wilson completed "Database Schema Design"',
-          createdAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
-          isRead: false
-        },
-        {
-          id: '4',
-          type: 'TASK_ASSIGNED',
-          title: 'Task Assigned',
-          message: 'Mike Chen assigned "API Integration" to you',
-          createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
-          isRead: true
-        }
-      ]);
-      setUnreadCount(3);
+      setNotifications([]);
     } finally {
       setLoadingNotifications(false);
     }
   };
 
-  // Fetch notifications on mount and when user changes
   useEffect(() => {
     fetchNotifications();
   }, [user]);
@@ -101,718 +177,296 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
     const now = new Date();
     const date = new Date(dateStr);
     const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60));
-    
+
     if (diffInMinutes < 1) return 'Just now';
-    if (diffInMinutes < 60) return `${diffInMinutes} minutes ago`;
+    if (diffInMinutes < 60) return `${diffInMinutes} min ago`;
     const diffInHours = Math.floor(diffInMinutes / 60);
-    if (diffInHours < 24) return `${diffInHours} hour${diffInHours > 1 ? 's' : ''} ago`;
+    if (diffInHours < 24) return `${diffInHours} hr${diffInHours > 1 ? 's' : ''} ago`;
     const diffInDays = Math.floor(diffInHours / 24);
     return `${diffInDays} day${diffInDays > 1 ? 's' : ''} ago`;
   };
 
   const getNotificationIcon = (type: string) => {
     switch (type) {
-      case 'TEAM_INVITE': return <UserPlus className="w-4 h-4 text-blue-400" />;
-      case 'AI_INSIGHT': return <Zap className="w-4 h-4 text-purple-400" />;
-      case 'TASK_COMPLETED': return <CheckCircle2 className="w-4 h-4 text-green-400" />;
-      case 'TASK_ASSIGNED': return <User className="w-4 h-4 text-orange-400" />;
-      case 'SESSION_COMPLETED': return <Clock className="w-4 h-4 text-yellow-400" />;
-      default: return <Bell className="w-4 h-4 text-blue-400" />;
+      case 'TEAM_INVITE': return <UserPlus className="w-4 h-4 text-desk-amber" />;
+      case 'AI_INSIGHT': return <Sparkles className="w-4 h-4 text-desk-amber" />;
+      case 'TASK_COMPLETED': return <CheckCircle2 className="w-4 h-4 text-desk-amber" />;
+      case 'TASK_ASSIGNED': return <User className="w-4 h-4 text-desk-amber" />;
+      case 'SESSION_COMPLETED': return <Clock className="w-4 h-4 text-desk-amber" />;
+      default: return <Bell className="w-4 h-4 text-desk-amber" />;
     }
   };
 
-  const getNotificationBgColor = (type: string) => {
-    switch (type) {
-      case 'TEAM_INVITE': return 'bg-blue-500/20 border-blue-500/30';
-      case 'AI_INSIGHT': return 'bg-purple-500/20 border-purple-500/30';
-      case 'TASK_COMPLETED': return 'bg-green-500/20 border-green-500/30';
-      case 'TASK_ASSIGNED': return 'bg-orange-500/20 border-orange-500/30';
-      case 'SESSION_COMPLETED': return 'bg-yellow-500/20 border-yellow-500/30';
-      default: return 'bg-slate-500/20 border-slate-500/30';
-    }
-  };
+  const navLinks = [
+    { label: 'People', view: 'people' },
+    { label: 'Focus', view: 'timer' },
+    { label: 'Search', view: 'search' },
+  ];
 
   return (
-    <div className={`relative w-full h-screen overflow-hidden ${josefinSans.className}`}>
-      {/* Clean desk background */}
-      <div 
-        className="absolute inset-0" 
-        style={{ 
-          top: '0px',
-          backgroundImage: `url(${desk1.src})`,
-          backgroundSize: '100% auto',
-          backgroundPosition: 'center 10%'
-        }}
-      >
-      </div>
+    <div className={interTight.className}>
+      {/* Header - always a dedicated bar, never overlaying the scene, so it never collides at any width */}
+      <header className="sticky top-0 z-40 border-b border-desk-line bg-desk-bg/95 backdrop-blur">
+        <div className="flex items-center justify-between px-4 sm:px-8 py-4">
+          <h1 className="text-xl font-extrabold uppercase tracking-tight text-desk-ink">VALEX</h1>
 
-{/* Minimal Transparent Navigation */}
-<div className="absolute top-0 left-0 right-0 z-40">
-  <div className="relative px-8 py-6">
-    <div className="flex items-center justify-between">
-      
-      {/* Left - Logo */}
-      <h1 className="text-2xl font-bold text-white uppercase tracking-wider">
-        VALEX
-      </h1>
+          {/* Desktop nav */}
+          <div className="hidden md:flex items-center gap-6">
+            {navLinks.map(link => (
+              <button
+                key={link.view}
+                onClick={() => onNavigate(link.view)}
+                className="relative py-2 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
+              >
+                {link.label}
+              </button>
+            ))}
 
-      {/* Right - Navigation Links & Notifications */}
-      <div className="flex items-center gap-8">
-        <button onClick={() => onNavigate('people')} className="relative px-2 py-2 text-white font-medium text-sm group">
-          People
-          <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-white group-hover:w-full transition-all duration-300 ease-in-out"></span>
-        </button>
-        <button onClick={() => onNavigate('timer')} className="relative px-2 py-2 text-white font-medium text-sm group">
-          Focus
-          <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-white group-hover:w-full transition-all duration-300 ease-in-out"></span>
-        </button>
-        <button onClick={() => onNavigate('search')} className="relative px-2 py-2 text-white font-medium text-sm group">
-          Search
-          <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-white group-hover:w-full transition-all duration-300 ease-in-out"></span>
-        </button>
-        
-        {/* Team Button - Only show if user is logged in and has a current project */}
-        {user && currentProject && (
-          <button 
-            onClick={(e) => {
-              const rect = e.currentTarget.getBoundingClientRect();
-              setTeamPopoverPosition({ 
-                top: rect.bottom + window.scrollY + 8, 
-                left: rect.left + window.scrollX 
-              });
-              setShowTeamPopover(!showTeamPopover);
-            }}
-            className="relative px-2 py-2 text-white font-medium text-sm group flex items-center gap-1"
-          >
-            <Users className="w-4 h-4" />
-            Team
-            <span className="absolute bottom-0 left-0 w-0 h-0.5 bg-white group-hover:w-full transition-all duration-300 ease-in-out"></span>
-          </button>
-        )}
-        
-        {/* Notifications Bell */}
-        <div className="relative">
-          <button 
-            onClick={() => setShowNotifications(!showNotifications)}
-            className="relative p-2 text-white hover:text-blue-400 transition-colors"
-          >
-            <Bell className="w-5 h-5" />
-            {unreadCount > 0 && (
-              <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full text-xs flex items-center justify-center text-white font-bold">
-                {unreadCount > 9 ? '9+' : unreadCount}
-              </span>
+            {user && currentProject && (
+              <button
+                onClick={(e) => {
+                  const rect = e.currentTarget.getBoundingClientRect();
+                  setTeamPopoverPosition({ top: rect.bottom + window.scrollY + 8, left: rect.left + window.scrollX });
+                  setShowTeamPopover(!showTeamPopover);
+                }}
+                className="flex items-center gap-1.5 py-2 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
+              >
+                <Users className="w-4 h-4" />
+                Team
+              </button>
             )}
-          </button>
-          
-          {/* Notifications Dropdown */}
-          {showNotifications && (
-            <div className="absolute right-0 top-full mt-2 w-80 bg-slate-900/95 backdrop-blur-md border border-slate-700/50 rounded-lg shadow-xl z-50">
-              <div className="p-3 border-b border-slate-700/50">
-                <h3 className="text-white font-medium text-sm">Notifications</h3>
-              </div>
-              <div className="max-h-96 overflow-y-auto">
-                {loadingNotifications ? (
-                  <div className="p-6 text-center text-slate-400">
-                    <div className="animate-spin w-6 h-6 border-2 border-slate-600 border-t-blue-400 rounded-full mx-auto mb-2"></div>
-                    Loading notifications...
+
+            <div className="relative">
+              <button
+                onClick={() => setShowNotifications(!showNotifications)}
+                aria-label="Notifications"
+                className="relative p-2 text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
+              >
+                <Bell className="w-5 h-5" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-desk-amber text-[10px] font-bold text-desk-bg">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {showNotifications && (
+                <div className="absolute right-0 top-full mt-2 w-80 rounded-card border border-desk-line bg-desk-surface shadow-card z-50">
+                  <div className="border-b border-desk-line p-3">
+                    <h3 className="text-sm font-bold text-desk-ink">Notifications</h3>
                   </div>
-                ) : notifications.length === 0 ? (
-                  <div className="p-6 text-center text-slate-400">
-                    <Bell className="w-8 h-8 mx-auto mb-2 opacity-50" />
-                    No notifications yet
-                  </div>
-                ) : (
-                  notifications.map((notification, index) => (
-                    <div 
-                      key={notification.id} 
-                      onClick={() => {
-                        if (notification.type === 'TEAM_INVITE' && !notification.isRead) {
-                          onNavigate('notifications');
-                          setShowNotifications(false);
-                        }
-                      }}
-                      className={`p-3 transition-colors ${index < notifications.length - 1 ? 'border-b border-slate-700/30' : ''} ${!notification.isRead ? 'bg-blue-950/20' : ''} ${
-                        notification.type === 'TEAM_INVITE' && !notification.isRead 
-                          ? 'cursor-pointer hover:bg-slate-800/50 hover:border-cyan-400/20' 
-                          : 'hover:bg-slate-800/30'
-                      }`}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className={`w-8 h-8 border rounded-full flex items-center justify-center ${getNotificationBgColor(notification.type)}`}>
-                          {getNotificationIcon(notification.type)}
-                        </div>
-                        <div className="flex-1">
-                          <p className="text-white text-sm">
-                            {notification.message}
-                          </p>
-                          <p className="text-slate-400 text-xs mt-1">
-                            {formatTimeAgo(notification.createdAt)}
-                          </p>
-                          {notification.type === 'TEAM_INVITE' && !notification.isRead && (
-                            <div className="flex items-center gap-1 mt-2 text-cyan-400 text-xs">
-                              <div className="w-1.5 h-1.5 bg-cyan-400 rounded-full animate-pulse"></div>
-                              Click to view invitation
-                            </div>
-                          )}
-                          {notification.type === 'AI_INSIGHT' && (
-                            <button 
-                              onClick={() => onNavigate('ai')}
-                              className="text-purple-400 hover:text-purple-300 text-xs mt-1 underline"
-                            >
-                              View suggestions
-                            </button>
-                          )}
-                        </div>
-                        {!notification.isRead && (
-                          <div className="w-2 h-2 bg-blue-400 rounded-full flex-shrink-0 mt-2"></div>
-                        )}
+                  <div className="max-h-96 overflow-y-auto">
+                    {loadingNotifications ? (
+                      <div className="space-y-2 p-3">
+                        {[0, 1, 2].map(i => (
+                          <div key={i} className="h-12 animate-pulse rounded-btn bg-desk-line/40" />
+                        ))}
                       </div>
-                    </div>
-                  ))
-                )}
-              </div>
-              <div className="p-3 border-t border-slate-700/50">
-                <button 
-                  onClick={() => {
-                    onNavigate('notifications');
-                    setShowNotifications(false);
-                  }}
-                  className="w-full text-center text-blue-400 hover:text-blue-300 text-xs transition-colors"
-                >
-                  View all notifications
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-        
-        {user ? (
-          <div className="relative">
-            <button
-              onClick={() => setShowProfileDropdown(!showProfileDropdown)}
-              className="flex items-center gap-3 bg-slate-800/50 hover:bg-slate-700/50 backdrop-blur-sm border border-slate-600/30 rounded-lg px-4 py-2 text-white transition-all group"
-            >
-              <div className="w-8 h-8 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 flex items-center justify-center text-white text-sm font-semibold">
-                {user.avatar ? (
-                  <img src={user.avatar} alt="Profile" className="w-8 h-8 rounded-full object-cover" />
-                ) : (
-                  generateInitials(user.firstName, user.lastName)
-                )}
-              </div>
-              <div className="text-left">
-                <div className="text-sm font-medium">{user.firstName} {user.lastName}</div>
-                <div className="text-xs text-slate-400">{user.role}</div>
-              </div>
-              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${showProfileDropdown ? 'rotate-180' : ''}`} />
-            </button>
-
-            {/* Profile Dropdown */}
-            {showProfileDropdown && (
-              <div className="absolute right-0 top-full mt-2 w-64 bg-slate-800/90 backdrop-blur-xl border border-slate-600/40 rounded-lg shadow-xl z-50">
-                <div className="p-4 border-b border-slate-600/30">
-                  <div className="flex items-center space-x-3">
-                    <div className="w-12 h-12 rounded-full bg-gradient-to-r from-cyan-500 to-blue-600 flex items-center justify-center text-white text-lg font-semibold">
-                      {user.avatar ? (
-                        <img src={user.avatar} alt="Profile" className="w-12 h-12 rounded-full object-cover" />
-                      ) : (
-                        generateInitials(user.firstName, user.lastName)
-                      )}
-                    </div>
-                    <div>
-                      <div className="text-white font-medium">{user.firstName} {user.lastName}</div>
-                      <div className="text-slate-400 text-sm">{user.email}</div>
-                    </div>
+                    ) : notifications.length === 0 ? (
+                      <div className="p-6 text-center text-desk-muted text-sm">
+                        <Bell className="w-6 h-6 mx-auto mb-2 opacity-50" />
+                        No notifications yet
+                      </div>
+                    ) : (
+                      notifications.map((notification, index) => (
+                        <div
+                          key={notification.id}
+                          className={`p-3 motion-safe:transition-colors motion-safe:duration-150 ${index < notifications.length - 1 ? 'border-b border-desk-line' : ''} hover:bg-desk-line/20`}
+                        >
+                          <div className="flex items-start gap-3">
+                            <div className="w-8 h-8 rounded-full border border-desk-line bg-desk-bg flex items-center justify-center flex-shrink-0">
+                              {getNotificationIcon(notification.type)}
+                            </div>
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm text-desk-ink">{notification.message}</p>
+                              <p className="text-xs text-desk-muted mt-1">{formatTimeAgo(notification.createdAt)}</p>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                  <div className="border-t border-desk-line p-3">
+                    <button
+                      onClick={() => { onNavigate('notifications'); setShowNotifications(false); }}
+                      className="w-full text-center text-xs text-desk-amber hover:underline"
+                    >
+                      View all notifications
+                    </button>
                   </div>
                 </div>
-                
-                <div className="py-2">
-                  <button
-                    onClick={() => {
-                      onNavigate('profile');
-                      setShowProfileDropdown(false);
-                    }}
-                    className="w-full flex items-center space-x-3 px-4 py-3 text-slate-300 hover:text-white hover:bg-slate-700/50 transition-all text-left"
-                  >
-                    <User className="w-4 h-4" />
-                    <span>View Profile</span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      onNavigate('profile');
-                      setShowProfileDropdown(false);
-                    }}
-                    className="w-full flex items-center space-x-3 px-4 py-3 text-slate-300 hover:text-white hover:bg-slate-700/50 transition-all text-left"
-                  >
-                    <Settings className="w-4 h-4" />
-                    <span>Account Settings</span>
-                  </button>
-                </div>
-                
-                <div className="border-t border-slate-600/30 py-2">
-                  <button
-                    onClick={() => {
-                      logout();
-                      setShowProfileDropdown(false);
-                    }}
-                    className="w-full flex items-center space-x-3 px-4 py-3 text-red-400 hover:text-red-300 hover:bg-red-600/10 transition-all text-left"
-                  >
-                    <LogOut className="w-4 h-4" />
-                    <span>Sign Out</span>
-                  </button>
-                </div>
+              )}
+            </div>
+
+            {user ? (
+              <div className="relative">
+                <button
+                  onClick={() => setShowProfileDropdown(!showProfileDropdown)}
+                  className="flex items-center gap-2 rounded-btn border border-desk-line bg-desk-surface px-3 py-2 text-desk-ink motion-safe:transition-colors motion-safe:duration-150 hover:bg-desk-line/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+                >
+                  <div className="w-7 h-7 rounded-full bg-desk-amber flex items-center justify-center text-desk-bg text-xs font-bold overflow-hidden">
+                    {user.avatar ? (
+                      <img src={user.avatar} alt="" className="w-7 h-7 rounded-full object-cover" />
+                    ) : (
+                      generateInitials(user.firstName, user.lastName)
+                    )}
+                  </div>
+                  <span className="text-sm font-medium">{user.firstName}</span>
+                  <ChevronDown className={`w-4 h-4 text-desk-muted transition-transform duration-150 ${showProfileDropdown ? 'rotate-180' : ''}`} />
+                </button>
+
+                {showProfileDropdown && (
+                  <div className="absolute right-0 top-full mt-2 w-60 rounded-card border border-desk-line bg-desk-surface shadow-card z-50">
+                    <div className="border-b border-desk-line p-4">
+                      <div className="text-sm font-bold text-desk-ink">{user.firstName} {user.lastName}</div>
+                      <div className="text-xs text-desk-muted">{user.email}</div>
+                    </div>
+                    <div className="py-1">
+                      <button
+                        onClick={() => { onNavigate('profile'); setShowProfileDropdown(false); }}
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-desk-muted hover:bg-desk-line/20 hover:text-desk-ink"
+                      >
+                        <Settings className="w-4 h-4" />
+                        Account settings
+                      </button>
+                    </div>
+                    <div className="border-t border-desk-line py-1">
+                      <button
+                        onClick={() => { logout(); setShowProfileDropdown(false); }}
+                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-red-400 hover:bg-red-500/10"
+                      >
+                        <LogOut className="w-4 h-4" />
+                        Sign out
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
+            ) : (
+              <button
+                onClick={() => onNavigate('login')}
+                className="rounded-btn bg-desk-amber px-4 py-2 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+              >
+                Log in
+              </button>
             )}
           </div>
-        ) : (
-          <button 
-            onClick={() => onNavigate('login')}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium transition-colors"
+
+          {/* Mobile: hamburger */}
+          <button
+            onClick={() => setShowMobileMenu(!showMobileMenu)}
+            aria-label={showMobileMenu ? 'Close menu' : 'Open menu'}
+            className="md:hidden p-2 text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
           >
-            Login
+            {showMobileMenu ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
           </button>
+        </div>
+
+        {/* Mobile drawer */}
+        {showMobileMenu && (
+          <div className="md:hidden border-t border-desk-line bg-desk-bg px-4 py-3 space-y-1">
+            {navLinks.map(link => (
+              <button
+                key={link.view}
+                onClick={() => { onNavigate(link.view); setShowMobileMenu(false); }}
+                className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+              >
+                {link.label}
+              </button>
+            ))}
+            {user ? (
+              <>
+                <button
+                  onClick={() => { onNavigate('notifications'); setShowMobileMenu(false); }}
+                  className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+                >
+                  Notifications{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                </button>
+                <button
+                  onClick={() => { onNavigate('profile'); setShowMobileMenu(false); }}
+                  className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+                >
+                  Account settings
+                </button>
+                <button
+                  onClick={() => { logout(); setShowMobileMenu(false); }}
+                  className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-red-400 hover:bg-red-500/10"
+                >
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => { onNavigate('login'); setShowMobileMenu(false); }}
+                className="mt-2 block w-full rounded-btn bg-desk-amber px-3 py-2.5 text-center text-sm font-bold text-desk-bg"
+              >
+                Log in
+              </button>
+            )}
+          </div>
         )}
-      </div>
-    </div>
-  </div>
-</div>
-{/* Laptop screen overlay - positioned over the laptop in desk image */}
-<div 
-  className="absolute z-30"
-  style={{
-    top: '22%',
-    left: '33.9%',
-    width: '30%',  // bigger width
-    height: '26.9%', // bigger height
-    transform: 'perspective(1000px) rotateX(-10deg)'
-  }}
->
-  <LaptopScreen />
-</div>
-{/* Screen glow reflection on keyboard */}
-<div 
-  className="absolute pointer-events-none"
-  style={{
-    top: '38%',
-    left: '33%',
-    width: '32%',
-    height: '20%',
-    background: 'radial-gradient(ellipse 80% 40% at center top, rgba(6, 182, 212, 0.15) 0%, rgba(59, 130, 246, 0.08) 40%, transparent 70%)',
-    filter: 'blur(8px)',
-    opacity: 0.6
-  }}
-/>
+      </header>
 
-{/* Ambient screen light on desk surface */}
-<div 
-  className="absolute pointer-events-none"
-  style={{
-    top: '25%',
-    left: '30%',
-    width: '38%',
-    height: '35%',
-    background: 'radial-gradient(ellipse 60% 80% at center, rgba(6, 182, 212, 0.04) 0%, rgba(59, 130, 246, 0.02) 60%, transparent 100%)',
-    filter: 'blur(15px)'
-  }}
-/>
-      {/* Interactive Tablet - Analytics */}
-      <motion.div
-        className="absolute cursor-pointer z-20"
-        style={{
-          top: '45%',
-          right: '11.5%', 
-          width: '290px',
-          height: '290px'
-        }}
-        whileHover={{
-          y: -25,
-          scale: 1.02,
-          transition: { duration: 0.8, ease: [0.23, 1, 0.320, 1] }
-        }}
-        whileTap={{
-          scale: 0.98,
-          y: -20,
-          transition: { duration: 0.2, ease: [0.23, 1, 0.320, 1] }
-        }}
-        onMouseEnter={() => setHoveredItem('tablet')}
-        onMouseLeave={() => setHoveredItem(null)}
-        onClick={() => onNavigate('analytics')}
-      >
-        <Image
-          src={tablet1}
-          alt="Analytics Dashboard"
-          fill
-          className="object-contain transition-all duration-800"
-          style={{
-            filter: hoveredItem === 'tablet' 
-              ? 'drop-shadow(0 25px 50px rgba(0,255,255,0.3)) brightness(105%)'
-              : 'drop-shadow(0 5px 15px rgba(0,0,0,0.2))'
-          }}
-          quality={100}
-          unoptimized={true}
-        />
-      </motion.div>
+      {/* Desktop/tablet: the desk scene, percentage-positioned inside a fixed-aspect-ratio box so it scales without ever overlapping */}
+      <div className="hidden md:block bg-desk-bg">
+        <div className="relative mx-auto w-full" style={{ maxWidth: '1800px' }}>
+          <div className="relative w-full aspect-[3/2] overflow-hidden">
+            <Image
+              src={desk1}
+              alt=""
+              fill
+              className="object-cover object-[center_10%]"
+              style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
+              quality={90}
+              priority
+              unoptimized
+            />
 
-      {/* Tablet Card - outside any rotation for flat appearance */}
-      {hoveredItem === 'tablet' && (
-        <div 
-          className="fixed w-60 z-50"
-          style={{
-            top: '65%',
-            right: '30%'
-          }}
-          onMouseEnter={() => setHoveredItem('tablet')}
-          onMouseLeave={() => setHoveredItem(null)}
-        >
-          <motion.div
-            initial={{ opacity: 0, x: 20, scale: 0.9 }}
-            animate={{ opacity: 1, x: 0, scale: 1 }}
-            className="relative bg-black/30 backdrop-blur-md border border-white/10 rounded-lg p-4 shadow-2xl group"
-            style={{ backdropFilter: 'blur(12px) saturate(180%)' }}
-          >
-            <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent"></div>
-            
-            <div className="relative z-10">
-              <div className="flex items-center gap-3 mb-2">
-                <div className="w-6 h-6 text-cyan-400">
-                  <svg viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm5-18v4h3V3h-3z"/>
-                  </svg>
-                </div>
-                <h3 className="text-white font-medium text-sm">Analytics Dashboard</h3>
-              </div>
-              
-              <p className="text-white/70 text-xs leading-relaxed mb-3">
-                Real-time team insights and performance tracking
-              </p>
-              
-              <div className="flex items-center gap-1 text-cyan-400 text-xs cursor-pointer group-hover:text-cyan-300 transition-colors">
-                <span className="relative">
-                  View Dashboard
-                  <div className="absolute bottom-0 left-0 w-0 h-px bg-cyan-400 group-hover:w-full transition-all duration-300"></div>
-                </span>
-                <div className="w-3 h-3 transform group-hover:translate-x-1 transition-transform">→</div>
-              </div>
+            {/* Laptop screen overlay */}
+            <div
+              className="absolute z-20"
+              style={{
+                top: '22%',
+                left: '33.9%',
+                width: '30%',
+                height: '26.9%',
+                transform: 'perspective(1000px) rotateX(-10deg)',
+              }}
+            >
+              <LaptopScreen />
             </div>
-          </motion.div>
-        </div>
-      )}
 
-      {/* Interactive Coffee - AI Assistant */}
-      <motion.div
-        className="absolute cursor-pointer z-20"
-        style={{
-          top: '17%',
-          right: '16%',
-          width: '150px',
-          height: '150px'
-        }}
-        whileHover={{
-          y: -15,
-          scale: 1.1,
-          transition: { duration: 0.6, ease: [0.23, 1, 0.320, 1] }
-        }}
-        whileTap={{ scale: 0.9 }}
-        onMouseEnter={() => setHoveredItem('coffee')}
-        onMouseLeave={() => setHoveredItem(null)}
-        onClick={() => onNavigate('ai')}
-      >
-        <Image
-          src={coffee}
-          alt="AI Assistant"
-          fill
-          className="object-contain transition-all duration-600"
-          style={{
-            filter: hoveredItem === 'coffee' 
-              ? 'drop-shadow(0 20px 40px rgba(0,255,255,0.4)) drop-shadow(0 40px 20px rgba(0,0,0,0.5))'
-              : 'drop-shadow(0 25px 15px rgba(0,0,0,0.4))'
-          }}
-          quality={100}
-          unoptimized={true}
-        />
-        
-        {hoveredItem === 'coffee' && (
-          <div 
-            className="fixed w-60 z-50"
-            style={{
-              top: '95%',
-              left: '30%'
-            }}
-          >
-            <motion.div
-              initial={{ opacity: 0, x: 20, scale: 0.9 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              className="relative bg-black/30 backdrop-blur-md border border-white/10 rounded-lg p-4 shadow-2xl group"
-              style={{ backdropFilter: 'blur(12px) saturate(180%)' }}
-            >
-              <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent"></div>
-              
-              <div className="relative z-10">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-6 h-6 text-cyan-400">
-                    <svg viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
-                    </svg>
-                  </div>
-                  <h3 className="text-white font-medium text-sm">AI Assistant</h3>
-                </div>
-                
-                <p className="text-white/70 text-xs leading-relaxed mb-3">
-                  Intelligent task assignment and smart recommendations
-                </p>
-                
-                <div className="flex items-center gap-1 text-cyan-400 text-xs cursor-pointer group-hover:text-cyan-300 transition-colors">
-                  <span className="relative">
-                    Activate AI
-                    <div className="absolute bottom-0 left-0 w-0 h-px bg-cyan-400 group-hover:w-full transition-all duration-300"></div>
-                  </span>
-                  <div className="w-3 h-3 transform group-hover:translate-x-1 transition-transform">→</div>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </motion.div>
-{/* Interactive Headphones - Focus Timer */}
-<motion.div
-  className="absolute cursor-pointer z-20"
-  style={{
-    top: '14%',
-    left: '12%',
-    width: '240px',
-    height: '240px'
-  }}
-  initial={{ rotate: 15 }}
-  whileHover={{
-    y: -12,
-    scale: 1.08,
-    rotate: 15,
-    transition: { duration: 0.6, ease: [0.23, 1, 0.320, 1] }
-  }}
-  whileTap={{ scale: 0.95, rotate: 15 }}
-  onMouseEnter={() => setHoveredItem('headphones')}
-  onMouseLeave={() => setHoveredItem(null)}
-  onClick={() => onNavigate('timer')}
->
-  <Image
-    src={headphones}
-    alt="Focus Timer"
-    fill
-    className="object-contain transition-all duration-600"
-    style={{
-      filter: hoveredItem === 'headphones' 
-        ? 'drop-shadow(0 20px 40px rgba(0,255,255,0.4)) drop-shadow(0 35px 18px rgba(0,0,0,0.5))'
-        : 'drop-shadow(0 20px 12px rgba(0,0,0,0.4))'
-    }}
-    quality={100}
-    unoptimized={true}
-  />
-</motion.div>
+            {/* Warm ambient glow where the neon cyan/blue glow used to be */}
+            <div
+              className="absolute pointer-events-none"
+              style={{
+                top: '25%',
+                left: '30%',
+                width: '38%',
+                height: '35%',
+                background: 'radial-gradient(ellipse 60% 80% at center, rgba(232,168,85,0.10) 0%, rgba(232,168,85,0.04) 60%, transparent 100%)',
+                filter: 'blur(15px)',
+              }}
+            />
 
-{/* Headphones Card - Outside rotation */}
-{hoveredItem === 'headphones' && (
-  <div 
-    className="fixed w-60 z-50"
-    style={{
-      top: '30%',
-      left: '29%'
-    }}
-    onMouseEnter={() => setHoveredItem('headphones')}
-    onMouseLeave={() => setHoveredItem(null)}
-  >
-    <motion.div
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="relative bg-black/30 backdrop-blur-md border border-white/10 rounded-lg p-4 shadow-2xl group"
-      style={{ backdropFilter: 'blur(12px) saturate(180%)' }}
-    >
-      <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent"></div>
-      
-      <div className="relative z-10">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-6 h-6 text-cyan-400">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-              <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5z"/>
-            </svg>
+            {DESK_OBJECTS.map(object => (
+              <DeskObjectButton key={object.id} object={object} onNavigate={onNavigate} />
+            ))}
+
+            <div className="absolute bottom-0 left-0 right-0 h-24 bg-gradient-to-t from-desk-bg via-desk-bg/40 to-transparent pointer-events-none z-10" />
           </div>
-          <h3 className="text-white font-medium text-sm">Focus Timer</h3>
-        </div>
-        
-        <p className="text-white/70 text-xs leading-relaxed mb-3">
-          Pomodoro sessions and deep work tracking
-        </p>
-        
-        <div className="flex items-center gap-1 text-cyan-400 text-xs cursor-pointer group-hover:text-cyan-300 transition-colors">
-          <span className="relative">
-            Start Session
-            <div className="absolute bottom-0 left-0 w-0 h-px bg-cyan-400 group-hover:w-full transition-all duration-300"></div>
-          </span>
-          <div className="w-3 h-3 transform group-hover:translate-x-1 transition-transform">→</div>
         </div>
       </div>
-    </motion.div>
-  </div>
-)}
 
-{/* Interactive Sticky Notes - Quick Notes */}
-<motion.div
-  className="absolute cursor-pointer z-20"
-  style={{
-    top: '83%',
-    left: '30%',
-    width: '100px',
-    height: '100px'
-  }}
-  whileHover={{
-    y: -10,
-    scale: 1.1,
-    rotate: 5,
-    transition: { duration: 0.5, ease: [0.23, 1, 0.320, 1] }
-  }}
-  whileTap={{ scale: 0.9 }}
-  onMouseEnter={() => setHoveredItem('sticky')}
-  onMouseLeave={() => setHoveredItem(null)}
-  onClick={() => onNavigate('notes')}
->
-  <Image
-    src={stickynote}
-    alt="Quick Notes"
-    fill
-    className="object-contain transition-all duration-500"
-    style={{
-      filter: hoveredItem === 'sticky' 
-        ? 'drop-shadow(0 15px 30px rgba(0,255,255,0.3)) brightness(105%)'
-        : 'drop-shadow(0 5px 15px rgba(0,0,0,0.2))'
-    }}
-    quality={100}
-    unoptimized={true}
-  />
-</motion.div>
-
-{/* Sticky Notes Card - Outside rotation */}
-{hoveredItem === 'sticky' && (
-  <div 
-    className="fixed w-60 z-50"
-    style={{
-      top: '80%',
-      left: '38%'
-    }}
-    onMouseEnter={() => setHoveredItem('sticky')}
-    onMouseLeave={() => setHoveredItem(null)}
-  >
-    <motion.div
-      initial={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="relative bg-black/30 backdrop-blur-md border border-white/10 rounded-lg p-4 shadow-2xl group"
-      style={{ backdropFilter: 'blur(12px) saturate(180%)' }}
-    >
-      <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent"></div>
-      
-      <div className="relative z-10">
-        <div className="flex items-center gap-3 mb-2">
-          <div className="w-6 h-6 text-cyan-400">
-            <svg viewBox="0 0 24 24" fill="currentColor">
-              <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04c.39-.39.39-1.02 0-1.41l-2.34-2.34c-.39-.39-1.02-.39-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/>
-            </svg>
-          </div>
-          <h3 className="text-white font-medium text-sm">Quick Notes</h3>
-        </div>
-        
-        <p className="text-white/70 text-xs leading-relaxed mb-3">
-          Rapid idea capture and instant reminders
-        </p>
-        
-        <div className="flex items-center gap-1 text-cyan-400 text-xs cursor-pointer group-hover:text-cyan-300 transition-colors">
-          <span className="relative">
-            Create Note
-            <div className="absolute bottom-0 left-0 w-0 h-px bg-cyan-400 group-hover:w-full transition-all duration-300"></div>
-          </span>
-          <div className="w-3 h-3 transform group-hover:translate-x-1 transition-transform">→</div>
+      {/* Phone (<768px): vertical card grid, same objects, same warm-dark style - no squeezed scene */}
+      <div className="md:hidden bg-desk-bg px-4 py-6">
+        <div className="grid grid-cols-1 gap-3">
+          {DESK_OBJECTS.map(object => (
+            <DeskObjectCard key={object.id} object={object} onNavigate={onNavigate} />
+          ))}
         </div>
       </div>
-    </motion.div>
-  </div>
-)}
-      {/* Interactive Notepad - Kanban Board */}
-      <motion.div
-        className="absolute cursor-pointer z-20"
-        style={{
-          top: '52%',
-          left: '5%',
-          width: '400px',
-          height: '340px'
-        }}
-        whileHover={{
-          y: -15,
-          scale: 1.05,
-          transition: { duration: 0.6, ease: [0.23, 1, 0.320, 1] }
-        }}
-        whileTap={{ scale: 0.95 }}
-        onMouseEnter={() => setHoveredItem('notepad')}
-        onMouseLeave={() => setHoveredItem(null)}
-        onClick={() => onNavigate('projects')}
-      >
-        <Image
-          src={notepad}
-          alt="Kanban Board"
-          fill
-          className="object-contain transition-all duration-600"
-          style={{
-            filter: hoveredItem === 'notepad' 
-              ? 'drop-shadow(0 20px 40px rgba(0,255,255,0.3)) brightness(105%)'
-              : 'drop-shadow(0 5px 15px rgba(0,0,0,0.2))'
-          }}
-          quality={100}
-          unoptimized={true}
-        />
-        
-        {hoveredItem === 'notepad' && (
-          <div 
-            className="fixed w-60 z-50"
-            style={{
-              top: '15%',
-              left: '80%'
-            }}
-          >
-            <motion.div
-              initial={{ opacity: 0, x: -20, scale: 0.9 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              className="relative bg-black/30 backdrop-blur-md border border-white/10 rounded-lg p-4 shadow-2xl group"
-              style={{ backdropFilter: 'blur(12px) saturate(180%)' }}
-            >
-              <div className="absolute top-0 left-0 w-full h-px bg-gradient-to-r from-transparent via-cyan-400/50 to-transparent"></div>
-              
-              <div className="relative z-10">
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-6 h-6 text-cyan-400">
-                    <svg viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zM9 17H7v-7h2v7zm4 0h-2V7h2v10zm4 0h-2v-4h2v4z"/>
-                    </svg>
-                  </div>
-                  <h3 className="text-white font-medium text-sm">Kanban Board</h3>
-                </div>
-                
-                <p className="text-white/70 text-xs leading-relaxed mb-3">
-                  Drag-and-drop task management with real-time collaboration
-                </p>
-                
-                <div className="flex items-center gap-1 text-cyan-400 text-xs cursor-pointer group-hover:text-cyan-300 transition-colors">
-                  <span className="relative">
-                    Open Board
-                    <div className="absolute bottom-0 left-0 w-0 h-px bg-cyan-400 group-hover:w-full transition-all duration-300"></div>
-                  </span>
-                  <div className="w-3 h-3 transform group-hover:translate-x-1 transition-transform">→</div>
-                </div>
-              </div>
-            </motion.div>
-          </div>
-        )}
-      </motion.div>
 
-
-      {/* Fade-out gradient at bottom for seamless transition */}
-      <div className="absolute bottom-0 left-0 right-0 h-32 bg-gradient-to-t from-black/60 via-black/30 to-transparent pointer-events-none z-30" />
-      
-      {/* Team Members Popover */}
       {currentProject && (
         <TeamMembersPopover
           projectId={currentProject.id}
@@ -821,7 +475,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           position={teamPopoverPosition}
         />
       )}
-      
     </div>
   );
 }

@@ -59,18 +59,18 @@ export default function LaptopScreen() {
         <div className="space-y-2">
           <div className="grid grid-cols-2 gap-1 text-[7px]">
             <motion.div 
-              className="bg-slate-800/40 p-1 rounded border border-cyan-500/30"
-              whileHover={{ scale: 1.02, borderColor: 'rgba(6, 182, 212, 0.6)' }}
+              className="bg-slate-800/40 p-1 rounded border border-amber-500/30"
+              whileHover={{ scale: 1.02, borderColor: 'rgba(232, 168, 85, 0.6)' }}
               transition={{ duration: 0.2 }}
             >
               <div className="text-slate-400">Neural Efficiency</div>
               <motion.div 
-                className="text-cyan-300 font-mono text-[8px]"
+                className="text-amber-300 font-mono text-[8px]"
                 animate={{ 
                   textShadow: [
-                    '0 0 4px rgba(6, 182, 212, 0.8)',
-                    '0 0 8px rgba(6, 182, 212, 1)',
-                    '0 0 4px rgba(6, 182, 212, 0.8)'
+                    '0 0 4px rgba(232, 168, 85, 0.8)',
+                    '0 0 8px rgba(232, 168, 85, 1)',
+                    '0 0 4px rgba(232, 168, 85, 0.8)'
                   ]
                 }}
                 transition={{ duration: 2, repeat: Infinity }}
@@ -79,13 +79,13 @@ export default function LaptopScreen() {
               </motion.div>
             </motion.div>
             <motion.div 
-              className="bg-slate-800/40 p-1 rounded border border-cyan-500/30"
-              whileHover={{ scale: 1.02, borderColor: 'rgba(6, 182, 212, 0.6)' }}
+              className="bg-slate-800/40 p-1 rounded border border-amber-500/30"
+              whileHover={{ scale: 1.02, borderColor: 'rgba(232, 168, 85, 0.6)' }}
               transition={{ duration: 0.2 }}
             >
               <div className="text-slate-400">Data Flow</div>
               <motion.div 
-                className="text-cyan-300 font-mono text-[8px]"
+                className="text-amber-300 font-mono text-[8px]"
                 animate={{ opacity: [0.8, 1, 0.8] }}
                 transition={{ duration: 1.5, repeat: Infinity }}
               >
@@ -99,7 +99,7 @@ export default function LaptopScreen() {
       key={i}
       className="flex-1 rounded-[1px]"
       style={{
-        background: 'linear-gradient(to top, rgba(6, 182, 212, 0.8), rgba(59, 130, 246, 0.6))',
+        background: 'linear-gradient(to top, rgba(232, 168, 85, 0.9), rgba(245, 217, 168, 0.5))',
         transformOrigin: 'bottom'
       }}
       initial={{ scaleY: 0 }}
@@ -115,7 +115,7 @@ export default function LaptopScreen() {
   ))}
 </div>
           <motion.div 
-            className="text-[6px] text-cyan-400 font-mono text-center"
+            className="text-[6px] text-amber-400 font-mono text-center"
             animate={{ opacity: [0.5, 1, 0.5] }}
             transition={{ duration: 3, repeat: Infinity }}
           >
@@ -142,9 +142,9 @@ export default function LaptopScreen() {
               }}
               className="relative"
             >
-              <Atom className="w-2 h-2 text-cyan-400" />
+              <Atom className="w-2 h-2 text-amber-400" />
               <motion.div
-                className="absolute inset-0 w-2 h-2 border border-cyan-400/30 rounded-full"
+                className="absolute inset-0 w-2 h-2 border border-amber-400/30 rounded-full"
                 animate={{ scale: [1, 1.5, 1], opacity: [1, 0, 1] }}
                 transition={{ duration: 2, repeat: Infinity }}
               />
@@ -153,15 +153,15 @@ export default function LaptopScreen() {
             <motion.div
               animate={{ opacity: [0, 1, 0] }}
               transition={{ duration: 1, repeat: Infinity }}
-              className="text-cyan-400 text-[6px]"
+              className="text-amber-400 text-[6px]"
             >
               ●
             </motion.div>
           </div>
           
-          <div className="bg-slate-900/50 p-1.5 rounded border border-cyan-500/20 relative overflow-hidden">
+          <div className="bg-slate-900/50 p-1.5 rounded border border-amber-500/20 relative overflow-hidden">
             <motion.div
-              className="absolute top-0 left-0 h-full w-0.5 bg-cyan-400"
+              className="absolute top-0 left-0 h-full w-0.5 bg-amber-400"
               animate={{ 
                 scaleY: [0, 1, 0],
                 y: [0, '100%', 0]
@@ -176,7 +176,7 @@ export default function LaptopScreen() {
                 Analyzing workflow patterns...
               </motion.span>
             </div>
-            <div className="text-[6px] text-cyan-300 font-mono">
+            <div className="text-[6px] text-amber-300 font-mono">
               <motion.span
                 initial={{ width: 0 }}
                 animate={{ width: "100%" }}
@@ -193,7 +193,7 @@ export default function LaptopScreen() {
             <div className="flex items-center gap-1">
               <div className="w-8 h-0.5 bg-slate-700 rounded-full overflow-hidden relative">
                 <motion.div
-                  className="absolute inset-0 bg-gradient-to-r from-cyan-500 via-blue-400 to-cyan-300"
+                  className="absolute inset-0 bg-gradient-to-r from-amber-500 via-blue-400 to-amber-300"
                   animate={{ 
                     x: ['-100%', '100%'],
                     opacity: [0, 1, 0]
@@ -205,19 +205,19 @@ export default function LaptopScreen() {
                   }}
                 />
                 <motion.div
-                  className="h-full bg-gradient-to-r from-cyan-600/60 to-cyan-400/40 rounded-full"
+                  className="h-full bg-gradient-to-r from-amber-600/60 to-amber-400/40 rounded-full"
                   animate={{ width: ['0%', '92%', '0%'] }}
                   transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
                 />
               </div>
               <motion.span 
-                className="text-cyan-300 font-mono text-[6px]"
+                className="text-amber-300 font-mono text-[6px]"
                 animate={{ 
                   scale: [1, 1.1, 1],
                   textShadow: [
-                    '0 0 2px rgba(6, 182, 212, 0.5)',
-                    '0 0 6px rgba(6, 182, 212, 0.8)',
-                    '0 0 2px rgba(6, 182, 212, 0.5)'
+                    '0 0 2px rgba(232, 168, 85, 0.5)',
+                    '0 0 6px rgba(232, 168, 85, 0.8)',
+                    '0 0 2px rgba(232, 168, 85, 0.5)'
                   ]
                 }}
                 transition={{ duration: 2, repeat: Infinity }}
@@ -238,7 +238,7 @@ export default function LaptopScreen() {
           <div className="flex gap-1 text-[6px]">
             {[
               { title: 'QUEUE', color: 'slate-700/40', tasks: 2, glow: false },
-              { title: 'ACTIVE', color: 'cyan-500/30', tasks: 1, glow: true },
+              { title: 'ACTIVE', color: 'amber-500/30', tasks: 1, glow: true },
               { title: 'COMPLETE', color: 'slate-600/40', tasks: 4, glow: false }
             ].map((column, colIndex) => (
               <div 
@@ -247,12 +247,12 @@ export default function LaptopScreen() {
               >
                 {column.glow && (
                   <motion.div
-                    className="absolute inset-0 bg-cyan-400/5 rounded"
+                    className="absolute inset-0 bg-amber-400/5 rounded"
                     animate={{ opacity: [0, 0.3, 0] }}
                     transition={{ duration: 2, repeat: Infinity }}
                   />
                 )}
-                <div className={`text-slate-400 mb-1 font-medium ${column.glow ? 'text-cyan-300' : ''}`}>
+                <div className={`text-slate-400 mb-1 font-medium ${column.glow ? 'text-amber-300' : ''}`}>
                   {column.title}
                 </div>
                 <div className="space-y-0.5">
@@ -261,7 +261,7 @@ export default function LaptopScreen() {
                       key={i}
                       className={`h-1 rounded-sm ${
                         column.glow 
-                          ? 'bg-gradient-to-r from-cyan-500 to-cyan-300' 
+                          ? 'bg-gradient-to-r from-amber-500 to-amber-300' 
                           : 'bg-slate-500'
                       }`}
                       initial={{ 
@@ -287,12 +287,12 @@ export default function LaptopScreen() {
                 
                 {column.glow && (
                   <motion.div
-                    className="absolute -inset-0.5 border border-cyan-400/20 rounded pointer-events-none"
+                    className="absolute -inset-0.5 border border-amber-400/20 rounded pointer-events-none"
                     animate={{ 
                       borderColor: [
-                        'rgba(6, 182, 212, 0.2)',
-                        'rgba(6, 182, 212, 0.6)',
-                        'rgba(6, 182, 212, 0.2)'
+                        'rgba(232, 168, 85, 0.2)',
+                        'rgba(232, 168, 85, 0.6)',
+                        'rgba(232, 168, 85, 0.2)'
                       ]
                     }}
                     transition={{ duration: 2, repeat: Infinity }}
@@ -318,12 +318,12 @@ export default function LaptopScreen() {
               transition={{ duration: 3, repeat: Infinity }}
             >
               <motion.div
-                className="w-1 h-1 bg-cyan-400 rounded-full"
+                className="w-1 h-1 bg-amber-400 rounded-full"
                 animate={{ 
                   boxShadow: [
-                    '0 0 2px rgba(6, 182, 212, 0.8)',
-                    '0 0 8px rgba(6, 182, 212, 1)',
-                    '0 0 2px rgba(6, 182, 212, 0.8)'
+                    '0 0 2px rgba(232, 168, 85, 0.8)',
+                    '0 0 8px rgba(232, 168, 85, 1)',
+                    '0 0 2px rgba(232, 168, 85, 0.8)'
                   ]
                 }}
                 transition={{ duration: 1.5, repeat: Infinity }}
@@ -344,16 +344,16 @@ export default function LaptopScreen() {
             <motion.div
               animate={{ scale: [1, 1.2, 1] }}
               transition={{ duration: 2, repeat: Infinity }}
-              className="w-1 h-1 bg-cyan-400 rounded-full"
+              className="w-1 h-1 bg-amber-400 rounded-full"
             />
             Active Connections
           </div>
           
           <div className="space-y-0.5">
             {[
-              { id: 'JD', action: 'Code Review', status: 'active', color: 'cyan' },
+              { id: 'JD', action: 'Code Review', status: 'active', color: 'amber' },
               { id: 'SM', action: 'Sprint Planning', status: 'idle', color: 'slate' },
-              { id: 'AL', action: 'Testing Suite', status: 'active', color: 'cyan' }
+              { id: 'AL', action: 'Testing Suite', status: 'active', color: 'amber' }
             ].map((user, i) => (
               <motion.div
                 key={i}
@@ -373,7 +373,7 @@ export default function LaptopScreen() {
               >
                 {user.status === 'active' && (
                   <motion.div
-                    className="absolute left-0 top-0 w-0.5 h-full bg-cyan-400"
+                    className="absolute left-0 top-0 w-0.5 h-full bg-amber-400"
                     animate={{ opacity: [0.5, 1, 0.5] }}
                     transition={{ duration: 1.5, repeat: Infinity }}
                   />
@@ -381,14 +381,14 @@ export default function LaptopScreen() {
                 
                 <motion.div 
                   className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                    user.color === 'cyan' ? 'bg-cyan-400' : 'bg-slate-500'
+                    user.color === 'amber' ? 'bg-amber-400' : 'bg-slate-500'
                   }`}
                   animate={user.status === 'active' ? { 
                     scale: [1, 1.3, 1],
                     boxShadow: [
-                      '0 0 2px rgba(6, 182, 212, 0.6)',
-                      '0 0 8px rgba(6, 182, 212, 1)',
-                      '0 0 2px rgba(6, 182, 212, 0.6)'
+                      '0 0 2px rgba(232, 168, 85, 0.6)',
+                      '0 0 8px rgba(232, 168, 85, 1)',
+                      '0 0 2px rgba(232, 168, 85, 0.6)'
                     ]
                   } : {}}
                   transition={{ duration: 2, repeat: Infinity, delay: i * 0.3 }}
@@ -399,9 +399,9 @@ export default function LaptopScreen() {
                     className="text-white font-mono font-semibold"
                     animate={user.status === 'active' ? {
                       textShadow: [
-                        '0 0 2px rgba(6, 182, 212, 0.5)',
-                        '0 0 4px rgba(6, 182, 212, 0.8)',
-                        '0 0 2px rgba(6, 182, 212, 0.5)'
+                        '0 0 2px rgba(232, 168, 85, 0.5)',
+                        '0 0 4px rgba(232, 168, 85, 0.8)',
+                        '0 0 2px rgba(232, 168, 85, 0.5)'
                       ]
                     } : {}}
                     transition={{ duration: 2, repeat: Infinity }}
@@ -413,7 +413,7 @@ export default function LaptopScreen() {
                 
                 {user.status === 'active' && (
                   <motion.div
-                    className="absolute right-1 top-1 w-0.5 h-0.5 bg-cyan-400 rounded-full"
+                    className="absolute right-1 top-1 w-0.5 h-0.5 bg-amber-400 rounded-full"
                     animate={{ 
                       scale: [0, 1, 0],
                       opacity: [0, 1, 0]
@@ -433,24 +433,24 @@ export default function LaptopScreen() {
               transition={{ duration: 1.8, repeat: Infinity }}
             >
               <motion.div 
-                className="w-1 h-1 bg-cyan-400 rounded-full"
+                className="w-1 h-1 bg-amber-400 rounded-full"
                 animate={{ 
                   scale: [1, 1.3, 1],
                   boxShadow: [
-                    '0 0 2px rgba(6, 182, 212, 0.8)',
-                    '0 0 6px rgba(6, 182, 212, 1)',
-                    '0 0 2px rgba(6, 182, 212, 0.8)'
+                    '0 0 2px rgba(232, 168, 85, 0.8)',
+                    '0 0 6px rgba(232, 168, 85, 1)',
+                    '0 0 2px rgba(232, 168, 85, 0.8)'
                   ]
                 }}
                 transition={{ duration: 1.5, repeat: Infinity }}
               />
               <motion.span 
-                className="text-cyan-300 font-mono"
+                className="text-amber-300 font-mono"
                 animate={{
                   textShadow: [
-                    '0 0 2px rgba(6, 182, 212, 0.6)',
-                    '0 0 4px rgba(6, 182, 212, 0.9)',
-                    '0 0 2px rgba(6, 182, 212, 0.6)'
+                    '0 0 2px rgba(232, 168, 85, 0.6)',
+                    '0 0 4px rgba(232, 168, 85, 0.9)',
+                    '0 0 2px rgba(232, 168, 85, 0.6)'
                   ]
                 }}
                 transition={{ duration: 2, repeat: Infinity }}
@@ -472,9 +472,9 @@ export default function LaptopScreen() {
         border: '1px solid rgba(0,0,0,0.95)',
         boxShadow: `
           inset 0 0 30px rgba(0,0,0,0.98),
-          inset 0 0 60px rgba(6, 182, 212, 0.03),
+          inset 0 0 60px rgba(232, 168, 85, 0.03),
           inset 0 1px 3px rgba(0,0,0,0.9),
-          0 0 8px rgba(6, 182, 212, 0.08)
+          0 0 8px rgba(232, 168, 85, 0.08)
         `
       }}>
       
@@ -528,7 +528,7 @@ export default function LaptopScreen() {
                 {particles.map(particle => (
                   <motion.div
                     key={particle.id}
-                    className="absolute w-0.5 h-0.5 bg-cyan-400/60 rounded-full"
+                    className="absolute w-0.5 h-0.5 bg-amber-400/60 rounded-full"
                     style={{
                       left: `${particle.x}%`,
                       top: `${particle.y}%`,
@@ -555,8 +555,8 @@ export default function LaptopScreen() {
                       90deg,
                       transparent,
                       transparent 2px,
-                      rgba(6, 182, 212, 0.1) 2px,
-                      rgba(6, 182, 212, 0.1) 4px
+                      rgba(232, 168, 85, 0.1) 2px,
+                      rgba(232, 168, 85, 0.1) 4px
                     )`
                   }}
                   animate={{ x: ['-100%', '100%'] }}
@@ -573,20 +573,20 @@ export default function LaptopScreen() {
                   <motion.div 
                     className="text-xl font-bold tracking-[0.3em] mb-1 relative z-10"
                     style={{
-                      background: 'linear-gradient(135deg, #ffffff 0%, #06b6d4 30%, #0891b2 60%, #ffffff 100%)',
+                      background: 'linear-gradient(135deg, #ffffff 0%, #e8a855 30%, #c9822f 60%, #ffffff 100%)',
                       WebkitBackgroundClip: 'text',
                       WebkitTextFillColor: 'transparent',
                     }}
                     animate={{ 
                       filter: [
-                        'drop-shadow(0 0 10px rgba(6, 182, 212, 0.6)) blur(0px)',
-                        'drop-shadow(0 0 20px rgba(6, 182, 212, 1)) blur(0px)',
-                        'drop-shadow(0 0 10px rgba(6, 182, 212, 0.6)) blur(0px)'
+                        'drop-shadow(0 0 10px rgba(232, 168, 85, 0.6)) blur(0px)',
+                        'drop-shadow(0 0 20px rgba(232, 168, 85, 1)) blur(0px)',
+                        'drop-shadow(0 0 10px rgba(232, 168, 85, 0.6)) blur(0px)'
                       ],
                       textShadow: [
-                        '0 0 10px rgba(6, 182, 212, 0.8)',
-                        '0 0 20px rgba(6, 182, 212, 1)',
-                        '0 0 10px rgba(6, 182, 212, 0.8)'
+                        '0 0 10px rgba(232, 168, 85, 0.8)',
+                        '0 0 20px rgba(232, 168, 85, 1)',
+                        '0 0 10px rgba(232, 168, 85, 0.8)'
                       ]
                     }}
                     transition={{ duration: 3, repeat: Infinity }}
@@ -596,7 +596,7 @@ export default function LaptopScreen() {
                   
                   {/* Holographic outline effect */}
                   <motion.div
-                    className="absolute inset-0 text-xl font-bold tracking-[0.3em] text-cyan-400/30 -z-10"
+                    className="absolute inset-0 text-xl font-bold tracking-[0.3em] text-amber-400/30 -z-10"
                     animate={{ 
                       scale: [1, 1.02, 1],
                       opacity: [0.3, 0.6, 0.3]
@@ -607,60 +607,34 @@ export default function LaptopScreen() {
                   </motion.div>
                 </motion.div>
 
-                {/* Epic subtitle with glitch effect */}
+                {/* Subtitle */}
                 <motion.div
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ delay: 0.8, duration: 0.8 }}
                   className="space-y-2 relative"
                 >
-                  <motion.div 
-                    className="text-[8px] text-cyan-400 font-mono tracking-[0.3em] uppercase relative"
-                    animate={{ 
-                      letterSpacing: ['0.3em', '0.35em', '0.3em'],
+                  <motion.div
+                    className="text-[8px] text-amber-400 font-mono tracking-[0.3em] uppercase relative"
+                    animate={{
                       textShadow: [
-                        '0 0 5px rgba(6, 182, 212, 0.8)',
-                        '0 0 15px rgba(6, 182, 212, 1)',
-                        '0 0 5px rgba(6, 182, 212, 0.8)'
+                        '0 0 5px rgba(232, 168, 85, 0.6)',
+                        '0 0 10px rgba(232, 168, 85, 0.8)',
+                        '0 0 5px rgba(232, 168, 85, 0.6)'
                       ]
                     }}
                     transition={{ duration: 4, repeat: Infinity }}
                   >
-                    QUANTUM TASK ORCHESTRATION
-                    
-                    {/* Glitch overlay */}
-                    <motion.div
-                      className="absolute inset-0 text-[8px] text-red-400/40 font-mono tracking-[0.3em] uppercase"
-                      animate={{ 
-                        x: [0, 1, -1, 0],
-                        opacity: [0, 1, 0, 0]
-                      }}
-                      transition={{ 
-                        duration: 0.1, 
-                        repeat: Infinity, 
-                        repeatDelay: 3,
-                        times: [0, 0.1, 0.2, 1]
-                      }}
-                    >
-                      QUANTUM TASK ORCHESTRATION
-                    </motion.div>
+                    TASK ORCHESTRATION
                   </motion.div>
-                  
-                  <motion.div 
+
+                  <motion.div
                     className="text-[7px] text-slate-300 leading-relaxed max-w-[85%] mx-auto"
                     initial={{ y: 15, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     transition={{ delay: 1.4, duration: 0.6 }}
                   >
-                    Neural-powered workflow intelligence
-                    <br />
-                    <motion.span
-                      animate={{ opacity: [0.7, 1, 0.7] }}
-                      transition={{ duration: 2, repeat: Infinity, delay: 0.5 }}
-                      className="text-cyan-300"
-                    >
-                      beyond human comprehension
-                    </motion.span>
+                    Real-time task management for small teams
                   </motion.div>
 
                   {/* Quantum loading sequence */}
@@ -673,14 +647,14 @@ export default function LaptopScreen() {
                     {[0, 1, 2, 3, 4].map(i => (
                       <motion.div
                         key={i}
-                        className="w-1 h-0.5 bg-cyan-400 rounded-full"
+                        className="w-1 h-0.5 bg-amber-400 rounded-full"
                         animate={{ 
                           scaleY: [1, 3, 1],
                           opacity: [0.3, 1, 0.3],
                           boxShadow: [
-                            '0 0 2px rgba(6, 182, 212, 0.5)',
-                            '0 0 8px rgba(6, 182, 212, 1)',
-                            '0 0 2px rgba(6, 182, 212, 0.5)'
+                            '0 0 2px rgba(232, 168, 85, 0.5)',
+                            '0 0 8px rgba(232, 168, 85, 1)',
+                            '0 0 2px rgba(232, 168, 85, 0.5)'
                           ]
                         }}
                         transition={{ 
@@ -714,8 +688,8 @@ export default function LaptopScreen() {
                     className="absolute inset-0 opacity-10"
                     style={{
                       backgroundImage: `
-                        linear-gradient(rgba(6, 182, 212, 0.3) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(6, 182, 212, 0.3) 1px, transparent 1px)
+                        linear-gradient(rgba(232, 168, 85, 0.3) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(232, 168, 85, 0.3) 1px, transparent 1px)
                       `,
                       backgroundSize: '20px 20px'
                     }}
@@ -737,7 +711,7 @@ export default function LaptopScreen() {
                   {/* Professional feature showcase */}
                   <div className="relative">
                     <motion.div 
-                      className="bg-gradient-to-br from-black/80 to-slate-900/60 rounded border border-cyan-500/20 p-2 backdrop-blur-sm relative overflow-hidden"
+                      className="bg-gradient-to-br from-black/80 to-slate-900/60 rounded border border-amber-500/20 p-2 backdrop-blur-sm relative overflow-hidden"
                       key={currentView}
                       initial={{ opacity: 0, y: 10, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -751,9 +725,9 @@ export default function LaptopScreen() {
   className="absolute -inset-0.5 rounded-lg"
   animate={{ 
     background: [
-      'linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(6, 182, 212, 0.1) 50%, rgba(0, 0, 0, 0.8) 100%)',
-      'linear-gradient(90deg, rgba(0, 0, 0, 0.6) 0%, rgba(6, 182, 212, 0.15) 50%, rgba(0, 0, 0, 0.6) 100%)',
-      'linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(6, 182, 212, 0.1) 50%, rgba(0, 0, 0, 0.8) 100%)'
+      'linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(232, 168, 85, 0.1) 50%, rgba(0, 0, 0, 0.8) 100%)',
+      'linear-gradient(90deg, rgba(0, 0, 0, 0.6) 0%, rgba(232, 168, 85, 0.15) 50%, rgba(0, 0, 0, 0.6) 100%)',
+      'linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(232, 168, 85, 0.1) 50%, rgba(0, 0, 0, 0.8) 100%)'
     ]
   }}
   transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
@@ -769,7 +743,7 @@ export default function LaptopScreen() {
                                 animate={{ rotate: [0, 5, -5, 0] }}
                                 transition={{ duration: 2, repeat: Infinity }}
                               >
-                                <IconComponent className="w-3 h-3 text-cyan-400" />
+                                <IconComponent className="w-3 h-3 text-amber-400" />
                               </motion.div>
                             ) : null;
                           })()}
@@ -787,7 +761,7 @@ export default function LaptopScreen() {
                             >
                               {features[currentView]?.title}
                             </motion.div>
-                            <div className="text-[6px] text-cyan-400 font-medium">
+                            <div className="text-[6px] text-amber-400 font-medium">
                               {features[currentView]?.subtitle}
                             </div>
                           </div>
@@ -801,10 +775,10 @@ export default function LaptopScreen() {
                             animate={{ rotate: [0, 360] }}
                             transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
                           >
-                            <Activity className="w-2 h-2 text-cyan-400" />
+                            <Activity className="w-2 h-2 text-amber-400" />
                           </motion.div>
                           <motion.div 
-                            className="w-1 h-1 bg-cyan-400 rounded-full"
+                            className="w-1 h-1 bg-amber-400 rounded-full"
                             animate={{ scale: [1, 1.5, 1] }}
                             transition={{ duration: 1, repeat: Infinity }}
                           />
@@ -826,13 +800,13 @@ export default function LaptopScreen() {
                           animate={{ 
                             backgroundColor: i === currentView ? '#475569' : '#374151',
                             boxShadow: i === currentView ? 
-                              '0 0 4px rgba(6, 182, 212, 0.6)' : 'none'
+                              '0 0 4px rgba(232, 168, 85, 0.6)' : 'none'
                           }}
                           transition={{ duration: 0.4 }}
                         >
                           {i === currentView && (
                             <motion.div
-                              className="h-full bg-gradient-to-r from-cyan-500 via-cyan-300 to-cyan-500 rounded-full relative"
+                              className="h-full bg-gradient-to-r from-amber-500 via-amber-300 to-amber-500 rounded-full relative"
                               initial={{ width: 0 }}
                               animate={{ width: '100%' }}
                               transition={{ duration: 5, ease: "linear" }}
@@ -857,19 +831,19 @@ export default function LaptopScreen() {
                       transition={{ duration: 2, repeat: Infinity }}
                     >
                       <motion.div 
-                        className="w-1 h-1 bg-cyan-400 rounded-full relative"
+                        className="w-1 h-1 bg-amber-400 rounded-full relative"
                         animate={{ 
                           scale: [1, 1.3, 1],
                           boxShadow: [
-                            '0 0 2px rgba(6, 182, 212, 0.8)',
-                            '0 0 6px rgba(6, 182, 212, 1)',
-                            '0 0 2px rgba(6, 182, 212, 0.8)'
+                            '0 0 2px rgba(232, 168, 85, 0.8)',
+                            '0 0 6px rgba(232, 168, 85, 1)',
+                            '0 0 2px rgba(232, 168, 85, 0.8)'
                           ]
                         }}
                         transition={{ duration: 1.5, repeat: Infinity }}
                       >
                         <motion.div
-                          className="absolute inset-0 w-1 h-1 border border-cyan-400/40 rounded-full"
+                          className="absolute inset-0 w-1 h-1 border border-amber-400/40 rounded-full"
                           animate={{ scale: [1, 2, 1], opacity: [1, 0, 1] }}
                           transition={{ duration: 2, repeat: Infinity }}
                         />
@@ -885,7 +859,7 @@ export default function LaptopScreen() {
                         }}
                         transition={{ duration: 3, repeat: Infinity }}
                       >
-                        QUANTUM-ACTIVE
+                        LIVE
                       </motion.span>
                     </motion.div>
                   </div>

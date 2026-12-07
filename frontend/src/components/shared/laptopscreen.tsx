@@ -678,7 +678,7 @@ export default function LaptopScreen() {
                         animate={{ opacity: [0, 1, 0] }}
                         transition={{ duration: 2, repeat: Infinity, delay: 0.5 }}
                       >
-                        Initializing neural pathways...
+                        Loading workspace...
                       </motion.span>
                     </motion.div>
                   </motion.div>

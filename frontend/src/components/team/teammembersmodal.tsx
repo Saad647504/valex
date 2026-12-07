@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Users, Mail, UserPlus, Trash2, CheckCircle } from 'lucide-react';
+import { X, Users, UserPlus, Trash2, CheckCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '@/contexts/authcontext';
 import { teamAPI } from '@/lib/api';
 import { useNotifications } from '@/contexts/notificationcontext';
@@ -62,14 +62,14 @@ export default function TeamMembersModal({ isOpen, onClose, projectId, isProject
         email: inviteEmail.trim(),
         role: inviteRole as 'MEMBER' | 'ADMIN' | 'VIEWER'
       });
-      
+
       setInviteSent(true);
       setTimeout(() => {
         setInviteEmail('');
         setInviteRole('MEMBER');
         setInviteSent(false);
       }, 2000);
-      
+
       await loadMembers();
     } catch (error: any) {
       console.error('Failed to invite member:', error);
@@ -99,37 +99,37 @@ export default function TeamMembersModal({ isOpen, onClose, projectId, isProject
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50">
-      <div className="w-full max-w-2xl mx-4 bg-slate-900 border border-slate-700 rounded-2xl overflow-hidden">
-        <div className="flex justify-between items-center p-6 border-b border-slate-700">
+    <div className="fixed inset-0 bg-ink/20 flex items-center justify-center z-50 p-4">
+      <div className="w-full max-w-2xl bg-surface border border-line rounded-card shadow-card overflow-hidden">
+        <div className="flex justify-between items-center p-6 border-b border-line">
           <div className="flex items-center gap-3">
-            <Users className="w-5 h-5 text-cyan-400" />
-            <h2 className="text-xl text-white">Team Members</h2>
+            <Users className="w-5 h-5 text-muted" />
+            <h2 className="text-lg font-bold text-ink font-heading">Team members</h2>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-white">
+          <button onClick={onClose} aria-label="Close" className="text-muted hover:text-ink rounded-btn p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {isProjectManager && (
-          <div className="p-6 border-b border-slate-700 bg-slate-800/50">
-            <h3 className="text-white mb-4 flex items-center gap-2">
-              <UserPlus className="w-4 h-4" />
-              Invite New Member
+          <div className="p-6 border-b border-line bg-bg">
+            <h3 className="text-ink text-sm font-semibold mb-3 flex items-center gap-2">
+              <UserPlus className="w-4 h-4 text-muted" />
+              Invite a member
             </h3>
-            <form onSubmit={handleInvite} className="flex gap-3">
+            <form onSubmit={handleInvite} className="flex gap-2 flex-wrap">
               <input
                 type="email"
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}
                 placeholder="Email address"
-                className="flex-1 px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white placeholder-slate-400"
+                className="flex-1 min-w-[180px] px-3 py-2 bg-surface border border-line rounded-btn text-ink placeholder-muted text-sm focus:outline-none focus:ring-2 focus:ring-accent"
                 required
               />
               <select
                 value={inviteRole}
                 onChange={(e) => setInviteRole(e.target.value)}
-                className="px-3 py-2 bg-slate-700 border border-slate-600 rounded text-white"
+                className="px-3 py-2 bg-surface border border-line rounded-btn text-ink text-sm focus:outline-none focus:ring-2 focus:ring-accent"
               >
                 <option value="MEMBER">Member</option>
                 <option value="ADMIN">Admin</option>
@@ -138,16 +138,14 @@ export default function TeamMembersModal({ isOpen, onClose, projectId, isProject
               <button
                 type="submit"
                 disabled={inviteLoading}
-                className={`px-4 py-2 rounded text-white flex items-center gap-2 ${
-                  inviteSent ? 'bg-green-600' : 'bg-cyan-600 hover:bg-cyan-700'
-                } disabled:opacity-50`}
+                className="px-4 py-2 rounded-btn text-white text-sm font-semibold flex items-center gap-2 duration transition-opacity ease-smooth disabled:opacity-50 bg-ink hover:opacity-90"
               >
                 {inviteLoading ? (
-                  <>Loading...</>
+                  <Loader2 className="w-4 h-4 animate-spin" />
                 ) : inviteSent ? (
                   <>
                     <CheckCircle className="w-4 h-4" />
-                    Invited!
+                    Invited
                   </>
                 ) : (
                   <>
@@ -162,32 +160,37 @@ export default function TeamMembersModal({ isOpen, onClose, projectId, isProject
 
         <div className="p-6 max-h-96 overflow-y-auto">
           {loading ? (
-            <div className="text-center py-8 text-slate-400">Loading...</div>
+            <div className="space-y-2">
+              {[0, 1].map(i => (
+                <div key={i} className="h-14 rounded-btn bg-bg animate-pulse" />
+              ))}
+            </div>
           ) : (
-            <div className="space-y-3">
+            <div className="space-y-2">
               {members.map((member) => (
-                <div key={member.id} className="flex items-center justify-between p-3 bg-slate-800/50 rounded-lg">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 bg-cyan-600 rounded-full flex items-center justify-center text-white text-sm">
+                <div key={member.id} className="flex items-center justify-between p-3 bg-bg rounded-btn">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-8 h-8 bg-accent rounded-full flex items-center justify-center text-ink text-xs font-bold flex-shrink-0">
                       {member.user.firstName[0]}{member.user.lastName[0]}
                     </div>
-                    <div>
-                      <div className="text-white text-sm">
+                    <div className="min-w-0">
+                      <div className="text-ink text-sm font-medium truncate">
                         {member.user.firstName} {member.user.lastName}
-                        {member.user.id === user?.id && <span className="text-green-400 ml-2">(You)</span>}
+                        {member.user.id === user?.id && <span className="text-muted font-normal ml-1.5">(You)</span>}
                       </div>
-                      <div className="text-slate-400 text-xs">{member.user.email}</div>
+                      <div className="text-muted text-xs truncate">{member.user.email}</div>
                     </div>
                   </div>
-                  
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs bg-slate-700 px-2 py-1 rounded text-slate-300">
+
+                  <div className="flex items-center gap-3 flex-shrink-0">
+                    <span className="text-xs bg-pastel-gray px-2 py-1 rounded-full text-ink font-medium">
                       {member.role.toLowerCase()}
                     </span>
                     {isProjectManager && member.role !== 'OWNER' && member.user.id !== user?.id && (
                       <button
                         onClick={() => handleRemoveMember(member.user.id, `${member.user.firstName} ${member.user.lastName}`)}
-                        className="text-red-400 hover:text-red-300 p-1"
+                        aria-label={`Remove ${member.user.firstName} ${member.user.lastName}`}
+                        className="text-muted hover:text-red-600 p-1 rounded-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -195,35 +198,35 @@ export default function TeamMembersModal({ isOpen, onClose, projectId, isProject
                   </div>
                 </div>
               ))}
-              
+
               {members.length === 0 && !loading && (
-                <div className="text-center py-8 text-slate-400">No team members yet</div>
+                <div className="text-center py-8 text-muted text-sm">No team members yet</div>
               )}
             </div>
           )}
         </div>
 
-        <div className="p-6 border-t border-slate-700 flex justify-end">
+        <div className="p-6 border-t border-line flex justify-end">
           <button
             onClick={onClose}
-            className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded"
+            className="px-4 py-2 rounded-btn border border-line text-ink text-sm font-medium duration transition-colors ease-smooth hover:bg-bg"
           >
             Close
           </button>
         </div>
       </div>
-      {/* Remove Member Confirmation */}
+
       <AnimatePresence>
         {removeState && (
           <>
-            <motion.div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm z-[60]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setRemoveState(null)} />
-            <motion.div className="fixed inset-0 z-[70] flex items-center justify-center px-4" initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 10, scale: 0.98 }}>
-              <div className="w-full max-w-md rounded-2xl border border-white/10 bg-gradient-to-br from-slate-900/80 via-slate-900/70 to-black/70 backdrop-blur-md shadow-[0_20px_60px_rgba(0,0,0,0.6)] p-6">
-                <div className="text-white text-lg font-medium mb-1">Remove Member?</div>
-                <div className="text-slate-300 text-sm">Are you sure you want to remove {removeState.name} from this project?</div>
+            <motion.div className="fixed inset-0 bg-ink/20 z-[60]" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} onClick={() => setRemoveState(null)} />
+            <motion.div className="fixed inset-0 z-[70] flex items-center justify-center px-4" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 8 }} transition={{ duration: 0.18 }}>
+              <div className="w-full max-w-md rounded-card border border-line bg-surface shadow-card p-6">
+                <div className="text-ink text-base font-bold mb-1 font-heading">Remove member?</div>
+                <div className="text-muted text-sm">Are you sure you want to remove {removeState.name} from this project?</div>
                 <div className="mt-6 flex justify-end gap-3">
-                  <button onClick={() => setRemoveState(null)} className="px-4 py-2 rounded-lg bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10">Cancel</button>
-                  <button onClick={confirmRemove} className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white border border-red-500/30">Remove</button>
+                  <button onClick={() => setRemoveState(null)} className="px-4 py-2 rounded-btn border border-line text-ink text-sm font-medium duration transition-colors ease-smooth hover:bg-bg">Cancel</button>
+                  <button onClick={confirmRemove} className="px-4 py-2 rounded-btn bg-red-600 text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90">Remove</button>
                 </div>
               </div>
             </motion.div>

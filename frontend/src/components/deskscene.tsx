@@ -104,7 +104,7 @@ function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; on
           height={400}
           className="w-full h-auto object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_10px_22px_rgba(232,168,85,0.4)] group-focus-visible:drop-shadow-[0_10px_22px_rgba(232,168,85,0.4)]"
           quality={90}
-          unoptimized
+          sizes="(max-width: 1800px) 20vw, 280px"
         />
         <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
       </div>
@@ -127,7 +127,7 @@ function DeskObjectCard({ object, onNavigate }: { object: DeskObjectConfig; onNa
       className="flex w-full items-center gap-4 rounded-card border border-desk-line bg-desk-surface p-4 text-left motion-safe:transition-colors motion-safe:duration-200 hover:bg-desk-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
     >
       <div className="relative h-14 w-14 flex-shrink-0">
-        <Image src={object.image} alt="" fill className="object-contain" quality={90} unoptimized />
+        <Image src={object.image} alt="" fill className="object-contain" quality={90} sizes="56px" />
       </div>
       <div className="min-w-0">
         <div className={`text-sm font-bold text-desk-ink ${interTight.className}`}>{object.label}</div>
@@ -419,7 +419,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
               quality={90}
               priority
-              unoptimized
+              sizes="(max-width: 1800px) 100vw, 1800px"
             />
 
             {/* Laptop screen overlay */}

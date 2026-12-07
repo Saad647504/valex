@@ -2,18 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { BarChart3, Brain, Activity, Network, Atom, Layers, Binary } from 'lucide-react';
+import MiniKanbanPreview from '@/components/shared/minikanbanpreview';
 
 interface Particle {
-    id: number;
-    x: number;
-    y: number;
-    delay: number;
-    duration: number;
-  }
+  id: number;
+  x: number;
+  y: number;
+  delay: number;
+  duration: number;
+}
 
 export default function LaptopScreen() {
-  const [currentView, setCurrentView] = useState(-1);
   const [showWelcome, setShowWelcome] = useState(true);
   const [particles, setParticles] = useState<Particle[]>([]);
 
@@ -32,442 +31,18 @@ export default function LaptopScreen() {
 
     createParticles();
 
-    // Show welcome for 4 seconds, then start cycling
+    // Show welcome for 4 seconds, then settle into the live board preview
     const welcomeTimer = setTimeout(() => {
       setShowWelcome(false);
-      setCurrentView(0);
     }, 4000);
 
     return () => clearTimeout(welcomeTimer);
   }, []);
 
-  useEffect(() => {
-    if (!showWelcome) {
-      const interval = setInterval(() => {
-        setCurrentView(prev => (prev + 1) % 4);
-      }, 5000);
-      return () => clearInterval(interval);
-    }
-  }, [showWelcome]);
-
-  const features = [
-    {
-      title: 'Analytics Intelligence',
-      icon: BarChart3,
-      subtitle: 'Quantum Insights',
-      content: (
-        <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-1 text-[7px]">
-            <motion.div 
-              className="bg-slate-800/40 p-1 rounded border border-amber-500/30"
-              whileHover={{ scale: 1.02, borderColor: 'rgba(232, 168, 85, 0.6)' }}
-              transition={{ duration: 0.2 }}
-            >
-              <div className="text-slate-400">Neural Efficiency</div>
-              <motion.div 
-                className="text-amber-300 font-mono text-[8px]"
-                animate={{ 
-                  textShadow: [
-                    '0 0 4px rgba(232, 168, 85, 0.8)',
-                    '0 0 8px rgba(232, 168, 85, 1)',
-                    '0 0 4px rgba(232, 168, 85, 0.8)'
-                  ]
-                }}
-                transition={{ duration: 2, repeat: Infinity }}
-              >
-                97.3%
-              </motion.div>
-            </motion.div>
-            <motion.div 
-              className="bg-slate-800/40 p-1 rounded border border-amber-500/30"
-              whileHover={{ scale: 1.02, borderColor: 'rgba(232, 168, 85, 0.6)' }}
-              transition={{ duration: 0.2 }}
-            >
-              <div className="text-slate-400">Data Flow</div>
-              <motion.div 
-                className="text-amber-300 font-mono text-[8px]"
-                animate={{ opacity: [0.8, 1, 0.8] }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-              >
-                2.4TB/s
-              </motion.div>
-            </motion.div>
-          </div>
-          <div className="h-4 flex gap-px mt-2 items-end bg-slate-900/30 rounded p-0.5">
-  {[0.3, 0.7, 0.5, 0.9, 0.6, 0.95, 0.4, 0.8, 0.7, 0.85].map((height, i) => (
-    <motion.div
-      key={i}
-      className="flex-1 rounded-[1px]"
-      style={{
-        background: 'linear-gradient(to top, rgba(232, 168, 85, 0.9), rgba(245, 217, 168, 0.5))',
-        transformOrigin: 'bottom'
-      }}
-      initial={{ scaleY: 0 }}
-      animate={{ 
-        scaleY: height,
-        opacity: [0.8, 1, 0.8]
-      }}
-      transition={{ 
-        scaleY: { delay: i * 0.05, duration: 0.6 },
-        opacity: { duration: 2, repeat: Infinity, delay: i * 0.1 }
-      }}
-    />
-  ))}
-</div>
-          <motion.div 
-            className="text-[6px] text-amber-400 font-mono text-center"
-            animate={{ opacity: [0.5, 1, 0.5] }}
-            transition={{ duration: 3, repeat: Infinity }}
-          >
-            Real-time processing active
-          </motion.div>
-        </div>
-      )
-    },
-    {
-      title: 'Neural Core',
-      icon: Brain,
-      subtitle: 'AI Orchestration',
-      content: (
-        <div className="space-y-2">
-          <div className="flex items-center gap-1 mb-1">
-            <motion.div
-              animate={{ 
-                rotate: [0, 360],
-                scale: [1, 1.1, 1]
-              }}
-              transition={{ 
-                rotate: { duration: 4, repeat: Infinity, ease: "linear" },
-                scale: { duration: 2, repeat: Infinity }
-              }}
-              className="relative"
-            >
-              <Atom className="w-2 h-2 text-amber-400" />
-              <motion.div
-                className="absolute inset-0 w-2 h-2 border border-amber-400/30 rounded-full"
-                animate={{ scale: [1, 1.5, 1], opacity: [1, 0, 1] }}
-                transition={{ duration: 2, repeat: Infinity }}
-              />
-            </motion.div>
-            <span className="text-[7px] text-slate-300">Quantum Processing</span>
-            <motion.div
-              animate={{ opacity: [0, 1, 0] }}
-              transition={{ duration: 1, repeat: Infinity }}
-              className="text-amber-400 text-[6px]"
-            >
-              ●
-            </motion.div>
-          </div>
-          
-          <div className="bg-slate-900/50 p-1.5 rounded border border-amber-500/20 relative overflow-hidden">
-            <motion.div
-              className="absolute top-0 left-0 h-full w-0.5 bg-amber-400"
-              animate={{ 
-                scaleY: [0, 1, 0],
-                y: [0, '100%', 0]
-              }}
-              transition={{ duration: 3, repeat: Infinity, ease: "easeInOut" }}
-            />
-            <div className="text-[6px] text-slate-300 mb-1">
-              <motion.span
-                animate={{ opacity: [0.5, 1, 0.5] }}
-                transition={{ duration: 2, repeat: Infinity }}
-              >
-                Analyzing workflow patterns...
-              </motion.span>
-            </div>
-            <div className="text-[6px] text-amber-300 font-mono">
-              <motion.span
-                initial={{ width: 0 }}
-                animate={{ width: "100%" }}
-                transition={{ duration: 3, repeat: Infinity }}
-                className="inline-block overflow-hidden whitespace-nowrap"
-              >
-                Optimizing task distribution vectors
-              </motion.span>
-            </div>
-          </div>
-          
-          <div className="flex items-center justify-between text-[6px] mt-1">
-            <span className="text-slate-400">Neural Pathways</span>
-            <div className="flex items-center gap-1">
-              <div className="w-8 h-0.5 bg-slate-700 rounded-full overflow-hidden relative">
-                <motion.div
-                  className="absolute inset-0 bg-gradient-to-r from-amber-500 via-blue-400 to-amber-300"
-                  animate={{ 
-                    x: ['-100%', '100%'],
-                    opacity: [0, 1, 0]
-                  }}
-                  transition={{ 
-                    duration: 2, 
-                    repeat: Infinity, 
-                    ease: "easeInOut" 
-                  }}
-                />
-                <motion.div
-                  className="h-full bg-gradient-to-r from-amber-600/60 to-amber-400/40 rounded-full"
-                  animate={{ width: ['0%', '92%', '0%'] }}
-                  transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-                />
-              </div>
-              <motion.span 
-                className="text-amber-300 font-mono text-[6px]"
-                animate={{ 
-                  scale: [1, 1.1, 1],
-                  textShadow: [
-                    '0 0 2px rgba(232, 168, 85, 0.5)',
-                    '0 0 6px rgba(232, 168, 85, 0.8)',
-                    '0 0 2px rgba(232, 168, 85, 0.5)'
-                  ]
-                }}
-                transition={{ duration: 2, repeat: Infinity }}
-              >
-                ACTIVE
-              </motion.span>
-            </div>
-          </div>
-        </div>
-      )
-    },
-    {
-      title: 'Quantum Board',
-      icon: Layers,
-      subtitle: 'Multi-dimensional Tasks',
-      content: (
-        <div className="space-y-1">
-          <div className="flex gap-1 text-[6px]">
-            {[
-              { title: 'QUEUE', color: 'slate-700/40', tasks: 2, glow: false },
-              { title: 'ACTIVE', color: 'amber-500/30', tasks: 1, glow: true },
-              { title: 'COMPLETE', color: 'slate-600/40', tasks: 4, glow: false }
-            ].map((column, colIndex) => (
-              <div 
-                key={colIndex}
-                className={`flex-1 bg-slate-800/30 rounded border border-${column.color} p-1 relative overflow-hidden`}
-              >
-                {column.glow && (
-                  <motion.div
-                    className="absolute inset-0 bg-amber-400/5 rounded"
-                    animate={{ opacity: [0, 0.3, 0] }}
-                    transition={{ duration: 2, repeat: Infinity }}
-                  />
-                )}
-                <div className={`text-slate-400 mb-1 font-medium ${column.glow ? 'text-amber-300' : ''}`}>
-                  {column.title}
-                </div>
-                <div className="space-y-0.5">
-                  {Array.from({ length: column.tasks }, (_, i) => (
-                    <motion.div 
-                      key={i}
-                      className={`h-1 rounded-sm ${
-                        column.glow 
-                          ? 'bg-gradient-to-r from-amber-500 to-amber-300' 
-                          : 'bg-slate-500'
-                      }`}
-                      initial={{ 
-                        x: colIndex === 0 ? -20 : colIndex === 2 ? 20 : 0, 
-                        opacity: 0,
-                        scale: 0.8
-                      }}
-                      animate={{ 
-                        x: 0, 
-                        opacity: 1,
-                        scale: 1
-                      }}
-                      transition={{ 
-                        delay: 0.2 + (colIndex * 0.1) + (i * 0.05), 
-                        duration: 0.4,
-                        type: "spring",
-                        stiffness: 200
-                      }}
-                      whileHover={{ scale: 1.05, y: -1 }}
-                    />
-                  ))}
-                </div>
-                
-                {column.glow && (
-                  <motion.div
-                    className="absolute -inset-0.5 border border-amber-400/20 rounded pointer-events-none"
-                    animate={{ 
-                      borderColor: [
-                        'rgba(232, 168, 85, 0.2)',
-                        'rgba(232, 168, 85, 0.6)',
-                        'rgba(232, 168, 85, 0.2)'
-                      ]
-                    }}
-                    transition={{ duration: 2, repeat: Infinity }}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-          
-          <div className="flex items-center justify-between text-[6px] mt-1">
-            <div className="flex items-center gap-1">
-              <motion.div
-                animate={{ rotate: [0, 360] }}
-                transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
-              >
-                <Network className="w-2 h-2 text-slate-400" />
-              </motion.div>
-              <span className="text-slate-400">Sync Network</span>
-            </div>
-            <motion.div
-              className="flex items-center gap-1"
-              animate={{ scale: [1, 1.05, 1] }}
-              transition={{ duration: 3, repeat: Infinity }}
-            >
-              <motion.div
-                className="w-1 h-1 bg-amber-400 rounded-full"
-                animate={{ 
-                  boxShadow: [
-                    '0 0 2px rgba(232, 168, 85, 0.8)',
-                    '0 0 8px rgba(232, 168, 85, 1)',
-                    '0 0 2px rgba(232, 168, 85, 0.8)'
-                  ]
-                }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-              />
-              <span className="text-white font-mono">LIVE</span>
-            </motion.div>
-          </div>
-        </div>
-      )
-    },
-    {
-      title: 'Nexus Protocol',
-      icon: Binary,
-      subtitle: 'Team Synchronization',
-      content: (
-        <div className="space-y-2">
-          <div className="text-[7px] text-slate-300 mb-1 font-medium flex items-center gap-1">
-            <motion.div
-              animate={{ scale: [1, 1.2, 1] }}
-              transition={{ duration: 2, repeat: Infinity }}
-              className="w-1 h-1 bg-amber-400 rounded-full"
-            />
-            Active Connections
-          </div>
-          
-          <div className="space-y-0.5">
-            {[
-              { id: 'JD', action: 'Code Review', status: 'active', color: 'amber' },
-              { id: 'SM', action: 'Sprint Planning', status: 'idle', color: 'slate' },
-              { id: 'AL', action: 'Testing Suite', status: 'active', color: 'amber' }
-            ].map((user, i) => (
-              <motion.div
-                key={i}
-                className="flex items-center gap-1 text-[6px] p-1 bg-slate-800/20 rounded border border-slate-700/30 relative overflow-hidden"
-                initial={{ x: -15, opacity: 0 }}
-                animate={{ x: 0, opacity: 1 }}
-                transition={{ 
-                  delay: i * 0.2, 
-                  duration: 0.5,
-                  type: "spring",
-                  stiffness: 300
-                }}
-                whileHover={{ 
-                  scale: 1.02,
-                  backgroundColor: 'rgba(15, 23, 42, 0.4)'
-                }}
-              >
-                {user.status === 'active' && (
-                  <motion.div
-                    className="absolute left-0 top-0 w-0.5 h-full bg-amber-400"
-                    animate={{ opacity: [0.5, 1, 0.5] }}
-                    transition={{ duration: 1.5, repeat: Infinity }}
-                  />
-                )}
-                
-                <motion.div 
-                  className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                    user.color === 'amber' ? 'bg-amber-400' : 'bg-slate-500'
-                  }`}
-                  animate={user.status === 'active' ? { 
-                    scale: [1, 1.3, 1],
-                    boxShadow: [
-                      '0 0 2px rgba(232, 168, 85, 0.6)',
-                      '0 0 8px rgba(232, 168, 85, 1)',
-                      '0 0 2px rgba(232, 168, 85, 0.6)'
-                    ]
-                  } : {}}
-                  transition={{ duration: 2, repeat: Infinity, delay: i * 0.3 }}
-                />
-                
-                <div className="flex items-center gap-1 flex-1 min-w-0">
-                  <motion.span 
-                    className="text-white font-mono font-semibold"
-                    animate={user.status === 'active' ? {
-                      textShadow: [
-                        '0 0 2px rgba(232, 168, 85, 0.5)',
-                        '0 0 4px rgba(232, 168, 85, 0.8)',
-                        '0 0 2px rgba(232, 168, 85, 0.5)'
-                      ]
-                    } : {}}
-                    transition={{ duration: 2, repeat: Infinity }}
-                  >
-                    {user.id}
-                  </motion.span>
-                  <span className="text-slate-400 truncate text-[6px]">{user.action}</span>
-                </div>
-                
-                {user.status === 'active' && (
-                  <motion.div
-                    className="absolute right-1 top-1 w-0.5 h-0.5 bg-amber-400 rounded-full"
-                    animate={{ 
-                      scale: [0, 1, 0],
-                      opacity: [0, 1, 0]
-                    }}
-                    transition={{ duration: 1, repeat: Infinity, delay: i * 0.5 }}
-                  />
-                )}
-              </motion.div>
-            ))}
-          </div>
-          
-          <div className="flex items-center justify-between text-[6px] mt-1">
-            <span className="text-slate-400">Protocol Status</span>
-            <motion.div 
-              className="flex items-center gap-1"
-              animate={{ opacity: [0.7, 1, 0.7] }}
-              transition={{ duration: 1.8, repeat: Infinity }}
-            >
-              <motion.div 
-                className="w-1 h-1 bg-amber-400 rounded-full"
-                animate={{ 
-                  scale: [1, 1.3, 1],
-                  boxShadow: [
-                    '0 0 2px rgba(232, 168, 85, 0.8)',
-                    '0 0 6px rgba(232, 168, 85, 1)',
-                    '0 0 2px rgba(232, 168, 85, 0.8)'
-                  ]
-                }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-              />
-              <motion.span 
-                className="text-amber-300 font-mono"
-                animate={{
-                  textShadow: [
-                    '0 0 2px rgba(232, 168, 85, 0.6)',
-                    '0 0 4px rgba(232, 168, 85, 0.9)',
-                    '0 0 2px rgba(232, 168, 85, 0.6)'
-                  ]
-                }}
-                transition={{ duration: 2, repeat: Infinity }}
-              >
-                SYNCHRONIZED
-              </motion.span>
-            </motion.div>
-          </div>
-        </div>
-      )
-    }
-  ];
-
   return (
-    <div 
+    <div
       className="w-full h-full relative bg-black overflow-hidden"
-      style={{ 
+      style={{
         borderRadius: '1px',
         border: '1px solid rgba(0,0,0,0.95)',
         boxShadow: `
@@ -477,17 +52,17 @@ export default function LaptopScreen() {
           0 0 8px rgba(232, 168, 85, 0.08)
         `
       }}>
-      
+
       {/* Professional LCD substrate */}
-      <div 
+      <div
         className="absolute inset-0"
-        style={{ 
+        style={{
           background: `
             linear-gradient(135deg, #000000 0%, #0a0a0a 30%, #1a1a1a 70%, #0a0a0a 100%),
-            repeating-linear-gradient(90deg, 
-              rgba(255,255,255,0.003) 0px, 
-              rgba(100,116,139,0.002) 0.33px, 
-              rgba(148,163,184,0.003) 0.66px, 
+            repeating-linear-gradient(90deg,
+              rgba(255,255,255,0.003) 0px,
+              rgba(100,116,139,0.002) 0.33px,
+              rgba(148,163,184,0.003) 0.66px,
               transparent 1px
             )
           `,
@@ -495,7 +70,7 @@ export default function LaptopScreen() {
         }}>
 
         {/* Advanced surface simulation */}
-        <div 
+        <div
           className="absolute inset-0"
           style={{
             background: `
@@ -509,7 +84,7 @@ export default function LaptopScreen() {
 
         {/* Premium interface container */}
         <div className="h-full flex flex-col justify-center p-2">
-          
+
           <AnimatePresence mode="wait">
             {showWelcome ? (
               <motion.div
@@ -517,8 +92,8 @@ export default function LaptopScreen() {
                 initial={{ opacity: 0, scale: 0.8, rotateY: -10 }}
                 animate={{ opacity: 1, scale: 1, rotateY: 0 }}
                 exit={{ opacity: 0, scale: 1.1, rotateY: 10 }}
-                transition={{ 
-                  duration: 1, 
+                transition={{
+                  duration: 1,
                   ease: [0.23, 1, 0.320, 1],
                   staggerChildren: 0.2
                 }}
@@ -548,7 +123,7 @@ export default function LaptopScreen() {
                 ))}
 
                 {/* Matrix-style scanning lines */}
-                <motion.div 
+                <motion.div
                   className="absolute inset-0 opacity-20"
                   style={{
                     background: `repeating-linear-gradient(
@@ -564,20 +139,20 @@ export default function LaptopScreen() {
                 />
 
                 {/* Holographic VALEX logo */}
-                <motion.div 
+                <motion.div
                   className="mb-2 relative"
                   initial={{ y: -30, opacity: 0 }}
                   animate={{ y: 0, opacity: 1 }}
                   transition={{ delay: 0.3, duration: 1, ease: "easeOut" }}
                 >
-                  <motion.div 
+                  <motion.div
                     className="text-xl font-bold tracking-[0.3em] mb-1 relative z-10"
                     style={{
                       background: 'linear-gradient(135deg, #ffffff 0%, #e8a855 30%, #c9822f 60%, #ffffff 100%)',
                       WebkitBackgroundClip: 'text',
                       WebkitTextFillColor: 'transparent',
                     }}
-                    animate={{ 
+                    animate={{
                       filter: [
                         'drop-shadow(0 0 10px rgba(232, 168, 85, 0.6)) blur(0px)',
                         'drop-shadow(0 0 20px rgba(232, 168, 85, 1)) blur(0px)',
@@ -593,11 +168,11 @@ export default function LaptopScreen() {
                   >
                     VALEX
                   </motion.div>
-                  
+
                   {/* Holographic outline effect */}
                   <motion.div
                     className="absolute inset-0 text-xl font-bold tracking-[0.3em] text-amber-400/30 -z-10"
-                    animate={{ 
+                    animate={{
                       scale: [1, 1.02, 1],
                       opacity: [0.3, 0.6, 0.3]
                     }}
@@ -637,8 +212,8 @@ export default function LaptopScreen() {
                     Real-time task management for small teams
                   </motion.div>
 
-                  {/* Quantum loading sequence */}
-                  <motion.div 
+                  {/* Loading sequence */}
+                  <motion.div
                     className="flex justify-center mt-3 gap-1"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
@@ -648,7 +223,7 @@ export default function LaptopScreen() {
                       <motion.div
                         key={i}
                         className="w-1 h-0.5 bg-amber-400 rounded-full"
-                        animate={{ 
+                        animate={{
                           scaleY: [1, 3, 1],
                           opacity: [0.3, 1, 0.3],
                           boxShadow: [
@@ -657,7 +232,7 @@ export default function LaptopScreen() {
                             '0 0 2px rgba(232, 168, 85, 0.5)'
                           ]
                         }}
-                        transition={{ 
+                        transition={{
                           duration: 1,
                           repeat: Infinity,
                           delay: i * 0.1,
@@ -682,9 +257,9 @@ export default function LaptopScreen() {
                       </motion.span>
                     </motion.div>
                   </motion.div>
-  
+
                   {/* Holographic grid overlay */}
-                  <motion.div 
+                  <motion.div
                     className="absolute inset-0 opacity-10"
                     style={{
                       backgroundImage: `
@@ -693,183 +268,82 @@ export default function LaptopScreen() {
                       `,
                       backgroundSize: '20px 20px'
                     }}
-                    animate={{ 
+                    animate={{
                       backgroundPosition: ['0px 0px', '20px 20px'],
                       opacity: [0.05, 0.15, 0.05]
                     }}
                     transition={{ duration: 8, repeat: Infinity, ease: "linear" }}
                   />
-                </motion.div>
-              ) : (
-                <motion.div
-                  key="features"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  transition={{ duration: 0.8 }}
-                  className="h-full flex flex-col justify-center"
-                >
-                  {/* Professional feature showcase */}
-                  <div className="relative">
-                    <motion.div 
-                      className="bg-gradient-to-br from-black/80 to-slate-900/60 rounded border border-amber-500/20 p-2 backdrop-blur-sm relative overflow-hidden"
-                      key={currentView}
-                      initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      transition={{ duration: 0.8, ease: [0.23, 1, 0.320, 1] }}
-                      style={{
-                        boxShadow: 'inset 0 0 20px rgba(0, 0, 0, 0.3), 0 8px 32px rgba(0, 0, 0, 0.2)'
+              </motion.div>
+            ) : (
+              <motion.div
+                key="board"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                transition={{ duration: 0.8 }}
+                className="h-full flex flex-col justify-center"
+              >
+                <div className="relative">
+                  <motion.div
+                    className="bg-gradient-to-br from-black/80 to-slate-900/60 rounded border border-amber-500/20 backdrop-blur-sm relative overflow-hidden"
+                    initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ duration: 0.8, ease: [0.23, 1, 0.320, 1] }}
+                    style={{
+                      height: '90px',
+                      boxShadow: 'inset 0 0 20px rgba(0, 0, 0, 0.3), 0 8px 32px rgba(0, 0, 0, 0.2)'
+                    }}
+                  >
+                    <MiniKanbanPreview />
+                  </motion.div>
+                </div>
+
+                <div className="flex justify-center gap-4 text-[6px] mt-2">
+                  <motion.div
+                    className="flex items-center gap-1"
+                    animate={{ opacity: [0.7, 1, 0.7] }}
+                    transition={{ duration: 2, repeat: Infinity }}
+                  >
+                    <motion.div
+                      className="w-1 h-1 bg-amber-400 rounded-full relative"
+                      animate={{
+                        scale: [1, 1.3, 1],
+                        boxShadow: [
+                          '0 0 2px rgba(232, 168, 85, 0.8)',
+                          '0 0 6px rgba(232, 168, 85, 1)',
+                          '0 0 2px rgba(232, 168, 85, 0.8)'
+                        ]
                       }}
+                      transition={{ duration: 1.5, repeat: Infinity }}
                     >
-{/* Animated border glow */}
-<motion.div
-  className="absolute -inset-0.5 rounded-lg"
-  animate={{ 
-    background: [
-      'linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(232, 168, 85, 0.1) 50%, rgba(0, 0, 0, 0.8) 100%)',
-      'linear-gradient(90deg, rgba(0, 0, 0, 0.6) 0%, rgba(232, 168, 85, 0.15) 50%, rgba(0, 0, 0, 0.6) 100%)',
-      'linear-gradient(90deg, rgba(0, 0, 0, 0.8) 0%, rgba(232, 168, 85, 0.1) 50%, rgba(0, 0, 0, 0.8) 100%)'
-    ]
-  }}
-  transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
-/>
-  
-                      {/* Feature header */}
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-1.5">
-                          {(() => {
-                            const IconComponent = features[currentView]?.icon;
-                            return IconComponent ? (
-                              <motion.div
-                                animate={{ rotate: [0, 5, -5, 0] }}
-                                transition={{ duration: 2, repeat: Infinity }}
-                              >
-                                <IconComponent className="w-3 h-3 text-amber-400" />
-                              </motion.div>
-                            ) : null;
-                          })()}
-                          <div>
-                            <motion.div 
-                              className="text-[8px] font-semibold text-white tracking-wide"
-                              animate={{ 
-                                textShadow: [
-                                  '0 0 2px rgba(255, 255, 255, 0.5)',
-                                  '0 0 4px rgba(255, 255, 255, 0.8)',
-                                  '0 0 2px rgba(255, 255, 255, 0.5)'
-                                ]
-                              }}
-                              transition={{ duration: 3, repeat: Infinity }}
-                            >
-                              {features[currentView]?.title}
-                            </motion.div>
-                            <div className="text-[6px] text-amber-400 font-medium">
-                              {features[currentView]?.subtitle}
-                            </div>
-                          </div>
-                        </div>
-                        <motion.div 
-                          className="flex items-center gap-0.5"
-                          animate={{ opacity: [0.5, 1, 0.5] }}
-                          transition={{ duration: 1.5, repeat: Infinity }}
-                        >
-                          <motion.div
-                            animate={{ rotate: [0, 360] }}
-                            transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                          >
-                            <Activity className="w-2 h-2 text-amber-400" />
-                          </motion.div>
-                          <motion.div 
-                            className="w-1 h-1 bg-amber-400 rounded-full"
-                            animate={{ scale: [1, 1.5, 1] }}
-                            transition={{ duration: 1, repeat: Infinity }}
-                          />
-                        </motion.div>
-                      </div>
-                      
-                      {/* Feature content */}
-                      <div className="min-h-[60px]">
-                        {features[currentView]?.content}
-                      </div>
+                      <motion.div
+                        className="absolute inset-0 w-1 h-1 border border-amber-400/40 rounded-full"
+                        animate={{ scale: [1, 2, 1], opacity: [1, 0, 1] }}
+                        transition={{ duration: 2, repeat: Infinity }}
+                      />
                     </motion.div>
-  
-                    {/* Ultra enhanced progress indicators */}
-                    <div className="flex justify-center gap-1 mt-2">
-                      {features.map((_, i) => (
-                        <motion.div
-                          key={i}
-                          className="w-4 h-0.5 rounded-full bg-slate-700 overflow-hidden relative"
-                          animate={{ 
-                            backgroundColor: i === currentView ? '#475569' : '#374151',
-                            boxShadow: i === currentView ? 
-                              '0 0 4px rgba(232, 168, 85, 0.6)' : 'none'
-                          }}
-                          transition={{ duration: 0.4 }}
-                        >
-                          {i === currentView && (
-                            <motion.div
-                              className="h-full bg-gradient-to-r from-amber-500 via-amber-300 to-amber-500 rounded-full relative"
-                              initial={{ width: 0 }}
-                              animate={{ width: '100%' }}
-                              transition={{ duration: 5, ease: "linear" }}
-                            >
-                              <motion.div
-                                className="absolute inset-0 bg-white/30 rounded-full"
-                                animate={{ x: ['-100%', '100%'] }}
-                                transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-                              />
-                            </motion.div>
-                          )}
-                        </motion.div>
-                      ))}
-                    </div>
-                  </div>
-  
-                  {/* Ultra enhanced system status */}
-                  <div className="flex justify-center gap-4 text-[6px] mt-2">
-                    <motion.div 
-                      className="flex items-center gap-1"
-                      animate={{ opacity: [0.7, 1, 0.7] }}
-                      transition={{ duration: 2, repeat: Infinity }}
+                    <motion.span
+                      className="text-slate-300 font-medium tracking-wide"
+                      animate={{
+                        textShadow: [
+                          '0 0 2px rgba(148, 163, 184, 0.5)',
+                          '0 0 4px rgba(148, 163, 184, 0.8)',
+                          '0 0 2px rgba(148, 163, 184, 0.5)'
+                        ]
+                      }}
+                      transition={{ duration: 3, repeat: Infinity }}
                     >
-                      <motion.div 
-                        className="w-1 h-1 bg-amber-400 rounded-full relative"
-                        animate={{ 
-                          scale: [1, 1.3, 1],
-                          boxShadow: [
-                            '0 0 2px rgba(232, 168, 85, 0.8)',
-                            '0 0 6px rgba(232, 168, 85, 1)',
-                            '0 0 2px rgba(232, 168, 85, 0.8)'
-                          ]
-                        }}
-                        transition={{ duration: 1.5, repeat: Infinity }}
-                      >
-                        <motion.div
-                          className="absolute inset-0 w-1 h-1 border border-amber-400/40 rounded-full"
-                          animate={{ scale: [1, 2, 1], opacity: [1, 0, 1] }}
-                          transition={{ duration: 2, repeat: Infinity }}
-                        />
-                      </motion.div>
-                      <motion.span 
-                        className="text-slate-300 font-medium tracking-wide"
-                        animate={{
-                          textShadow: [
-                            '0 0 2px rgba(148, 163, 184, 0.5)',
-                            '0 0 4px rgba(148, 163, 184, 0.8)',
-                            '0 0 2px rgba(148, 163, 184, 0.5)'
-                          ]
-                        }}
-                        transition={{ duration: 3, repeat: Infinity }}
-                      >
-                        LIVE
-                      </motion.span>
-                    </motion.div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                      LIVE
+                    </motion.span>
+                  </motion.div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
           </div>
-  
+
           {/* Professional edge treatment */}
-          <div 
+          <div
             className="absolute inset-0 pointer-events-none"
             style={{
               background: `
@@ -879,9 +353,9 @@ export default function LaptopScreen() {
               borderRadius: '1px'
             }}
           />
-  
+
           {/* Subtle screen reflection */}
-          <motion.div 
+          <motion.div
             className="absolute inset-0 pointer-events-none"
             style={{
               background: `linear-gradient(125deg, transparent 0%, rgba(255,255,255,0.004) 20%, transparent 25%, transparent 75%, rgba(255,255,255,0.002) 80%, transparent 100%)`,
@@ -892,5 +366,5 @@ export default function LaptopScreen() {
           />
         </div>
       </div>
-    );
-  }
+  );
+}

@@ -5,10 +5,11 @@ const interTight = Inter_Tight({ subsets: ['latin'], weight: ['700', '800'] });
 
 import Image, { type StaticImageData } from 'next/image';
 import { useState, useEffect } from 'react';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { notificationsAPI } from '@/lib/api';
-import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X } from 'lucide-react';
+import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight } from 'lucide-react';
 import desk1 from '../images/deskfinal.png';
 import tablet1 from '../images/tabletfinal.png';
 import coffee from '../images/coffeecupfinal.png';
@@ -16,6 +17,7 @@ import headphones from '../images/headphonesfinal.png';
 import stickynote from '../images/stickynotefinal.png';
 import notepad from '../images/notepadfinal.png';
 import LaptopScreen from '@/components/shared/laptopscreen';
+import MiniFocusTimer from '@/components/shared/minifocustimer';
 import TeamMembersPopover from '@/components/team/teammemberspopover';
 
 interface DeskSceneProps {
@@ -31,7 +33,21 @@ interface DeskObjectConfig {
   position: { top: string; left?: string; right?: string; width: string };
   rotate?: number;
   view: string;
+  /* Per-object hover motion, restored from the original desk scene - kept
+     distinct per object instead of one shared hover because that variety
+     (different lift heights, a bit of rotation on a couple of them) is
+     what made the scene feel hand-tuned rather than templated. */
+  hover: { y: number; scale: number; rotate?: number; duration: number };
+  tap: { scale: number; y?: number; duration?: number };
+  floatDelay: number;
+  /* Objects in the lower half of the scene point their tooltip upward
+     instead of downward - the tooltip needs room to escape the scene's
+     own box (so it isn't clipped), and if it escaped downward there it
+     would land behind the landing page content that follows. */
+  tooltipSide: 'above' | 'below';
 }
+
+const EASE_DESK: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 const DESK_OBJECTS: DeskObjectConfig[] = [
   {
@@ -41,6 +57,10 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Drag-and-drop tasks, synced live across your team',
     position: { top: '52%', left: '5%', width: '26%' },
     view: 'projects',
+    hover: { y: -15, scale: 1.05, duration: 0.6 },
+    tap: { scale: 0.95 },
+    floatDelay: 0,
+    tooltipSide: 'above',
   },
   {
     id: 'headphones',
@@ -50,6 +70,10 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     position: { top: '14%', left: '12%', width: '16%' },
     rotate: 15,
     view: 'timer',
+    hover: { y: -12, scale: 1.08, rotate: 15, duration: 0.6 },
+    tap: { scale: 0.95 },
+    floatDelay: 0.4,
+    tooltipSide: 'below',
   },
   {
     id: 'coffee',
@@ -58,6 +82,10 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Ask for help with tasks, estimates and planning',
     position: { top: '17%', right: '16%', width: '10%' },
     view: 'ai',
+    hover: { y: -15, scale: 1.1, duration: 0.6 },
+    tap: { scale: 0.9 },
+    floatDelay: 0.8,
+    tooltipSide: 'below',
   },
   {
     id: 'tablet',
@@ -66,6 +94,10 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Progress and focus time across your projects',
     position: { top: '45%', right: '11.5%', width: '19%' },
     view: 'analytics',
+    hover: { y: -25, scale: 1.02, duration: 0.8 },
+    tap: { scale: 0.98, y: -20, duration: 0.2 },
+    floatDelay: 1.2,
+    tooltipSide: 'above',
   },
   {
     id: 'sticky',
@@ -74,56 +106,95 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Jot down ideas before you lose them',
     position: { top: '83%', left: '30%', width: '7%' },
     view: 'notes',
+    hover: { y: -10, scale: 1.1, rotate: 5, duration: 0.5 },
+    tap: { scale: 0.9 },
+    floatDelay: 1.6,
+    tooltipSide: 'above',
   },
 ];
 
 function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; onNavigate: (view: string) => void }) {
-  const { image, label, description, position, rotate = 0 } = object;
+  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide } = object;
+  const shouldReduceMotion = useReducedMotion();
+  const isBelow = tooltipSide === 'below';
 
   return (
-    <button
+    <motion.button
       type="button"
       onClick={() => onNavigate(object.view)}
       aria-label={`${label} - ${description}`}
-      className="group absolute cursor-pointer focus:outline-none"
-      style={{
-        top: position.top,
-        left: position.left,
-        right: position.right,
-        width: position.width,
+      className="group absolute cursor-pointer focus:outline-none hover:z-40 focus-visible:z-40"
+      style={{ top: position.top, left: position.left, right: position.right, width: position.width }}
+      initial={{ rotate }}
+      animate={
+        shouldReduceMotion
+          ? { rotate }
+          : { y: [0, -6, 0], rotate }
+      }
+      transition={
+        shouldReduceMotion
+          ? undefined
+          : { y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay } }
+      }
+      whileHover={{
+        y: hover.y,
+        scale: hover.scale,
+        rotate: hover.rotate ?? rotate,
+        transition: { duration: hover.duration, ease: EASE_DESK },
+      }}
+      whileTap={{
+        scale: tap.scale,
+        y: tap.y,
+        rotate: hover.rotate ?? rotate,
+        transition: { duration: tap.duration ?? 0.2, ease: EASE_DESK },
       }}
     >
-      <div
-        className="relative w-full motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-smooth group-hover:-translate-y-[6%] group-hover:scale-[1.04] group-focus-visible:-translate-y-[6%] group-focus-visible:scale-[1.04]"
-        style={{ transform: rotate ? `rotate(${rotate}deg)` : undefined }}
-      >
+      <div className="relative w-full">
         <Image
           src={image}
           alt=""
           width={400}
           height={400}
-          className="w-full h-auto object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_10px_22px_rgba(232,168,85,0.4)] group-focus-visible:drop-shadow-[0_10px_22px_rgba(232,168,85,0.4)]"
+          className="w-full h-auto object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)] group-focus-visible:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)]"
           quality={90}
-          sizes="(max-width: 1800px) 20vw, 280px"
+          sizes="(max-width: 1400px) 20vw, 280px"
         />
         <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
       </div>
 
-      {/* Tooltip label - positioned relative to the button itself, never the viewport */}
-      <span
-        className="pointer-events-none absolute left-1/2 top-full z-30 mt-2 -translate-x-1/2 translate-y-1 whitespace-nowrap rounded-btn border border-desk-line bg-desk-surface px-2.5 py-1 text-xs font-medium text-desk-ink opacity-0 shadow-card motion-safe:transition-all motion-safe:duration-200 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:translate-y-0 group-focus-visible:opacity-100"
+      {/* Tooltip card - anchored to the button itself (never the viewport, so it
+          can't fly off-screen at narrow widths), restoring the original's
+          underline-expand link and arrow-nudge micro-interaction. */}
+      <div
+        className={`pointer-events-none absolute left-1/2 z-30 w-48 -translate-x-1/2 scale-[0.92] opacity-0 motion-safe:transition-all motion-safe:duration-200 motion-safe:ease-smooth group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:translate-y-0 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${
+          isBelow ? 'top-full mt-3 -translate-y-1.5' : 'bottom-full mb-3 translate-y-1.5'
+        }`}
       >
-        {label}
-      </span>
-    </button>
+        <div className="rounded-card border border-desk-line bg-desk-surface/95 p-3 text-left shadow-card backdrop-blur-sm">
+          <div className="text-xs font-bold text-desk-ink">{label}</div>
+          <p className="mt-1 text-[11px] leading-relaxed text-desk-muted">{description}</p>
+          <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-desk-amber">
+            <span className="relative">
+              Open
+              <span className="absolute bottom-0 left-0 h-px w-0 bg-desk-amber transition-all duration-200 group-hover:w-full" />
+            </span>
+            <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-1" />
+          </div>
+        </div>
+      </div>
+    </motion.button>
   );
 }
 
-function DeskObjectCard({ object, onNavigate }: { object: DeskObjectConfig; onNavigate: (view: string) => void }) {
+function DeskObjectCard({ object, onNavigate, index }: { object: DeskObjectConfig; onNavigate: (view: string) => void; index: number }) {
   return (
-    <button
+    <motion.button
       type="button"
       onClick={() => onNavigate(object.view)}
+      initial={{ opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: index * 0.06, ease: EASE_DESK }}
+      whileTap={{ scale: 0.98 }}
       className="flex w-full items-center gap-4 rounded-card border border-desk-line bg-desk-surface p-4 text-left motion-safe:transition-colors motion-safe:duration-200 hover:bg-desk-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
     >
       <div className="relative h-14 w-14 flex-shrink-0">
@@ -133,7 +204,7 @@ function DeskObjectCard({ object, onNavigate }: { object: DeskObjectConfig; onNa
         <div className={`text-sm font-bold text-desk-ink ${interTight.className}`}>{object.label}</div>
         <div className="mt-0.5 text-xs leading-snug text-desk-muted">{object.description}</div>
       </div>
-    </button>
+    </motion.button>
   );
 }
 
@@ -250,8 +321,15 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                 )}
               </button>
 
-              {showNotifications && (
-                <div className="absolute right-0 top-full mt-2 w-80 rounded-card border border-desk-line bg-desk-surface shadow-card z-50">
+              <AnimatePresence>
+                {showNotifications && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                    transition={{ duration: 0.18, ease: EASE_DESK }}
+                    className="absolute right-0 top-full mt-2 w-80 rounded-card border border-desk-line bg-desk-surface shadow-card z-50"
+                  >
                   <div className="border-b border-desk-line p-3">
                     <h3 className="text-sm font-bold text-desk-ink">Notifications</h3>
                   </div>
@@ -294,8 +372,9 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                       View all notifications
                     </button>
                   </div>
-                </div>
-              )}
+                  </motion.div>
+                )}
+              </AnimatePresence>
             </div>
 
             {user ? (
@@ -315,8 +394,15 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                   <ChevronDown className={`w-4 h-4 text-desk-muted transition-transform duration-150 ${showProfileDropdown ? 'rotate-180' : ''}`} />
                 </button>
 
-                {showProfileDropdown && (
-                  <div className="absolute right-0 top-full mt-2 w-60 rounded-card border border-desk-line bg-desk-surface shadow-card z-50">
+                <AnimatePresence>
+                  {showProfileDropdown && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8, scale: 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: -8, scale: 0.97 }}
+                      transition={{ duration: 0.18, ease: EASE_DESK }}
+                      className="absolute right-0 top-full mt-2 w-60 rounded-card border border-desk-line bg-desk-surface shadow-card z-50"
+                    >
                     <div className="border-b border-desk-line p-4">
                       <div className="text-sm font-bold text-desk-ink">{user.firstName} {user.lastName}</div>
                       <div className="text-xs text-desk-muted">{user.email}</div>
@@ -339,8 +425,9 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                         Sign out
                       </button>
                     </div>
-                  </div>
-                )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             ) : (
               <button
@@ -363,70 +450,80 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
         </div>
 
         {/* Mobile drawer */}
-        {showMobileMenu && (
-          <div className="md:hidden border-t border-desk-line bg-desk-bg px-4 py-3 space-y-1">
-            {navLinks.map(link => (
-              <button
-                key={link.view}
-                onClick={() => { onNavigate(link.view); setShowMobileMenu(false); }}
-                className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
-              >
-                {link.label}
-              </button>
-            ))}
-            {user ? (
-              <>
+        <AnimatePresence>
+          {showMobileMenu && (
+            <motion.div
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: 'auto', opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.22, ease: EASE_DESK }}
+              className="md:hidden overflow-hidden border-t border-desk-line bg-desk-bg"
+            >
+              <div className="px-4 py-3 space-y-1">
+              {navLinks.map(link => (
                 <button
-                  onClick={() => { onNavigate('notifications'); setShowMobileMenu(false); }}
+                  key={link.view}
+                  onClick={() => { onNavigate(link.view); setShowMobileMenu(false); }}
                   className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
                 >
-                  Notifications{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                  {link.label}
                 </button>
+              ))}
+              {user ? (
+                <>
+                  <button
+                    onClick={() => { onNavigate('notifications'); setShowMobileMenu(false); }}
+                    className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+                  >
+                    Notifications{unreadCount > 0 ? ` (${unreadCount})` : ''}
+                  </button>
+                  <button
+                    onClick={() => { onNavigate('profile'); setShowMobileMenu(false); }}
+                    className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+                  >
+                    Account settings
+                  </button>
+                  <button
+                    onClick={() => { logout(); setShowMobileMenu(false); }}
+                    className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-red-400 hover:bg-red-500/10"
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
                 <button
-                  onClick={() => { onNavigate('profile'); setShowMobileMenu(false); }}
-                  className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+                  onClick={() => { onNavigate('login'); setShowMobileMenu(false); }}
+                  className="mt-2 block w-full rounded-btn bg-desk-amber px-3 py-2.5 text-center text-sm font-bold text-desk-bg"
                 >
-                  Account settings
+                  Log in
                 </button>
-                <button
-                  onClick={() => { logout(); setShowMobileMenu(false); }}
-                  className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-red-400 hover:bg-red-500/10"
-                >
-                  Sign out
-                </button>
-              </>
-            ) : (
-              <button
-                onClick={() => { onNavigate('login'); setShowMobileMenu(false); }}
-                className="mt-2 block w-full rounded-btn bg-desk-amber px-3 py-2.5 text-center text-sm font-bold text-desk-bg"
-              >
-                Log in
-              </button>
-            )}
-          </div>
-        )}
+              )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       {/* Desktop/tablet: the desk scene, percentage-positioned inside a fixed-aspect-ratio box so it scales without ever overlapping */}
       <div className="hidden md:block bg-desk-bg">
-        <div className="relative mx-auto w-full" style={{ maxWidth: '1800px' }}>
-          <div className="relative w-full aspect-[3/2] overflow-hidden">
+        <div className="relative mx-auto w-full" style={{ maxWidth: '1400px' }}>
+          <div className="relative w-full aspect-video overflow-hidden">
             <Image
               src={desk1}
               alt=""
               fill
-              className="object-cover object-[center_10%]"
+              className="object-cover object-[center_18%]"
               style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
               quality={90}
               priority
-              sizes="(max-width: 1800px) 100vw, 1800px"
+              sizes="(max-width: 1400px) 100vw, 1400px"
             />
 
-            {/* Laptop screen overlay */}
+            {/* Laptop screen overlay - decorative, never blocks clicks */}
             <div
-              className="absolute z-20"
+              className="absolute z-20 pointer-events-none"
               style={{
-                top: '22%',
+                top: '20%',
                 left: '33.9%',
                 width: '30%',
                 height: '26.9%',
@@ -434,6 +531,15 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               }}
             >
               <LaptopScreen />
+            </div>
+
+            {/* Mini focus-timer preview inside the tablet screen - pointer-events-none
+                so it never steals the hover/click meant for the tablet button beneath it */}
+            <div
+              className="absolute z-20 overflow-hidden rounded-[2px] pointer-events-none"
+              style={{ top: '48.5%', right: '14%', width: '13%', height: '21%' }}
+            >
+              <MiniFocusTimer />
             </div>
 
             {/* Warm ambient glow where the neon cyan/blue glow used to be */}
@@ -449,6 +555,20 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               }}
             />
 
+            {/* Corner fades - the source photo has two thin diagonal light
+                lines baked into its pixels near the bottom corners; nothing
+                interactive sits out there, so darkening those corners to
+                match the surrounding desk removes them without touching
+                the actual desk objects. */}
+            <div
+              className="absolute pointer-events-none"
+              style={{ top: 0, left: 0, width: '11%', height: '78%', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}
+            />
+            <div
+              className="absolute pointer-events-none"
+              style={{ top: 0, right: 0, width: '12%', height: '88%', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}
+            />
+
             {DESK_OBJECTS.map(object => (
               <DeskObjectButton key={object.id} object={object} onNavigate={onNavigate} />
             ))}
@@ -461,8 +581,8 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
       {/* Phone (<768px): vertical card grid, same objects, same warm-dark style - no squeezed scene */}
       <div className="md:hidden bg-desk-bg px-4 py-6">
         <div className="grid grid-cols-1 gap-3">
-          {DESK_OBJECTS.map(object => (
-            <DeskObjectCard key={object.id} object={object} onNavigate={onNavigate} />
+          {DESK_OBJECTS.map((object, index) => (
+            <DeskObjectCard key={object.id} object={object} onNavigate={onNavigate} index={index} />
           ))}
         </div>
       </div>

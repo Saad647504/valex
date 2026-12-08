@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { LayoutGrid, Search, Users as UsersIcon, MessageSquare } from 'lucide-react';
-import AppChrome from './appchrome';
 import { THEME } from './theme';
 
 interface CardData {
@@ -83,7 +82,6 @@ export default function KanbanScreen({ active }: { active: boolean }) {
 
   return (
     <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <AppChrome />
       <div className="relative flex flex-1 overflow-hidden">
         {/* Sidebar */}
         <div className="flex h-full w-[176px] flex-shrink-0 flex-col px-4 py-5" style={{ background: THEME.surfaceAlt, borderRight: `1px solid ${THEME.line}` }}>

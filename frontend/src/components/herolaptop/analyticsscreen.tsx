@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, MessageSquare, Clock, UserPlus } from 'lucide-react';
-import AppChrome from './appchrome';
 import { THEME } from './theme';
 
 const BARS = [0.4, 0.65, 0.5, 0.8, 0.6, 0.9, 0.75];
@@ -60,7 +59,6 @@ export default function AnalyticsScreen({ active }: { active: boolean }) {
 
   return (
     <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <AppChrome />
       <div className="flex flex-1 flex-col gap-4 px-8 py-5">
         <div className="flex items-center justify-between">
           <div className="text-[19px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>Analytics</div>

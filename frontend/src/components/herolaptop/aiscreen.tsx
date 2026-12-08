@@ -3,7 +3,6 @@
 import { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
-import AppChrome from './appchrome';
 import { THEME } from './theme';
 
 const RESPONSE = "Sure — I'll split this into 3 tasks and add them to Doing.";
@@ -30,7 +29,6 @@ export default function AiScreen({ active }: { active: boolean }) {
 
   return (
     <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <AppChrome />
       <div className="flex flex-1 flex-col gap-4 overflow-hidden px-8 py-6">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: THEME.amberSoft }}>

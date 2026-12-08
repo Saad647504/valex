@@ -17,13 +17,17 @@
   --pastel-peach: #fde2d4;
   --pastel-gray: #e9e7e2;
 
-  /* Desk scene signature palette - stays dark/warm, not part of the light theme */
-  --desk-bg: #1c1712;
-  --desk-surface: #1f1c19;
-  --desk-ink: #f5f0e6;
-  --desk-muted: #b8ac9a;
-  --desk-line: #3d342a;
-  --desk-amber: #e8a855;
+  /* Desk scene signature palette - stays dark/warm, not part of the light
+     theme. Defined as space-separated RGB components (not a hex string) so
+     Tailwind's bg-desk-x/NN opacity-slash utilities actually work - a plain
+     hex value here silently produces an invalid (transparent) color instead
+     of an error, which is how the nav header ended up fully transparent. */
+  --desk-bg: 28 23 18;
+  --desk-surface: 31 28 25;
+  --desk-ink: 245 240 230;
+  --desk-muted: 184 172 154;
+  --desk-line: 61 52 42;
+  --desk-amber: 232 168 85;
 
   /* One timing system, used everywhere instead of ad-hoc durations per component */
   --dur-fast: 140ms;

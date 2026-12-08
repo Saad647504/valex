@@ -10,7 +10,7 @@ import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
 import { notificationsAPI } from '@/lib/api';
-import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight, Github } from 'lucide-react';
+import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight, Github, LayoutGrid, BarChart3, StickyNote, type LucideIcon } from 'lucide-react';
 import desk1 from '../images/deskfinal.png';
 import tablet1 from '../images/tabletfinal.png';
 import coffee from '../images/coffeecupfinal.png';
@@ -28,6 +28,7 @@ interface DeskSceneProps {
 interface DeskObjectConfig {
   id: string;
   image: StaticImageData;
+  icon: LucideIcon;
   label: string;
   description: string;
   /* Percentages of the 1536x1024 native canvas (the photo's own pixel
@@ -49,6 +50,10 @@ interface DeskObjectConfig {
      own box (so it isn't clipped), and if it escaped downward there it
      would land behind the landing page content that follows. */
   tooltipSide: 'above' | 'below';
+  /* Max px shift applied by the mouse-parallax effect - lighter/closer-
+     feeling objects (coffee, tablet) move more than heavier/anchored ones
+     (notepad, sticky note). */
+  parallaxDepth: number;
 }
 
 const EASE_DESK: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -57,6 +62,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
   {
     id: 'notepad',
     image: notepad,
+    icon: LayoutGrid,
     label: 'Kanban Board',
     description: 'Drag-and-drop tasks, synced live across your team',
     position: { top: '52%', left: '5%', width: '26%', height: '33.2%' },
@@ -65,10 +71,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     tap: { scale: 0.95 },
     floatDelay: 0,
     tooltipSide: 'above',
+    parallaxDepth: 4,
   },
   {
     id: 'headphones',
     image: headphones,
+    icon: Clock,
     label: 'Focus Timer',
     description: 'Pomodoro sessions and deep-work tracking',
     position: { top: '14%', left: '12%', width: '15.6%', height: '23.4%' },
@@ -78,10 +86,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     tap: { scale: 0.95 },
     floatDelay: 0.4,
     tooltipSide: 'below',
+    parallaxDepth: 7,
   },
   {
     id: 'coffee',
     image: coffee,
+    icon: Sparkles,
     label: 'AI Assistant',
     description: 'Ask for help with tasks, estimates and planning',
     position: { top: '17%', right: '16%', width: '9.8%', height: '14.6%' },
@@ -90,10 +100,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     tap: { scale: 0.9 },
     floatDelay: 0.8,
     tooltipSide: 'below',
+    parallaxDepth: 8,
   },
   {
     id: 'tablet',
     image: tablet1,
+    icon: BarChart3,
     label: 'Analytics',
     description: 'Progress and focus time across your projects',
     position: { top: '45%', right: '11.5%', width: '18.9%', height: '28.3%' },
@@ -102,10 +114,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     tap: { scale: 0.98, y: -20, duration: 0.2 },
     floatDelay: 1.2,
     tooltipSide: 'above',
+    parallaxDepth: 3,
   },
   {
     id: 'sticky',
     image: stickynote,
+    icon: StickyNote,
     label: 'Quick Notes',
     description: 'Jot down ideas before you lose them',
     position: { top: '83%', left: '30%', width: '6.5%', height: '9.8%' },
@@ -114,21 +128,52 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     tap: { scale: 0.9 },
     floatDelay: 1.6,
     tooltipSide: 'above',
+    parallaxDepth: 5,
   },
 ];
 
-function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; onNavigate: (view: string) => void }) {
-  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide } = object;
+function DeskObjectButton({
+  object,
+  onNavigate,
+  isDimmed,
+  onHoverChange,
+  parallax,
+}: {
+  object: DeskObjectConfig;
+  onNavigate: (view: string) => void;
+  isDimmed: boolean;
+  onHoverChange: (hovering: boolean) => void;
+  parallax: { x: number; y: number };
+}) {
+  const { image, icon: Icon, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth } = object;
   const shouldReduceMotion = useReducedMotion();
   const isBelow = tooltipSide === 'below';
+  const [active, setActive] = useState(false);
+
+  const activate = () => { setActive(true); onHoverChange(true); };
+  const deactivate = () => { setActive(false); onHoverChange(false); };
 
   return (
     <motion.button
       type="button"
       onClick={() => onNavigate(object.view)}
+      onMouseEnter={activate}
+      onMouseLeave={deactivate}
+      onFocus={activate}
+      onBlur={deactivate}
       aria-label={`${label} - ${description}`}
+      animate={{ opacity: isDimmed ? 0.55 : 1 }}
+      transition={{ duration: 0.2 }}
       className="group absolute cursor-pointer focus:outline-none hover:z-40 focus-visible:z-40"
-      style={{ top: position.top, left: position.left, right: position.right, width: position.width, height: position.height }}
+      style={{
+        top: position.top,
+        left: position.left,
+        right: position.right,
+        width: position.width,
+        height: position.height,
+        transform: shouldReduceMotion ? undefined : `translate3d(${parallax.x * parallaxDepth}px, ${parallax.y * parallaxDepth}px, 0)`,
+        transition: 'transform 0.3s ease-out',
+      }}
     >
       {/* Rotation/lift/scale live on this inner wrapper, not the button
           itself - headphones and the sticky note have a resting tilt, and
@@ -141,7 +186,7 @@ function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; on
         animate={
           shouldReduceMotion
             ? { rotate }
-            : { y: [0, -6, 0], rotate }
+            : { y: [0, -2, 0], rotate }
         }
         transition={
           shouldReduceMotion
@@ -161,6 +206,13 @@ function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; on
           transition: { duration: tap.duration ?? 0.2, ease: EASE_DESK },
         }}
       >
+        {/* Soft amber rim light behind the object, only while hovered/focused */}
+        <motion.div
+          className="pointer-events-none absolute -inset-4 rounded-full"
+          style={{ background: 'radial-gradient(ellipse 60% 60% at center, rgba(232,168,85,0.35) 0%, transparent 70%)' }}
+          animate={{ opacity: active ? 1 : 0 }}
+          transition={{ duration: 0.2 }}
+        />
         <Image
           src={image}
           alt=""
@@ -172,26 +224,46 @@ function DeskObjectButton({ object, onNavigate }: { object: DeskObjectConfig; on
         <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
       </motion.div>
 
-      {/* Tooltip card - anchored to the button itself (never the viewport, so it
-          can't fly off-screen at narrow widths), restoring the original's
-          underline-expand link and arrow-nudge micro-interaction. */}
-      <div
-        className={`pointer-events-none absolute left-1/2 z-30 w-48 -translate-x-1/2 scale-[0.92] opacity-0 motion-safe:transition-all motion-safe:duration-200 motion-safe:ease-smooth group-hover:translate-y-0 group-hover:scale-100 group-hover:opacity-100 group-hover:pointer-events-auto group-focus-visible:translate-y-0 group-focus-visible:scale-100 group-focus-visible:opacity-100 ${
-          isBelow ? 'top-full mt-3 -translate-y-1.5' : 'bottom-full mb-3 translate-y-1.5'
-        }`}
-      >
-        <div className="rounded-card border border-desk-line bg-desk-surface p-3 text-left shadow-card">
-          <div className="text-xs font-bold text-desk-ink">{label}</div>
-          <p className="mt-1 text-[11px] leading-relaxed text-desk-muted">{description}</p>
-          <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-desk-amber">
-            <span className="relative">
-              Open
-              <span className="absolute bottom-0 left-0 h-px w-0 bg-desk-amber transition-all duration-200 group-hover:w-full" />
-            </span>
-            <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover:translate-x-1" />
-          </div>
-        </div>
-      </div>
+      {/* Tooltip card - anchored to the button itself (never the viewport, so
+          it can't fly off-screen at narrow widths). Compact, with a small
+          icon tile, a pointer arrow toward the object, and a real spring-in. */}
+      <AnimatePresence>
+        {active && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.96, y: isBelow ? -6 : 6 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.96, y: isBelow ? -6 : 6 }}
+            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+            className={`pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
+              isBelow ? 'top-full mt-3' : 'bottom-full mb-3'
+            }`}
+            style={{ width: 240 }}
+          >
+            <div className="relative rounded-[10px] border border-desk-line p-3 text-left shadow-card" style={{ background: '#1d1a17' }}>
+              <div
+                className={`absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border border-desk-line ${isBelow ? '-top-[5px]' : '-bottom-[5px]'}`}
+                style={{ background: '#1d1a17', zIndex: -1 }}
+              />
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md" style={{ background: 'rgba(232,168,85,0.16)' }}>
+                  <Icon className="h-3.5 w-3.5 text-desk-amber" />
+                </div>
+                <div className="text-xs font-bold text-desk-ink">{label}</div>
+              </div>
+              <p className="mt-2 text-[11px] leading-relaxed text-desk-muted">{description}</p>
+              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-desk-amber">
+                <span className="relative">
+                  Open
+                  <span className="absolute bottom-0 left-0 h-px w-full bg-desk-amber" />
+                </span>
+                <motion.span animate={{ x: [0, 3, 0] }} transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}>
+                  <ArrowRight className="h-3 w-3" />
+                </motion.span>
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.button>
   );
 }
@@ -229,6 +301,29 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [laptopPhase, setLaptopPhase] = useState<'boot' | 'board' | 'timer' | 'analytics' | 'ai'>('boot');
+  const [hoveredObjectId, setHoveredObjectId] = useState<string | null>(null);
+  // Normalized -0.5..0.5 cursor offset from the scene's own center, used for
+  // the subtle mouse-parallax on desk objects. Never set on touch devices
+  // (they don't dispatch mousemove), and ignored entirely when the viewer
+  // prefers reduced motion.
+  const [parallax, setParallax] = useState({ x: 0, y: 0 });
+  const [hasScrolled, setHasScrolled] = useState(false);
+  const shouldReduceMotion = useReducedMotion();
+
+  const handleSceneMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (shouldReduceMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setParallax({
+      x: (e.clientX - rect.left) / rect.width - 0.5,
+      y: (e.clientY - rect.top) / rect.height - 0.5,
+    });
+  };
+
+  useEffect(() => {
+    const onScroll = () => setHasScrolled(window.scrollY > 24);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const { user, logout, demoLogin } = useAuth();
   const { currentProject } = useProjects();
   const { error: notifyError } = useNotifications();
@@ -299,6 +394,16 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
     { label: 'Search', view: 'search' },
   ];
 
+  const scrollLinks = [
+    { label: 'Features', id: 'features' },
+    { label: 'How it works', id: 'how-it-works' },
+    { label: 'Built with', id: 'built-with' },
+  ];
+
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   // Measured (not guessed) so the scene's "fit below the nav" math is exact
   // regardless of font-loading/zoom/OS differences that change the real
   // header height by a few pixels.
@@ -319,13 +424,30 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
     <div className={interTight.className}>
       {/* Header - always a dedicated bar, never overlaying the scene, so it never collides at any width */}
       <header ref={headerRef} className="sticky top-0 z-40 border-b border-desk-line bg-desk-bg/95 backdrop-blur">
-        <div className="flex items-center justify-between px-4 sm:px-8 py-4">
-          <h1 className="text-xl font-extrabold uppercase tracking-tight text-desk-ink">VALEX</h1>
+        <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-4 sm:px-8 py-4">
+          <h1 className="col-start-1 text-xl font-extrabold uppercase tracking-tight text-desk-ink">VALEX</h1>
 
-          {/* Desktop nav - signed-out visitors only see GitHub + Log in; the
-              rest only makes sense once there's an account/project/inbox
-              behind it */}
-          <div className="hidden md:flex items-center gap-6">
+          {/* Center: smooth-scroll links to the sections below the hero -
+              only meaningful for signed-out visitors on the landing page. */}
+          {!user && (
+            <nav className="col-start-2 hidden lg:flex items-center justify-center gap-8">
+              {scrollLinks.map(link => (
+                <button
+                  key={link.id}
+                  onClick={() => scrollToSection(link.id)}
+                  className="text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
+                >
+                  {link.label}
+                </button>
+              ))}
+            </nav>
+          )}
+          {user && <div className="col-start-2" />}
+
+          {/* Desktop nav - signed-out visitors see center scroll-links +
+              GitHub/Log in/Try demo; the rest only makes sense once there's
+              an account/project/inbox behind it */}
+          <div className="col-start-3 hidden md:flex items-center justify-end gap-6">
             {user && navLinks.map(link => (
               <button
                 key={link.view}
@@ -476,46 +598,91 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               </div>
             ) : (
               <>
-                <a
-                  href="https://github.com/Saad647504/valex"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-2 py-2 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
-                >
-                  <Github className="w-4 h-4" />
-                  GitHub
-                </a>
+                <div className="group relative">
+                  <a
+                    href="https://github.com/Saad647504/valex"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="View source on GitHub"
+                    className="flex items-center p-2 text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
+                  >
+                    <Github className="w-5 h-5" />
+                  </a>
+                  <span className="pointer-events-none absolute left-1/2 top-full z-10 mt-2 -translate-x-1/2 whitespace-nowrap rounded-btn border border-desk-line bg-desk-surface px-2.5 py-1 text-xs font-medium text-desk-ink opacity-0 shadow-card motion-safe:transition-opacity motion-safe:duration-150 group-hover:opacity-100">
+                    View source
+                  </span>
+                </div>
                 <button
                   onClick={() => onNavigate('login')}
-                  className="rounded-btn bg-desk-amber px-4 py-2 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+                  className="py-2 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
                 >
                   Log in
+                </button>
+                <button
+                  onClick={handleTryDemo}
+                  disabled={demoLoading}
+                  className="rounded-btn bg-desk-amber px-4 py-2 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+                >
+                  {demoLoading ? 'Loading...' : 'Try demo'}
                 </button>
               </>
             )}
           </div>
 
-          {/* Mobile: hamburger */}
-          <button
-            onClick={() => setShowMobileMenu(!showMobileMenu)}
-            aria-label={showMobileMenu ? 'Close menu' : 'Open menu'}
-            className="md:hidden p-2 text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
-          >
-            {showMobileMenu ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-          </button>
+          {/* Mobile: Try demo + hamburger, sharing the grid's right column */}
+          <div className="col-start-3 justify-self-end flex items-center gap-2 md:hidden">
+            {!user && (
+              <button
+                onClick={handleTryDemo}
+                disabled={demoLoading}
+                className="rounded-btn bg-desk-amber px-3 py-2 text-sm font-bold text-desk-bg motion-safe:transition-opacity motion-safe:duration-150 hover:opacity-90 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
+              >
+                {demoLoading ? 'Loading...' : 'Try demo'}
+              </button>
+            )}
+            <button
+              onClick={() => setShowMobileMenu(!showMobileMenu)}
+              aria-label={showMobileMenu ? 'Close menu' : 'Open menu'}
+              className="p-2 text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
+            >
+              {showMobileMenu ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+            </button>
+          </div>
         </div>
 
-        {/* Mobile drawer */}
+        {/* Mobile sheet - full height, slides in from the right, instead of
+            a short dropdown, so it reads as its own screen rather than a
+            cramped menu bar extension. */}
         <AnimatePresence>
           {showMobileMenu && (
-            <motion.div
-              initial={{ height: 0, opacity: 0 }}
-              animate={{ height: 'auto', opacity: 1 }}
-              exit={{ height: 0, opacity: 0 }}
-              transition={{ duration: 0.22, ease: EASE_DESK }}
-              className="md:hidden overflow-hidden border-t border-desk-line bg-desk-bg"
-            >
+            <>
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                onClick={() => setShowMobileMenu(false)}
+                className="md:hidden fixed inset-0 z-40 bg-black/40"
+                style={{ top: navHeight }}
+              />
+              <motion.div
+                initial={{ x: '100%' }}
+                animate={{ x: 0 }}
+                exit={{ x: '100%' }}
+                transition={{ duration: 0.28, ease: EASE_DESK }}
+                className="md:hidden fixed right-0 z-40 flex w-[85%] max-w-sm flex-col overflow-y-auto border-l border-desk-line bg-desk-bg"
+                style={{ top: navHeight, height: `calc(100vh - ${navHeight}px)` }}
+              >
               <div className="px-4 py-3 space-y-1">
+              {!user && scrollLinks.map(link => (
+                <button
+                  key={link.id}
+                  onClick={() => { scrollToSection(link.id); setShowMobileMenu(false); }}
+                  className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+                >
+                  {link.label}
+                </button>
+              ))}
               {user && navLinks.map(link => (
                 <button
                   key={link.view}
@@ -566,20 +733,66 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                 </>
               )}
               </div>
-            </motion.div>
+              </motion.div>
+            </>
           )}
         </AnimatePresence>
       </header>
 
-      {/* Desktop/tablet: a fixed 3:2 canvas (the photo's own ratio) scaled
-          to always fit entirely below the nav, at any viewport size - width
-          is min(100vw, available-height * 1.5), so it's never cropped and
-          never needs the page to scroll to see the whole scene. Everything
-          inside is positioned in % of this canvas, so it all scales together. */}
-      <div className="hidden md:flex justify-center bg-desk-bg" style={{ height: `calc(100dvh - ${navHeight}px)` }}>
+      {/* Desktop/tablet: fills the entire area under the nav at every size,
+          like object-fit: cover, with no flat-color bands. A blurred,
+          scaled-up copy of the same photo covers the full area first (safe
+          to crop freely - it's atmospheric, not interactive); the real
+          "safe zone" - the photo's own 3:2 ratio, sized so every object is
+          guaranteed visible - sits centered on top of it, masked with a
+          soft radial fade at its own edges so the sharp content blends into
+          the blurred extension with no visible seam or band. */}
+      <div
+        className="hidden md:block relative overflow-hidden bg-desk-bg"
+        style={{ height: `calc(100dvh - ${navHeight}px)` }}
+        onMouseMove={handleSceneMouseMove}
+      >
+        {/* The extension is the exact same crop as the safe zone below -
+            not an independent object-cover against the full viewport
+            (which would show a different slice of the photo and create a
+            visible content mismatch at the seam) - just magnified and
+            blurred in place, so whatever is near the safe zone's edge
+            continues naturally outward instead of jumping to different
+            content. */}
         <div
-          className="relative"
-          style={{ width: `min(100vw, calc((100dvh - ${navHeight}px) * 1.5))`, aspectRatio: '3 / 2' }}
+          className="absolute inset-0 m-auto origin-center"
+          style={{
+            width: `min(100%, calc((100dvh - ${navHeight}px) * 1.5))`,
+            aspectRatio: '3 / 2',
+            transform: 'scale(2.6)',
+            filter: 'blur(55px) brightness(0.92)',
+          }}
+        >
+          <Image
+            src={desk1}
+            alt=""
+            fill
+            aria-hidden="true"
+            className="object-cover object-[center_18%]"
+            style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
+            quality={60}
+            sizes="100vw"
+          />
+        </div>
+        <div
+          className="absolute inset-0 m-auto"
+          style={{
+            width: `min(100%, calc((100dvh - ${navHeight}px) * 1.5))`,
+            aspectRatio: '3 / 2',
+            maskImage: 'radial-gradient(ellipse farthest-corner at center, black 55%, transparent 100%)',
+            WebkitMaskImage: 'radial-gradient(ellipse farthest-corner at center, black 55%, transparent 100%)',
+            maskSize: '100% 100%',
+            WebkitMaskSize: '100% 100%',
+            maskRepeat: 'no-repeat',
+            WebkitMaskRepeat: 'no-repeat',
+            maskPosition: 'center',
+            WebkitMaskPosition: 'center',
+          }}
         >
           <div className="relative w-full h-full overflow-hidden">
             <Image
@@ -606,20 +819,38 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               <LaptopScreen onPhaseChange={setLaptopPhase} />
             </div>
 
-            {/* Warm ambient glow spilling from the screen onto the keyboard below it -
-                cool during boot, warm once an app screen is showing. */}
+            {/* Light spill from the screen - the vivid wallpaper inside the
+                glass lights its surroundings: a backlit glow around the lid
+                itself, plus a wider spill onto the keyboard and the desk in
+                front of the laptop. mix-blend-mode screen so it genuinely
+                brightens the (desaturated) photo underneath instead of just
+                painting a flat tint over it. */}
             <div
-              className="absolute pointer-events-none motion-safe:transition-colors"
+              className="absolute pointer-events-none motion-safe:transition-opacity"
               style={{
-                top: '20%',
-                left: '27%',
-                width: '44%',
-                height: '42%',
-                transitionDuration: '1200ms',
-                background: laptopPhase === 'boot'
-                  ? 'radial-gradient(ellipse 60% 80% at center, rgba(180,200,220,0.08) 0%, rgba(180,200,220,0.03) 60%, transparent 100%)'
-                  : 'radial-gradient(ellipse 60% 80% at center, rgba(232,168,85,0.10) 0%, rgba(232,168,85,0.04) 60%, transparent 100%)',
-                filter: 'blur(15px)',
+                top: '14%',
+                left: '29%',
+                width: '38%',
+                height: '32%',
+                transitionDuration: '700ms',
+                opacity: laptopPhase === 'boot' ? 0.5 : 1,
+                background: 'radial-gradient(ellipse 60% 60% at center, rgba(255,154,76,0.5) 0%, rgba(232,106,45,0.22) 55%, transparent 100%)',
+                mixBlendMode: 'screen',
+                filter: 'blur(18px)',
+              }}
+            />
+            <div
+              className="absolute pointer-events-none motion-safe:transition-opacity"
+              style={{
+                top: '22%',
+                left: '22%',
+                width: '52%',
+                height: '48%',
+                transitionDuration: '700ms',
+                opacity: laptopPhase === 'boot' ? 0.4 : 0.85,
+                background: 'radial-gradient(ellipse 60% 75% at center, rgba(232,168,85,0.22) 0%, rgba(232,168,85,0.08) 55%, transparent 100%)',
+                mixBlendMode: 'screen',
+                filter: 'blur(22px)',
               }}
             />
 
@@ -634,14 +865,74 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             />
             <div
               className="absolute pointer-events-none"
-              style={{ top: 0, right: 0, width: '12%', height: '88%', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}
+              style={{ top: 0, right: 0, width: '20%', height: '88%', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}
+            />
+            {/* The photo also has a thin desk-edge highlight line running
+                almost the full width near the bottom (where the desk surface
+                meets whatever is behind it) - this sits behind every object
+                in paint order, so blurring it here can't blur the objects
+                themselves, only the photo underneath them. */}
+            <div
+              className="absolute pointer-events-none"
+              style={{ top: '79%', left: 0, width: '100%', height: '10%', backdropFilter: 'blur(9px)', WebkitBackdropFilter: 'blur(9px)' }}
             />
 
             {DESK_OBJECTS.map(object => (
-              <DeskObjectButton key={object.id} object={object} onNavigate={onNavigate} />
+              <DeskObjectButton
+                key={object.id}
+                object={object}
+                onNavigate={onNavigate}
+                isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
+                onHoverChange={hovering => setHoveredObjectId(hovering ? object.id : null)}
+                parallax={parallax}
+              />
             ))}
+
+            {/* Coffee steam - gentle looping wisps above the cup, independent
+                of the object's own button/hover motion. Positioned in the
+                same % coordinate space as the desk objects. */}
+            {!shouldReduceMotion && (
+              <div className="pointer-events-none absolute" style={{ top: '7%', right: '19.5%', width: '4%', height: '12%' }}>
+                {[0, 1, 2].map(i => (
+                  <motion.div
+                    key={i}
+                    className="absolute bottom-0 rounded-full bg-white/25 blur-[3px]"
+                    style={{ left: `${30 + i * 18}%`, width: 5, height: 14 }}
+                    animate={{ y: [-4, -34], opacity: [0, 0.5, 0], scaleX: [1, 1.6] }}
+                    transition={{ duration: 3.2, repeat: Infinity, ease: 'easeOut', delay: i * 1.05 }}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </div>
+
+        {/* Lights-on intro - the scene starts dark and lights up over ~1s,
+            like a desk lamp switching on, before the laptop sequence takes
+            over as the focal point. */}
+        {!shouldReduceMotion && (
+          <motion.div
+            initial={{ opacity: 1 }}
+            animate={{ opacity: 0 }}
+            transition={{ duration: 1, delay: 0.15, ease: 'easeInOut' }}
+            className="pointer-events-none absolute inset-0 z-50 bg-desk-bg"
+          />
+        )}
+
+        {/* Scroll cue - fades out once the visitor actually scrolls */}
+        <motion.div
+          className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex flex-col items-center gap-1.5"
+          animate={{ opacity: hasScrolled ? 0 : 1 }}
+          transition={{ duration: 0.3 }}
+        >
+          <span className="text-xs font-medium tracking-wide text-desk-muted">Scroll</span>
+          <motion.div
+            animate={shouldReduceMotion ? undefined : { y: [0, 5, 0] }}
+            transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
+          >
+            <ChevronDown className="h-4 w-4 text-desk-muted" />
+          </motion.div>
+        </motion.div>
       </div>
 
       {/* Phone (<768px): hero copy first, then the objects become a card grid */}
@@ -675,6 +966,14 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             <Github className="w-4 h-4" />
             GitHub
           </a>
+        </div>
+
+        {/* The laptop alone, same boot + swipe sequence as desktop - it
+            carries its own bezel (no desk photo needed here), sized to the
+            same proportions as the glass on desktop so nothing inside it
+            needs a separate readable-at-small-size pass. */}
+        <div className="relative mt-8 w-full" style={{ aspectRatio: '488 / 278' }}>
+          <LaptopScreen onPhaseChange={setLaptopPhase} />
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-3">

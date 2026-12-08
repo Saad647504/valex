@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import { Pause, SkipForward } from 'lucide-react';
-import AppChrome from './appchrome';
 import { THEME } from './theme';
 
 const SESSION_SECONDS = 25 * 60;
@@ -36,7 +35,6 @@ export default function TimerScreen({ active }: { active: boolean }) {
 
   return (
     <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <AppChrome />
       <div className="flex flex-1 items-center gap-8 px-9 py-6">
         {/* Ring + controls */}
         <div className="flex flex-1 flex-col items-center justify-center">

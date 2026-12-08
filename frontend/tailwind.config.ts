@@ -32,12 +32,12 @@ const config: Config = {
   				gray: 'var(--pastel-gray)'
   			},
   			desk: {
-  				bg: 'var(--desk-bg)',
-  				surface: 'var(--desk-surface)',
-  				ink: 'var(--desk-ink)',
-  				muted: 'var(--desk-muted)',
-  				line: 'var(--desk-line)',
-  				amber: 'var(--desk-amber)'
+  				bg: 'rgb(var(--desk-bg) / <alpha-value>)',
+  				surface: 'rgb(var(--desk-surface) / <alpha-value>)',
+  				ink: 'rgb(var(--desk-ink) / <alpha-value>)',
+  				muted: 'rgb(var(--desk-muted) / <alpha-value>)',
+  				line: 'rgb(var(--desk-line) / <alpha-value>)',
+  				amber: 'rgb(var(--desk-amber) / <alpha-value>)'
   			},
   			card: {
   				DEFAULT: 'hsl(var(--card))',

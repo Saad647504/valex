@@ -228,6 +228,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   const [unreadCount, setUnreadCount] = useState(0);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
+  const [laptopPhase, setLaptopPhase] = useState<'boot' | 'board' | 'timer' | 'analytics' | 'ai'>('boot');
   const { user, logout, demoLogin } = useAuth();
   const { currentProject } = useProjects();
   const { error: notifyError } = useNotifications();
@@ -592,33 +593,32 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               sizes="100vw"
             />
 
-            {/* Laptop screen overlay - decorative, never blocks clicks.
-                Box measured directly from the source photo's pixels (the
-                screen's dark region starts/ends at x=507-996, y=180-459 out
-                of the 1536x1024 image), so the content lines up with the
-                real screen rather than an eyeballed guess. */}
+            {/* Laptop screen overlay - the box is measured directly from the
+                source photo's pixels (the screen's dark region starts/ends
+                at x=507-996, y=180-459 out of the 1536x1024 image), and the
+                content inside maps onto its exact 4 corners via a computed
+                matrix3d rather than an approximate rotateX tilt - no extra
+                3D transform needed here, the mapping is already precise. */}
             <div
-              className="absolute z-20 pointer-events-none"
-              style={{
-                top: '17.6%',
-                left: '33%',
-                width: '31.8%',
-                height: '27.2%',
-                transform: 'perspective(1400px) rotateX(-4deg)',
-              }}
+              className="absolute z-20"
+              style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
             >
-              <LaptopScreen onNavigate={onNavigate} onTryDemo={handleTryDemo} demoLoading={demoLoading} />
+              <LaptopScreen onPhaseChange={setLaptopPhase} />
             </div>
 
-            {/* Warm ambient glow spilling from the screen onto the keyboard below it */}
+            {/* Warm ambient glow spilling from the screen onto the keyboard below it -
+                cool during boot, warm once an app screen is showing. */}
             <div
-              className="absolute pointer-events-none"
+              className="absolute pointer-events-none motion-safe:transition-colors"
               style={{
                 top: '20%',
                 left: '27%',
                 width: '44%',
                 height: '42%',
-                background: 'radial-gradient(ellipse 60% 80% at center, rgba(232,168,85,0.10) 0%, rgba(232,168,85,0.04) 60%, transparent 100%)',
+                transitionDuration: '1200ms',
+                background: laptopPhase === 'boot'
+                  ? 'radial-gradient(ellipse 60% 80% at center, rgba(180,200,220,0.08) 0%, rgba(180,200,220,0.03) 60%, transparent 100%)'
+                  : 'radial-gradient(ellipse 60% 80% at center, rgba(232,168,85,0.10) 0%, rgba(232,168,85,0.04) 60%, transparent 100%)',
                 filter: 'blur(15px)',
               }}
             />

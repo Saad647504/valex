@@ -696,3 +696,8 @@ section, div {
     @apply bg-background text-foreground;
   }
 }
+
+/* Hero laptop sequence - AI screen typing cursor */
+@keyframes ai-cursor-blink {
+  50% { opacity: 0; }
+}

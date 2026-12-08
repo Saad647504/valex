@@ -1,67 +1,98 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
+import AppChrome from './appchrome';
+import { THEME } from './theme';
 
-const LINES = [
-  'Breaking down "Fix mobile nav overflow"...',
-  '1. Reproduce on a 375px viewport (15m)',
-  '2. Identify the overflowing flex item (20m)',
-  '3. Patch the breakpoint, re-test (30m)',
-  'Estimated: 1h 5m total',
-];
+const RESPONSE = "Sure — I'll split this into 3 tasks and add them to Doing.";
+
+const SUBTASKS = [
+  { title: 'Design onboarding flow', priority: 'medium' },
+  { title: 'Write onboarding copy', priority: 'low' },
+  { title: 'Build onboarding checklist UI', priority: 'medium' },
+] as const;
 
 export default function AiScreen({ active }: { active: boolean }) {
-  const [lineIndex, setLineIndex] = useState(0);
   const [charIndex, setCharIndex] = useState(0);
+  const [showCards, setShowCards] = useState(false);
 
   useEffect(() => {
-    if (!active) { setLineIndex(0); setCharIndex(0); return; }
-    const current = LINES[lineIndex];
-    if (!current) return;
-    if (charIndex < current.length) {
-      const t = setTimeout(() => setCharIndex(c => c + 1), 18);
+    if (!active) { setCharIndex(0); setShowCards(false); return; }
+    if (charIndex < RESPONSE.length) {
+      const t = setTimeout(() => setCharIndex(c => c + 1), 22);
       return () => clearTimeout(t);
     }
-    if (lineIndex < LINES.length - 1) {
-      const t = setTimeout(() => { setLineIndex(i => i + 1); setCharIndex(0); }, 350);
-      return () => clearTimeout(t);
-    }
-  }, [active, lineIndex, charIndex]);
+    const t = setTimeout(() => setShowCards(true), 400);
+    return () => clearTimeout(t);
+  }, [active, charIndex]);
 
   return (
-    <div className="flex h-full w-full flex-col px-16 py-14" style={{ background: '#f5f0e6', fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <div className="mb-8 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg" style={{ background: '#f6dd84' }}>
-          <Sparkles size={18} color="#1a1a1a" />
+    <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <AppChrome />
+      <div className="flex flex-1 flex-col gap-4 overflow-hidden px-8 py-6">
+        <div className="flex items-center gap-2">
+          <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: THEME.amberSoft }}>
+            <Sparkles size={14} color={THEME.amber} />
+          </div>
+          <div className="text-[16px] font-bold" style={{ color: THEME.ink }}>AI Assistant</div>
         </div>
-        <div className="text-2xl font-extrabold tracking-tight" style={{ color: '#1a1a1a' }}>AI suggestions</div>
-      </div>
 
-      <div className="flex-1 rounded-xl border p-8" style={{ background: '#fffcf5', borderColor: '#e5dfd3' }}>
-        <div className="space-y-3 font-mono text-lg leading-relaxed" style={{ color: '#1a1a1a' }}>
-          {LINES.slice(0, lineIndex).map((line, i) => (
-            <div key={i} style={{ color: i === 0 ? '#6b6b6b' : '#1a1a1a' }}>{line}</div>
-          ))}
-          <div style={{ color: lineIndex === 0 ? '#6b6b6b' : '#1a1a1a' }}>
-            {LINES[lineIndex]?.slice(0, charIndex)}
-            <span
-              className="inline-block"
-              style={{
-                width: 10,
-                height: 22,
-                marginLeft: 2,
-                background: '#f6dd84',
-                verticalAlign: 'text-bottom',
-                animation: 'ai-cursor-blink 1s step-end infinite',
-              }}
-            />
+        {/* User prompt bubble */}
+        <div className="flex justify-end">
+          <div className="max-w-[75%] rounded-2xl rounded-br-sm px-4 py-2.5 text-[15px]" style={{ background: THEME.amberSoft, color: THEME.ink }}>
+            Break down: launch onboarding flow
           </div>
         </div>
+
+        {/* AI response bubble, typewriter */}
+        <div className="flex justify-start">
+          <div className="max-w-[80%] rounded-2xl rounded-bl-sm px-4 py-2.5 text-[15px] leading-relaxed" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, color: THEME.ink, minHeight: 42 }}>
+            {RESPONSE.slice(0, charIndex)}
+            {charIndex < RESPONSE.length && (
+              <span
+                className="ml-0.5 inline-block"
+                style={{ width: 8, height: 16, background: THEME.amber, verticalAlign: 'text-bottom', animation: 'ai-cursor-blink 1s step-end infinite' }}
+              />
+            )}
+          </div>
+        </div>
+
+        {/* Generated subtasks flying into a mini board column */}
+        <div className="mt-1 flex-1">
+          <AnimatePresence>
+            {showCards && (
+              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="w-[320px]">
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-sm" style={{ background: '#e8a855' }} />
+                  <span className="text-[12px] font-semibold" style={{ color: THEME.muted }}>Added to Doing</span>
+                </div>
+                <div className="space-y-2">
+                  {SUBTASKS.map((task, i) => (
+                    <motion.div
+                      key={task.title}
+                      initial={{ opacity: 0, y: 18, scale: 0.92 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ delay: i * 0.18, type: 'spring', stiffness: 300, damping: 22 }}
+                      className="rounded-lg px-3 py-2.5"
+                      style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}
+                    >
+                      <div className="truncate text-[14px] font-medium" style={{ color: THEME.ink }}>{task.title}</div>
+                      <span
+                        className="mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize"
+                        style={{ background: `${THEME.priority[task.priority]}26`, color: THEME.priority[task.priority] }}
+                      >
+                        {task.priority}
+                      </span>
+                    </motion.div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
-      <style>{`
-        @keyframes ai-cursor-blink { 50% { opacity: 0; } }
-      `}</style>
     </div>
   );
 }

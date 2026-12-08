@@ -1,9 +1,19 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Play } from 'lucide-react';
+import { Pause, SkipForward } from 'lucide-react';
+import AppChrome from './appchrome';
+import { THEME } from './theme';
 
 const SESSION_SECONDS = 25 * 60;
+const RADIUS = 104;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+
+const UP_NEXT = [
+  { title: 'Write release notes', priority: 'low', est: '25m' },
+  { title: 'Review PR #42', priority: 'medium', est: '15m' },
+  { title: 'Update changelog', priority: 'low', est: '10m' },
+];
 
 function formatTime(totalSeconds: number) {
   const m = Math.floor(totalSeconds / 60);
@@ -23,39 +33,101 @@ export default function TimerScreen({ active }: { active: boolean }) {
   }, [active]);
 
   const progress = 1 - secondsLeft / SESSION_SECONDS;
-  const radius = 160;
-  const circumference = 2 * Math.PI * radius;
 
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center" style={{ background: '#f5f0e6', fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <div className="relative" style={{ width: 360, height: 360 }}>
-        <svg viewBox="0 0 360 360" className="h-full w-full -rotate-90">
-          <circle cx="180" cy="180" r={radius} fill="none" stroke="#e5dfd3" strokeWidth="14" />
-          <circle
-            cx="180"
-            cy="180"
-            r={radius}
-            fill="none"
-            stroke="#f6dd84"
-            strokeWidth="14"
-            strokeLinecap="round"
-            strokeDasharray={circumference}
-            strokeDashoffset={circumference * (1 - progress)}
-            style={{ transition: 'stroke-dashoffset 1s linear' }}
-          />
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
-          <div className="flex h-14 w-14 items-center justify-center rounded-full" style={{ background: '#1a1a1a' }}>
-            <Play size={22} className="fill-white text-white" style={{ marginLeft: 2 }} />
+    <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <AppChrome />
+      <div className="flex flex-1 items-center gap-8 px-9 py-6">
+        {/* Ring + controls */}
+        <div className="flex flex-1 flex-col items-center justify-center">
+          <div className="relative" style={{ width: 232, height: 232 }}>
+            <svg viewBox="0 0 232 232" className="h-full w-full -rotate-90">
+              <defs>
+                <linearGradient id="timerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#f6dd84" />
+                  <stop offset="100%" stopColor="#e8a855" />
+                </linearGradient>
+              </defs>
+              <circle cx="116" cy="116" r={RADIUS} fill="none" stroke={THEME.line} strokeWidth="12" />
+              <circle
+                cx="116"
+                cy="116"
+                r={RADIUS}
+                fill="none"
+                stroke="url(#timerGrad)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray={CIRCUMFERENCE}
+                strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
+                style={{ transition: 'stroke-dashoffset 1s linear', filter: 'drop-shadow(0 0 7px rgba(232,168,85,0.55))' }}
+              />
+            </svg>
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
+              <div className="font-mono text-[42px] font-bold tabular-nums tracking-tight" style={{ color: THEME.ink }}>
+                {formatTime(secondsLeft)}
+              </div>
+              <div className="text-[13px]" style={{ color: THEME.muted }}>Focus session</div>
+            </div>
           </div>
-          <div className="font-mono text-6xl font-bold tracking-tight" style={{ color: '#1a1a1a' }}>
-            {formatTime(secondsLeft)}
+
+          <div className="mt-5 text-center">
+            <div className="text-[17px] font-semibold" style={{ color: THEME.ink }}>Fix mobile nav overflow</div>
+            <div className="mt-1.5 inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-medium" style={{ background: THEME.amberSoft, color: THEME.amber }}>
+              Product Launch
+            </div>
+          </div>
+
+          <div className="mt-5 flex items-center gap-3">
+            <div className="flex items-center gap-2 rounded-full px-5 py-2.5 text-[14px] font-bold" style={{ background: THEME.amber, color: THEME.bg }}>
+              <Pause size={15} className="fill-current" /> Pause
+            </div>
+            <div className="flex items-center gap-2 rounded-full border px-5 py-2.5 text-[14px] font-semibold" style={{ borderColor: THEME.line, color: THEME.muted }}>
+              <SkipForward size={15} /> Skip
+            </div>
+          </div>
+
+          <div className="mt-5 flex items-center gap-2.5">
+            {[true, true, false, false].map((done, i) => (
+              <span
+                key={i}
+                className="h-2.5 w-2.5 rounded-full"
+                style={done ? { background: THEME.amber } : { border: `1.5px solid ${THEME.line}` }}
+              />
+            ))}
           </div>
         </div>
-      </div>
-      <div className="mt-8 text-center">
-        <div className="text-lg font-semibold" style={{ color: '#1a1a1a' }}>Fix mobile nav overflow</div>
-        <div className="mt-1 text-sm" style={{ color: '#6b6b6b' }}>Focus session &middot; Product Launch</div>
+
+        {/* Today + Up next */}
+        <div className="flex h-full w-[300px] flex-shrink-0 flex-col gap-4 py-2">
+          <div className="rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
+            <div className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Today</div>
+            <div className="mt-3 space-y-2.5">
+              {[
+                ['Focus time', '2h 15m'],
+                ['Sessions', '3'],
+                ['Streak', '5 days'],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between">
+                  <span className="text-[14px]" style={{ color: THEME.muted }}>{label}</span>
+                  <span className="text-[16px] font-bold" style={{ color: THEME.ink }}>{value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1 rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
+            <div className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Up next</div>
+            <div className="mt-3 space-y-3">
+              {UP_NEXT.map(task => (
+                <div key={task.title} className="flex items-center gap-2.5">
+                  <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ background: THEME.priority[task.priority] }} />
+                  <span className="flex-1 truncate text-[14px]" style={{ color: THEME.ink }}>{task.title}</span>
+                  <span className="flex-shrink-0 text-[12px]" style={{ color: THEME.muted }}>{task.est}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

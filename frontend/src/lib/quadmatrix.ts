@@ -10,7 +10,7 @@
  * transforms apply in the element's local box before it's positioned).
  */
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 
 function solve8x8(A: number[][], b: number[]): number[] {
   const n = 8;

@@ -7,24 +7,30 @@ import KanbanScreen from '@/components/herolaptop/kanbanscreen';
 import TimerScreen from '@/components/herolaptop/timerscreen';
 import AnalyticsScreen from '@/components/herolaptop/analyticsscreen';
 import AiScreen from '@/components/herolaptop/aiscreen';
+import AppChrome, { CHROME_HEIGHT } from '@/components/herolaptop/appchrome';
+import { Wallpaper, MenuBar, Dock, MENU_BAR_HEIGHT } from '@/components/herolaptop/macdesktop';
+import { THEME } from '@/components/herolaptop/theme';
 
-// The outer lid shape (bezel's OUTER edge), measured directly from the
-// source photo's pixels (see deskscene.tsx for how this bounding box is
-// placed): very slightly narrower at the bottom than the top, not a plain
-// rectangle. This stays visible as the black bezel housing - content never
-// renders out this far.
+// The outer lid shape (bezel's OUTER edge). Re-measured directly from the
+// source photo's pixels: the real photo is very close to a flat rectangle
+// (the lid is photographed almost head-on), so a small deliberate taper is
+// applied on top of the measurement - top edge a touch narrower than the
+// bottom - so the screen reads as a lid tilted back in perspective instead
+// of a flat rectangle pasted on top.
 const CORNER_FRACTIONS = {
-  topLeft: { x: 0, y: 0 },
-  topRight: { x: 1, y: 0 },
-  bottomRight: { x: 0.984, y: 1 },
-  bottomLeft: { x: 0.012, y: 1 },
+  topLeft: { x: 0.025, y: 0 },
+  topRight: { x: 0.975, y: 0.012 },
+  bottomRight: { x: 0.99, y: 0.99 },
+  bottomLeft: { x: 0.005, y: 0.995 },
 };
 
 // How far the actual display glass sits inside that outer lid edge, as a
 // fraction of the lid's own local (s,t) parameter space - not pixels - so it
-// insets correctly even though the lid is a trapezoid, not a rectangle.
-// Bottom is thicker than the other three sides, like a real laptop's chin.
-const GLASS_INSET = { top: 0.05, side: 0.05, bottom: 0.12 };
+// insets correctly even though the lid is a trapezoid, not a rectangle. A
+// real MacBook's bezel is thin and nearly even on three sides, only a
+// little thicker along the bottom chin - the content should fill almost
+// the entire display, not leave a thick black margin.
+const GLASS_INSET = { top: 0.02, side: 0.025, bottom: 0.045 };
 
 // Set to true only while tuning GLASS_INSET: fills the glass quad with 50%
 // red instead of real content so the bezel margin can be screenshotted and
@@ -61,58 +67,23 @@ function quadClipPath(corners: { topLeft: Point; topRight: Point; bottomRight: P
 const STAGE_W = 960;
 const STAGE_H = 600;
 
+// The Valex window floats on the desktop at roughly 80% of the screen,
+// leaving the vivid wallpaper visible as a margin and under the menu bar
+// and dock, instead of filling the entire glass edge-to-edge.
+const WINDOW_W = 880;
+const WINDOW_H = 460;
+const WINDOW_LEFT = (STAGE_W - WINDOW_W) / 2;
+const WINDOW_TOP = MENU_BAR_HEIGHT + (STAGE_H - MENU_BAR_HEIGHT - 66 - WINDOW_H) / 2;
+
 type Phase = 'boot' | 'board' | 'timer' | 'analytics' | 'ai';
 const CYCLE: Phase[] = ['board', 'timer', 'analytics', 'ai'];
 const CYCLE_MS = 3500;
+const WINDOW_OPEN_DELAY = 300;
+const WINDOW_OPEN_DURATION = 550;
 const SWIPE_DIRECTIONS: Array<'left' | 'up'> = ['left', 'up', 'left', 'up'];
 
 interface LaptopScreenProps {
   onPhaseChange?: (phase: Phase) => void;
-}
-
-function BootSequence() {
-  return (
-    <motion.div
-      key="boot"
-      className="flex h-full w-full flex-col items-center justify-center bg-black"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.4 }}
-    >
-      <motion.div
-        className="font-bold text-white"
-        style={{ fontSize: 58, letterSpacing: '0.5em' }}
-        initial={{ opacity: 0, letterSpacing: '0.5em' }}
-        animate={{ opacity: 1, letterSpacing: '0.08em' }}
-        transition={{ duration: 0.9, delay: 0.2, ease: 'easeOut' }}
-      >
-        VALEX
-      </motion.div>
-      <motion.div
-        className="mt-8 h-[3px] overflow-hidden rounded-full bg-white/10"
-        style={{ width: 190 }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1 }}
-      >
-        <motion.div
-          className="h-full rounded-full bg-amber-400"
-          initial={{ width: '0%' }}
-          animate={{ width: '100%' }}
-          transition={{ duration: 1, delay: 1, ease: 'easeInOut' }}
-        />
-      </motion.div>
-      <motion.div
-        className="mt-4 text-sm tracking-wide text-slate-400"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 1.2, duration: 0.5 }}
-      >
-        Syncing your workspace&hellip;
-      </motion.div>
-    </motion.div>
-  );
 }
 
 const SWIPE_VARIANTS = {
@@ -170,11 +141,11 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Boot once, then start cycling. Reduced-motion skips straight to a
-  // static board and never advances.
+  // Boot = the window opening (a brief pause, then a scale-up), then start
+  // cycling. Reduced-motion skips straight to a static, already-open window.
   useEffect(() => {
     if (shouldReduceMotion) return;
-    const bootTimer = setTimeout(() => setPhase(CYCLE[0]), 2000);
+    const bootTimer = setTimeout(() => setPhase(CYCLE[0]), WINDOW_OPEN_DELAY + WINDOW_OPEN_DURATION);
     return () => clearTimeout(bootTimer);
   }, [shouldReduceMotion]);
 
@@ -215,14 +186,16 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
         // on all sides, thicker at the bottom like a real laptop's chin.
         clipPath: quadClipPath(CORNER_FRACTIONS),
         background: 'linear-gradient(155deg, #0c0c0c 0%, #000 65%)',
-        filter: 'brightness(0.92)',
       }}
     >
       {/* Glass area - clipped to its own (smaller) quad, independent of the
-          bezel housing above, so content can never bleed into the bezel. */}
+          bezel housing above, so content can never bleed into the bezel.
+          No dimming filter here on purpose - the screen is the brightest,
+          most colorful thing in the scene, like a real display in a dark
+          room, not a muted sticker. */}
       <div
         className="absolute inset-0 overflow-hidden"
-        style={{ clipPath: quadClipPath(GLASS_FRACTIONS) }}
+        style={{ clipPath: quadClipPath(GLASS_FRACTIONS), boxShadow: 'inset 0 0 14px rgba(0,0,0,0.65)' }}
       >
         {DEBUG_RED_GLASS ? (
           <div className="absolute inset-0" style={{ background: 'rgba(255,0,0,0.5)' }} />
@@ -237,22 +210,47 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
                 transformOrigin: '0 0',
               }}
             >
-              <AnimatePresence mode="wait" initial={false}>
-                {phase === 'boot' ? (
-                  <BootSequence />
-                ) : (
-                  <motion.div
-                    key={phase}
-                    className="h-full w-full"
-                    initial={shouldReduceMotion ? false : variant.initial}
-                    animate={variant.animate}
-                    exit={shouldReduceMotion ? undefined : variant.exit}
-                    transition={{ duration: 0.45, ease: [0.3, 0.7, 0.4, 1] }}
-                  >
-                    {renderScreen(phase)}
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              <Wallpaper />
+              <MenuBar />
+
+              {/* The Valex window - boot is the window opening (scale +
+                  fade), everything after that is the swipe cycle inside it. */}
+              <motion.div
+                className="absolute overflow-hidden rounded-xl"
+                style={{
+                  left: WINDOW_LEFT,
+                  top: WINDOW_TOP,
+                  width: WINDOW_W,
+                  height: WINDOW_H,
+                  boxShadow: '0 30px 70px rgba(0,0,0,0.55), 0 10px 24px rgba(0,0,0,0.4)',
+                }}
+                initial={false}
+                animate={{
+                  scale: shouldReduceMotion ? 1 : phase === 'boot' ? 0.85 : 1,
+                  opacity: shouldReduceMotion ? 1 : phase === 'boot' ? 0 : 1,
+                }}
+                transition={{ duration: WINDOW_OPEN_DURATION / 1000, ease: [0.2, 0.8, 0.3, 1] }}
+              >
+                <div className="flex h-full w-full flex-col" style={{ background: THEME.bg }}>
+                  <AppChrome />
+                  <div className="relative flex-1 overflow-hidden">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={phase === 'boot' ? 'board' : phase}
+                        className="h-full w-full"
+                        initial={shouldReduceMotion ? false : variant.initial}
+                        animate={variant.animate}
+                        exit={shouldReduceMotion ? undefined : variant.exit}
+                        transition={{ duration: 0.45, ease: [0.3, 0.7, 0.4, 1] }}
+                      >
+                        {renderScreen(phase === 'boot' ? 'board' : phase)}
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                </div>
+              </motion.div>
+
+              <Dock />
             </div>
           )
         )}
@@ -260,12 +258,23 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
         {/* Realism: soft edge vignette */}
         <div
           className="pointer-events-none absolute inset-0"
-          style={{ background: 'radial-gradient(ellipse 85% 80% at center, transparent 55%, rgba(0,0,0,0.22) 100%)' }}
+          style={{ background: 'radial-gradient(ellipse 85% 80% at center, transparent 60%, rgba(0,0,0,0.16) 100%)' }}
         />
-        {/* Realism: diagonal glass reflection */}
+        {/* Realism: faint diagonal glass reflection, concentrated top-left */}
         <div
           className="pointer-events-none absolute inset-0"
-          style={{ background: 'linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.06) 48%, transparent 62%)' }}
+          style={{ background: 'linear-gradient(125deg, rgba(255,255,255,0.05) 0%, transparent 32%)' }}
+        />
+        {/* Realism: very light film grain to match the photo's texture */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            opacity: 0.05,
+            mixBlendMode: 'overlay',
+            backgroundImage:
+              "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")",
+            backgroundSize: '160px 160px',
+          }}
         />
       </div>
     </div>

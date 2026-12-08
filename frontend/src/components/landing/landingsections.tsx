@@ -76,7 +76,7 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
   return (
     <main className="bg-bg">
       {/* b. Real-time Kanban */}
-      <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
+      <section id="features" className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>
           <SectionNumber n="01" />
           <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-3">Real-time. No refresh.</h2>
@@ -133,7 +133,7 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
       </section>
 
       {/* e. Team */}
-      <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
+      <section id="how-it-works" className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>
           <SectionNumber n="04" />
           <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-3">Invite your team</h2>
@@ -153,7 +153,7 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
       </section>
 
       {/* f. Built with */}
-      <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
+      <section id="built-with" className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>
           <SectionNumber n="05" />
           <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-8">Built with</h2>

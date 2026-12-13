@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { computeMatrix3d, type Point } from '@/lib/quadmatrix';
+import { SCREEN_CORNERS, quadClipPath } from '@/lib/laptopscreencorners';
 import KanbanScreen from '@/components/herolaptop/kanbanscreen';
 import TimerScreen from '@/components/herolaptop/timerscreen';
 import AnalyticsScreen from '@/components/herolaptop/analyticsscreen';
@@ -11,38 +12,10 @@ import AppChrome, { CHROME_HEIGHT } from '@/components/herolaptop/appchrome';
 import { Wallpaper, MenuBar, Dock, MENU_BAR_HEIGHT } from '@/components/herolaptop/macdesktop';
 import { THEME } from '@/components/herolaptop/theme';
 
-// The outer lid shape (bezel's OUTER edge). Re-measured directly from the
-// source photo's pixels: the real photo is very close to a flat rectangle
-// (the lid is photographed almost head-on), so a small deliberate taper is
-// applied on top of the measurement - top edge a touch narrower than the
-// bottom - so the screen reads as a lid tilted back in perspective instead
-// of a flat rectangle pasted on top.
-const CORNER_FRACTIONS = {
-  topLeft: { x: 0.025, y: 0 },
-  topRight: { x: 0.975, y: 0.012 },
-  bottomRight: { x: 0.99, y: 0.99 },
-  bottomLeft: { x: 0.005, y: 0.995 },
-};
-
-// Set to true only while tuning the glass corners: fills the glass quad
-// with 50% red instead of real content so the bezel margin can be
-// screenshotted and compared against the source photo. Must be false
-// before shipping.
+// Set to true only while tuning the screen corners: fills the quad with
+// 50% red instead of real content so the margin can be screenshotted and
+// compared against the source photo. Must be false before shipping.
 const DEBUG_RED_GLASS = false;
-
-// Hand-calibrated against the real photo via /dev/screen-calibrate -
-// dragged to match the actual display glass edges by eye rather than
-// computed/estimated.
-const GLASS_FRACTIONS = {
-  topLeft: { x: 0.0164, y: 0.0505 },
-  topRight: { x: 0.9925, y: 0.0476 },
-  bottomRight: { x: 0.9693, y: 0.9075 },
-  bottomLeft: { x: 0.0299, y: 0.899 },
-};
-
-function quadClipPath(corners: { topLeft: Point; topRight: Point; bottomRight: Point; bottomLeft: Point }): string {
-  return `polygon(${corners.topLeft.x * 100}% ${corners.topLeft.y * 100}%, ${corners.topRight.x * 100}% ${corners.topRight.y * 100}%, ${corners.bottomRight.x * 100}% ${corners.bottomRight.y * 100}%, ${corners.bottomLeft.x * 100}% ${corners.bottomLeft.y * 100}%)`;
-}
 
 const STAGE_W = 960;
 const STAGE_H = 600;
@@ -108,10 +81,10 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
         { x: 0, y: STAGE_H },
       ];
       const dst: [Point, Point, Point, Point] = [
-        { x: GLASS_FRACTIONS.topLeft.x * w, y: GLASS_FRACTIONS.topLeft.y * h },
-        { x: GLASS_FRACTIONS.topRight.x * w, y: GLASS_FRACTIONS.topRight.y * h },
-        { x: GLASS_FRACTIONS.bottomRight.x * w, y: GLASS_FRACTIONS.bottomRight.y * h },
-        { x: GLASS_FRACTIONS.bottomLeft.x * w, y: GLASS_FRACTIONS.bottomLeft.y * h },
+        { x: SCREEN_CORNERS.topLeft.x * w, y: SCREEN_CORNERS.topLeft.y * h },
+        { x: SCREEN_CORNERS.topRight.x * w, y: SCREEN_CORNERS.topRight.y * h },
+        { x: SCREEN_CORNERS.bottomRight.x * w, y: SCREEN_CORNERS.bottomRight.y * h },
+        { x: SCREEN_CORNERS.bottomLeft.x * w, y: SCREEN_CORNERS.bottomLeft.y * h },
       ];
       setMatrix(computeMatrix3d(src, dst));
     };
@@ -161,22 +134,21 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       style={{
-        // Bezel housing - the outer lid edge. The glass sits well inside
-        // this (see GLASS_FRACTIONS below), so a visible black margin shows
-        // on all sides, thicker at the bottom like a real laptop's chin.
-        clipPath: quadClipPath(CORNER_FRACTIONS),
+        // One quad, clipped once - SCREEN_CORNERS is the only boundary
+        // content is ever mapped or clipped to, so there's no second,
+        // independently-maintained shape it could drift out of sync with.
+        // The dark fill shows through anywhere real content doesn't quite
+        // reach (there's no separate "bezel" region to speak of; the glass
+        // corners ARE the visible edge of the screen). No dimming filter
+        // on purpose - the screen is the brightest, most colorful thing in
+        // the scene, like a real display in a dark room, not a muted
+        // sticker.
+        clipPath: quadClipPath(SCREEN_CORNERS),
         background: 'linear-gradient(155deg, #0c0c0c 0%, #000 65%)',
+        boxShadow: 'inset 0 0 14px rgba(0,0,0,0.65)',
       }}
     >
-      {/* Glass area - clipped to its own (smaller) quad, independent of the
-          bezel housing above, so content can never bleed into the bezel.
-          No dimming filter here on purpose - the screen is the brightest,
-          most colorful thing in the scene, like a real display in a dark
-          room, not a muted sticker. */}
-      <div
-        className="absolute inset-0 overflow-hidden"
-        style={{ clipPath: quadClipPath(GLASS_FRACTIONS), boxShadow: 'inset 0 0 14px rgba(0,0,0,0.65)' }}
-      >
+      <div className="absolute inset-0 overflow-hidden">
         {DEBUG_RED_GLASS ? (
           <div className="absolute inset-0" style={{ background: 'rgba(255,0,0,0.5)' }} />
         ) : (

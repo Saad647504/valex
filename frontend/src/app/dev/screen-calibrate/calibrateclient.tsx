@@ -4,25 +4,14 @@ import { useState, useRef, useEffect, useCallback } from 'react';
 import Image from 'next/image';
 import desk1 from '@/images/deskfinal.png';
 import { computeMatrix3d, type Point } from '@/lib/quadmatrix';
+import { SCREEN_CORNERS, quadClipPath } from '@/lib/laptopscreencorners';
 
-// Mirrors deskscene.tsx's laptop overlay box and laptopscreen.tsx's outer
-// lid shape / stage resolution - kept as plain local constants here so this
-// page never has to import (and risk perturbing) the production
-// components. Update CURRENT_GLASS below from laptopscreen.tsx if that
-// file changes before you run a calibration pass.
+// Mirrors deskscene.tsx's laptop overlay box position and
+// laptopscreen.tsx's stage resolution - kept as plain local constants
+// since those are just layout numbers, not a second copy of the corners
+// themselves (those come from the shared SCREEN_CORNERS import, same as
+// production, so this page can't drift out of sync with what ships).
 const NAV_H = 65;
-const LID_CORNER_FRACTIONS = {
-  topLeft: { x: 0.025, y: 0 },
-  topRight: { x: 0.975, y: 0.012 },
-  bottomRight: { x: 0.99, y: 0.99 },
-  bottomLeft: { x: 0.005, y: 0.995 },
-};
-const CURRENT_GLASS: Record<CornerKey, Point> = {
-  topLeft: { x: 0.049, y: 0.029 },
-  topRight: { x: 0.9509, y: 0.0404 },
-  bottomRight: { x: 0.9644, y: 0.9255 },
-  bottomLeft: { x: 0.0309, y: 0.9302 },
-};
 const STAGE_W = 960;
 const STAGE_H = 600;
 
@@ -39,10 +28,6 @@ const CORNER_COLORS: Record<CornerKey, string> = {
   bottomRight: '#f87171',
   bottomLeft: '#fbbf24',
 };
-
-function quadClipPath(c: Record<CornerKey, Point>): string {
-  return `polygon(${c.topLeft.x * 100}% ${c.topLeft.y * 100}%, ${c.topRight.x * 100}% ${c.topRight.y * 100}%, ${c.bottomRight.x * 100}% ${c.bottomRight.y * 100}%, ${c.bottomLeft.x * 100}% ${c.bottomLeft.y * 100}%)`;
-}
 
 function ReferenceGrid() {
   const lines = Array.from({ length: 9 }, (_, i) => i / 8);
@@ -63,7 +48,7 @@ function ReferenceGrid() {
 }
 
 export default function CalibrateClient() {
-  const [corners, setCorners] = useState<Record<CornerKey, Point>>(CURRENT_GLASS);
+  const [corners, setCorners] = useState<Record<CornerKey, Point>>(SCREEN_CORNERS);
   const [selected, setSelected] = useState<CornerKey>('topLeft');
   const [copied, setCopied] = useState(false);
   const [boxSize, setBoxSize] = useState({ w: 1, h: 1 });
@@ -139,8 +124,10 @@ export default function CalibrateClient() {
     ]
   );
 
+  const isDirty = JSON.stringify(corners) !== JSON.stringify(SCREEN_CORNERS);
+
   const copyValues = async () => {
-    const text = `const GLASS_FRACTIONS = {
+    const text = `export const SCREEN_CORNERS = {
   topLeft: { x: ${corners.topLeft.x}, y: ${corners.topLeft.y} },
   topRight: { x: ${corners.topRight.x}, y: ${corners.topRight.y} },
   bottomRight: { x: ${corners.bottomRight.x}, y: ${corners.bottomRight.y} },
@@ -164,6 +151,7 @@ export default function CalibrateClient() {
           <li>Drag a corner handle to move it.</li>
           <li>Click a handle to select it, then use arrow keys (1px, Shift = 0.1px).</li>
           <li>Selected: <span className="font-bold" style={{ color: CORNER_COLORS[selected] }}>{CORNER_LABELS[selected]}</span></li>
+          {isDirty && <li className="text-amber-400">Unsaved - paste into src/lib/laptopscreencorners.ts</li>}
         </ul>
         <pre className="mb-2 overflow-x-auto rounded bg-white/5 p-2 text-[10px]">
 {`topLeft:     ${corners.topLeft.x.toFixed(4)}, ${corners.topLeft.y.toFixed(4)}
@@ -193,25 +181,52 @@ bottomLeft:  ${corners.bottomLeft.x.toFixed(4)}, ${corners.bottomLeft.y.toFixed(
 
           {/* Laptop bounding box - matches deskscene.tsx exactly */}
           <div className="absolute" style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}>
-            {/* Outer lid reference (static, not draggable) */}
-            <div
-              className="absolute inset-0"
-              style={{ clipPath: quadClipPath(LID_CORNER_FRACTIONS), background: 'rgba(0,0,0,0.001)', outline: '1px dashed rgba(255,255,255,0.4)' }}
-            />
+            <div ref={boxRef} className="relative h-full w-full">
+              {/* Same single clip-path + background + overlays as
+                  laptopscreen.tsx in production - no separate reference
+                  shape, so what's seen here while dragging is exactly what
+                  ships once these corners are pasted in. */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  clipPath: quadClipPath(corners),
+                  background: 'linear-gradient(155deg, #0c0c0c 0%, #000 65%)',
+                  boxShadow: 'inset 0 0 14px rgba(0,0,0,0.65)',
+                }}
+              >
+                <div className="absolute inset-0 overflow-hidden">
+                  <div className="absolute left-0 top-0" style={{ width: STAGE_W, height: STAGE_H, transform: matrix, transformOrigin: '0 0' }}>
+                    <ReferenceGrid />
+                  </div>
 
-            <div ref={boxRef} className="absolute inset-0">
-              {/* Mapped reference grid, clipped to the current glass quad */}
-              <div className="absolute inset-0 overflow-hidden" style={{ clipPath: quadClipPath(corners) }}>
-                <div className="absolute left-0 top-0" style={{ width: STAGE_W, height: STAGE_H, transform: matrix, transformOrigin: '0 0' }}>
-                  <ReferenceGrid />
+                  {/* Realism overlays, identical to production */}
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{ background: 'radial-gradient(ellipse 85% 80% at center, transparent 60%, rgba(0,0,0,0.16) 100%)' }}
+                  />
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{ background: 'linear-gradient(125deg, rgba(255,255,255,0.05) 0%, transparent 32%)' }}
+                  />
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      opacity: 0.05,
+                      mixBlendMode: 'overlay',
+                      backgroundImage:
+                        "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")",
+                      backgroundSize: '160px 160px',
+                    }}
+                  />
                 </div>
               </div>
 
-              {/* Draggable corner handles - the visible marker is a tiny
-                  dot exactly on the point (so it doesn't hide the corner
-                  underneath it); the actual draggable hit area is a larger
-                  invisible ring around that dot, so it's still easy to
-                  grab without obscuring what you're aligning it to. */}
+              {/* Draggable corner handles - unclipped siblings so they're
+                  always visible regardless of where the quad currently
+                  sits. Visible marker is a tiny dot exactly on the point
+                  (so it doesn't hide the corner underneath it); the actual
+                  draggable hit area is a larger invisible ring around that
+                  dot. */}
               {(Object.keys(corners) as CornerKey[]).map(key => (
                 <div
                   key={key}
@@ -228,7 +243,6 @@ bottomLeft:  ${corners.bottomLeft.x.toFixed(4)}, ${corners.bottomLeft.y.toFixed(
                     zIndex: 10,
                   }}
                 >
-                  {/* The actual point marker - small, precise */}
                   <div
                     className="pointer-events-none rounded-full"
                     style={{
@@ -239,7 +253,6 @@ bottomLeft:  ${corners.bottomLeft.x.toFixed(4)}, ${corners.bottomLeft.y.toFixed(
                       boxShadow: selected === key ? '0 0 0 3px rgba(255,255,255,0.7)' : '0 1px 3px rgba(0,0,0,0.8)',
                     }}
                   />
-                  {/* Label, offset away from the point so it never covers it */}
                   <span
                     className="pointer-events-none absolute whitespace-nowrap rounded bg-black/80 px-1 font-bold"
                     style={{

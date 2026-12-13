@@ -58,6 +58,13 @@ interface DeskObjectConfig {
 
 const EASE_DESK: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
+// deskfinal.png's own native size. It's deliberately wider (2.4:1) than any
+// realistic browser viewport (our required range tops out at 16:9 = 1.78:1),
+// so sizing the "stage" below to height:100% + this aspect-ratio always
+// yields a derived width >= the viewport - true object-fit: cover sizing
+// with no JS measurement, ever.
+const DESK_IMG_RATIO = '2458 / 1024';
+
 const DESK_OBJECTS: DeskObjectConfig[] = [
   {
     id: 'notepad',
@@ -65,7 +72,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: LayoutGrid,
     label: 'Kanban Board',
     description: 'Drag-and-drop tasks, synced live across your team',
-    position: { top: '52%', left: '5%', width: '26%', height: '33.2%' },
+    position: { top: '52%', left: '21.88%', width: '16.247%', height: '33.2%' },
     view: 'projects',
     hover: { y: -15, scale: 1.05, duration: 0.6 },
     tap: { scale: 0.95 },
@@ -79,7 +86,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: Clock,
     label: 'Focus Timer',
     description: 'Pomodoro sessions and deep-work tracking',
-    position: { top: '14%', left: '12%', width: '15.6%', height: '23.4%' },
+    position: { top: '14%', left: '26.254%', width: '9.748%', height: '23.4%' },
     rotate: 15,
     view: 'timer',
     hover: { y: -12, scale: 1.08, rotate: 15, duration: 0.6 },
@@ -94,7 +101,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: Sparkles,
     label: 'AI Assistant',
     description: 'Ask for help with tasks, estimates and planning',
-    position: { top: '17%', right: '16%', width: '9.8%', height: '14.6%' },
+    position: { top: '17%', right: '28.753%', width: '6.124%', height: '14.6%' },
     view: 'ai',
     hover: { y: -15, scale: 1.1, duration: 0.6 },
     tap: { scale: 0.9 },
@@ -108,7 +115,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: BarChart3,
     label: 'Analytics',
     description: 'Progress and focus time across your projects',
-    position: { top: '45%', right: '11.5%', width: '18.9%', height: '28.3%' },
+    position: { top: '45%', right: '25.941%', width: '11.811%', height: '28.3%' },
     view: 'analytics',
     hover: { y: -25, scale: 1.02, duration: 0.8 },
     tap: { scale: 0.98, y: -20, duration: 0.2 },
@@ -122,7 +129,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: StickyNote,
     label: 'Quick Notes',
     description: 'Jot down ideas before you lose them',
-    position: { top: '83%', left: '30%', width: '6.5%', height: '9.8%' },
+    position: { top: '83%', left: '37.502%', width: '4.062%', height: '9.8%' },
     view: 'notes',
     hover: { y: -10, scale: 1.1, rotate: 5, duration: 0.5 },
     tap: { scale: 0.9 },
@@ -752,159 +759,106 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
         style={{ height: `calc(100dvh - ${navHeight}px)` }}
         onMouseMove={handleSceneMouseMove}
       >
-        {/* The extension is the exact same crop as the safe zone below -
-            not an independent object-cover against the full viewport
-            (which would show a different slice of the photo and create a
-            visible content mismatch at the seam) - just magnified and
-            blurred in place, so whatever is near the safe zone's edge
-            continues naturally outward instead of jumping to different
-            content. */}
+        {/* The stage - sized to the photo's own 2458x1024 ratio via
+            height:100% + aspect-ratio (width auto-derives as height*2.4).
+            Every required viewport ratio is narrower than 2.4:1, so the
+            derived width always exceeds the outer container's width and
+            overflows symmetrically past both edges - exactly object-fit:
+            cover's sizing, done with pure CSS instead of a JS measurement.
+            Every object/overlay below is positioned in % of this SAME
+            stage (not the outer container), so they track the same
+            photographed point on the image no matter how much the outer
+            overflow-hidden ends up clipping at the edges. */}
         <div
-          className="absolute inset-0 m-auto origin-center"
-          style={{
-            width: `min(100%, calc((100dvh - ${navHeight}px) * 1.5))`,
-            aspectRatio: '3 / 2',
-            transform: 'scale(2.6)',
-            filter: 'blur(55px) brightness(0.92)',
-          }}
+          className="absolute left-1/2 top-1/2 h-full -translate-x-1/2 -translate-y-1/2"
+          style={{ aspectRatio: DESK_IMG_RATIO }}
         >
           <Image
             src={desk1}
             alt=""
             fill
-            aria-hidden="true"
-            className="object-cover object-[center_18%]"
+            className="object-cover"
             style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
-            quality={60}
+            quality={90}
+            priority
             sizes="100vw"
           />
-        </div>
-        <div
-          className="absolute inset-0 m-auto"
-          style={{
-            width: `min(100%, calc((100dvh - ${navHeight}px) * 1.5))`,
-            aspectRatio: '3 / 2',
-            maskImage: 'radial-gradient(ellipse farthest-corner at center, black 55%, transparent 100%)',
-            WebkitMaskImage: 'radial-gradient(ellipse farthest-corner at center, black 55%, transparent 100%)',
-            maskSize: '100% 100%',
-            WebkitMaskSize: '100% 100%',
-            maskRepeat: 'no-repeat',
-            WebkitMaskRepeat: 'no-repeat',
-            maskPosition: 'center',
-            WebkitMaskPosition: 'center',
-          }}
-        >
-          <div className="relative w-full h-full overflow-hidden">
-            <Image
-              src={desk1}
-              alt=""
-              fill
-              className="object-cover object-[center_18%]"
-              style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
-              quality={90}
-              priority
-              sizes="100vw"
-            />
 
-            {/* Laptop screen overlay - the box is measured directly from the
-                source photo's pixels (the screen's dark region starts/ends
-                at x=507-996, y=180-459 out of the 1536x1024 image), and the
-                content inside maps onto its exact 4 corners via a computed
-                matrix3d rather than an approximate rotateX tilt - no extra
-                3D transform needed here, the mapping is already precise. */}
-            <div
-              className="absolute z-20"
-              style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
-            >
-              <LaptopScreen onPhaseChange={setLaptopPhase} />
-            </div>
-
-            {/* Light spill from the screen - the vivid wallpaper inside the
-                glass lights its surroundings: a backlit glow around the lid
-                itself, plus a wider spill onto the keyboard and the desk in
-                front of the laptop. mix-blend-mode screen so it genuinely
-                brightens the (desaturated) photo underneath instead of just
-                painting a flat tint over it. */}
-            <div
-              className="absolute pointer-events-none motion-safe:transition-opacity"
-              style={{
-                top: '14%',
-                left: '29%',
-                width: '38%',
-                height: '32%',
-                transitionDuration: '700ms',
-                opacity: laptopPhase === 'boot' ? 0.5 : 1,
-                background: 'radial-gradient(ellipse 60% 60% at center, rgba(255,154,76,0.5) 0%, rgba(232,106,45,0.22) 55%, transparent 100%)',
-                mixBlendMode: 'screen',
-                filter: 'blur(18px)',
-              }}
-            />
-            <div
-              className="absolute pointer-events-none motion-safe:transition-opacity"
-              style={{
-                top: '22%',
-                left: '22%',
-                width: '52%',
-                height: '48%',
-                transitionDuration: '700ms',
-                opacity: laptopPhase === 'boot' ? 0.4 : 0.85,
-                background: 'radial-gradient(ellipse 60% 75% at center, rgba(232,168,85,0.22) 0%, rgba(232,168,85,0.08) 55%, transparent 100%)',
-                mixBlendMode: 'screen',
-                filter: 'blur(22px)',
-              }}
-            />
-
-            {/* Corner fades - the source photo has two thin diagonal light
-                lines baked into its pixels near the bottom corners; nothing
-                interactive sits out there, so darkening those corners to
-                match the surrounding desk removes them without touching
-                the actual desk objects. */}
-            <div
-              className="absolute pointer-events-none"
-              style={{ top: 0, left: 0, width: '11%', height: '78%', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}
-            />
-            <div
-              className="absolute pointer-events-none"
-              style={{ top: 0, right: 0, width: '20%', height: '88%', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)' }}
-            />
-            {/* The photo also has a thin desk-edge highlight line running
-                almost the full width near the bottom (where the desk surface
-                meets whatever is behind it) - this sits behind every object
-                in paint order, so blurring it here can't blur the objects
-                themselves, only the photo underneath them. */}
-            <div
-              className="absolute pointer-events-none"
-              style={{ top: '79%', left: 0, width: '100%', height: '10%', backdropFilter: 'blur(9px)', WebkitBackdropFilter: 'blur(9px)' }}
-            />
-
-            {DESK_OBJECTS.map(object => (
-              <DeskObjectButton
-                key={object.id}
-                object={object}
-                onNavigate={onNavigate}
-                isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
-                onHoverChange={hovering => setHoveredObjectId(hovering ? object.id : null)}
-                parallax={parallax}
-              />
-            ))}
-
-            {/* Coffee steam - gentle looping wisps above the cup, independent
-                of the object's own button/hover motion. Positioned in the
-                same % coordinate space as the desk objects. */}
-            {!shouldReduceMotion && (
-              <div className="pointer-events-none absolute" style={{ top: '7%', right: '19.5%', width: '4%', height: '12%' }}>
-                {[0, 1, 2].map(i => (
-                  <motion.div
-                    key={i}
-                    className="absolute bottom-0 rounded-full bg-white/25 blur-[3px]"
-                    style={{ left: `${30 + i * 18}%`, width: 5, height: 14 }}
-                    animate={{ y: [-4, -34], opacity: [0, 0.5, 0], scaleX: [1, 1.6] }}
-                    transition={{ duration: 3.2, repeat: Infinity, ease: 'easeOut', delay: i * 1.05 }}
-                  />
-                ))}
-              </div>
-            )}
+          {/* Laptop screen overlay - corners measured directly from the
+              source photo's pixels, then converted to % of the wider
+              (2458x1024) canvas after the desk texture was extended. The
+              content inside maps onto its exact 4 corners via a computed
+              matrix3d. */}
+          <div
+            className="absolute z-20"
+            style={{ top: '17.6%', left: '39.377%', width: '19.872%', height: '27.2%' }}
+          >
+            <LaptopScreen onPhaseChange={setLaptopPhase} />
           </div>
+
+          {/* Light spill from the screen - falls FORWARD only, onto the
+              keyboard and the desk in front of the laptop, starting right
+              at the lid's own bottom edge (44.8%) - never behind/around the
+              lid itself, which would read as the lid glowing rather than
+              the screen lighting what's in front of it. mix-blend-mode
+              screen so it genuinely brightens the (desaturated) photo
+              underneath instead of just painting a flat tint over it. */}
+          <div
+            className="absolute pointer-events-none motion-safe:transition-opacity"
+            style={{
+              top: '40%',
+              left: '36.877%',
+              width: '23.746%',
+              height: '26%',
+              transitionDuration: '700ms',
+              opacity: laptopPhase === 'boot' ? 0.5 : 1,
+              background: 'radial-gradient(ellipse 60% 55% at center, rgba(255,154,76,0.5) 0%, rgba(232,106,45,0.22) 55%, transparent 100%)',
+              mixBlendMode: 'screen',
+              filter: 'blur(18px)',
+            }}
+          />
+          <div
+            className="absolute pointer-events-none motion-safe:transition-opacity"
+            style={{
+              top: '43%',
+              left: '32.503%',
+              width: '32.495%',
+              height: '34%',
+              transitionDuration: '700ms',
+              opacity: laptopPhase === 'boot' ? 0.4 : 0.85,
+              background: 'radial-gradient(ellipse 60% 65% at center, rgba(232,168,85,0.22) 0%, rgba(232,168,85,0.08) 55%, transparent 100%)',
+              mixBlendMode: 'screen',
+              filter: 'blur(22px)',
+            }}
+          />
+
+          {DESK_OBJECTS.map(object => (
+            <DeskObjectButton
+              key={object.id}
+              object={object}
+              onNavigate={onNavigate}
+              isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
+              onHoverChange={hovering => setHoveredObjectId(hovering ? object.id : null)}
+              parallax={parallax}
+            />
+          ))}
+
+          {/* Coffee steam - gentle looping wisps above the cup, independent
+              of the object's own button/hover motion. Positioned in the
+              same % coordinate space as the desk objects. */}
+          {!shouldReduceMotion && (
+            <div className="pointer-events-none absolute" style={{ top: '7%', right: '30.941%', width: '2.5%', height: '12%' }}>
+              {[0, 1, 2].map(i => (
+                <motion.div
+                  key={i}
+                  className="absolute bottom-0 rounded-full bg-white/25 blur-[3px]"
+                  style={{ left: `${30 + i * 18}%`, width: 5, height: 14 }}
+                  animate={{ y: [-4, -34], opacity: [0, 0.5, 0], scaleX: [1, 1.6] }}
+                  transition={{ duration: 3.2, repeat: Infinity, ease: 'easeOut', delay: i * 1.05 }}
+                />
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Lights-on intro - the scene starts dark and lights up over ~1s,

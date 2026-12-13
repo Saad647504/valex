@@ -24,40 +24,29 @@ const CORNER_FRACTIONS = {
   bottomLeft: { x: 0.005, y: 0.995 },
 };
 
-// How far the actual display glass sits inside that outer lid edge, as a
-// fraction of the lid's own local (s,t) parameter space - not pixels - so it
-// insets correctly even though the lid is a trapezoid, not a rectangle. A
-// real MacBook's bezel is thin and nearly even on three sides, only a
-// little thicker along the bottom chin - the content should fill almost
-// the entire display, not leave a thick black margin.
-const GLASS_INSET = { top: 0.02, side: 0.025, bottom: 0.045 };
-
-// Set to true only while tuning GLASS_INSET: fills the glass quad with 50%
-// red instead of real content so the bezel margin can be screenshotted and
-// compared against the source photo. Must be false before shipping.
+// Set to true only while tuning the glass corners: fills the glass quad
+// with 50% red instead of real content so the bezel margin can be
+// screenshotted and compared against the source photo. Must be false
+// before shipping.
 const DEBUG_RED_GLASS = false;
 
-function bilerpQuad(
-  corners: { topLeft: Point; topRight: Point; bottomLeft: Point; bottomRight: Point },
-  s: number,
-  t: number
-): Point {
-  const top = {
-    x: corners.topLeft.x + (corners.topRight.x - corners.topLeft.x) * s,
-    y: corners.topLeft.y + (corners.topRight.y - corners.topLeft.y) * s,
-  };
-  const bottom = {
-    x: corners.bottomLeft.x + (corners.bottomRight.x - corners.bottomLeft.x) * s,
-    y: corners.bottomLeft.y + (corners.bottomRight.y - corners.bottomLeft.y) * s,
-  };
-  return { x: top.x + (bottom.x - top.x) * t, y: top.y + (bottom.y - top.y) * t };
-}
-
+// The glass sits inside the outer lid edge at a CONSTANT perpendicular
+// thickness along each whole side (slightly thicker along the bottom chin,
+// like a real MacBook) - not a constant fraction of each side's own length.
+// A lid this size is a trapezoid (its sides aren't parallel), so insetting
+// by a fixed parameter fraction of each side produces a different
+// perpendicular gap at the top of a side than at the bottom - a visible
+// wedge. These corners are instead precomputed by moving each of the 4
+// outer edges inward along its own normal by a fixed pixel thickness, then
+// intersecting adjacent offset edges - true constant-width polygon inset,
+// computed once against the laptop box's fixed pixel aspect ratio
+// (488.5 x 278.5, from its 19.872% x 27.2% size within the always-2458x1024
+// scene) and hardcoded here as fractions of that same box.
 const GLASS_FRACTIONS = {
-  topLeft: bilerpQuad(CORNER_FRACTIONS, GLASS_INSET.side, GLASS_INSET.top),
-  topRight: bilerpQuad(CORNER_FRACTIONS, 1 - GLASS_INSET.side, GLASS_INSET.top),
-  bottomRight: bilerpQuad(CORNER_FRACTIONS, 1 - GLASS_INSET.side, 1 - GLASS_INSET.bottom),
-  bottomLeft: bilerpQuad(CORNER_FRACTIONS, GLASS_INSET.side, 1 - GLASS_INSET.bottom),
+  topLeft: { x: 0.049, y: 0.029 },
+  topRight: { x: 0.9509, y: 0.0404 },
+  bottomRight: { x: 0.9644, y: 0.9255 },
+  bottomLeft: { x: 0.0309, y: 0.9302 },
 };
 
 function quadClipPath(corners: { topLeft: Point; topRight: Point; bottomRight: Point; bottomLeft: Point }): string {

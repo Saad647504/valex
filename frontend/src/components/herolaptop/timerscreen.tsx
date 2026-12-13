@@ -42,8 +42,8 @@ export default function TimerScreen({ active }: { active: boolean }) {
             <svg viewBox="0 0 232 232" className="h-full w-full -rotate-90">
               <defs>
                 <linearGradient id="timerGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stopColor="#f6dd84" />
-                  <stop offset="100%" stopColor="#e8a855" />
+                  <stop offset="0%" stopColor="#f0b65c" />
+                  <stop offset="100%" stopColor={THEME.amber} />
                 </linearGradient>
               </defs>
               <circle cx="116" cy="116" r={RADIUS} fill="none" stroke={THEME.line} strokeWidth="12" />
@@ -57,30 +57,30 @@ export default function TimerScreen({ active }: { active: boolean }) {
                 strokeLinecap="round"
                 strokeDasharray={CIRCUMFERENCE}
                 strokeDashoffset={CIRCUMFERENCE * (1 - progress)}
-                style={{ transition: 'stroke-dashoffset 1s linear', filter: 'drop-shadow(0 0 7px rgba(232,168,85,0.55))' }}
+                style={{ transition: 'stroke-dashoffset 1s linear', filter: 'drop-shadow(0 0 5px rgba(217,140,63,0.35))' }}
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
               <div className="font-mono text-[42px] font-bold tabular-nums tracking-tight" style={{ color: THEME.ink }}>
                 {formatTime(secondsLeft)}
               </div>
-              <div className="text-[13px]" style={{ color: THEME.muted }}>Focus session</div>
+              <div className="text-[14px]" style={{ color: THEME.muted }}>Focus session</div>
             </div>
           </div>
 
           <div className="mt-5 text-center">
-            <div className="text-[17px] font-semibold" style={{ color: THEME.ink }}>Fix mobile nav overflow</div>
-            <div className="mt-1.5 inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-medium" style={{ background: THEME.amberSoft, color: THEME.amber }}>
+            <div className="text-[19px] font-semibold" style={{ color: THEME.ink }}>Fix mobile nav overflow</div>
+            <div className="mt-1.5 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium" style={{ background: THEME.amberSoft, color: THEME.amber }}>
               Product Launch
             </div>
           </div>
 
           <div className="mt-5 flex items-center gap-3">
-            <div className="flex items-center gap-2 rounded-full px-5 py-2.5 text-[14px] font-bold" style={{ background: THEME.amber, color: THEME.bg }}>
-              <Pause size={15} className="fill-current" /> Pause
+            <div className="flex items-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-bold" style={{ background: THEME.amber, color: '#fff' }}>
+              <Pause size={16} className="fill-current" /> Pause
             </div>
-            <div className="flex items-center gap-2 rounded-full border px-5 py-2.5 text-[14px] font-semibold" style={{ borderColor: THEME.line, color: THEME.muted }}>
-              <SkipForward size={15} /> Skip
+            <div className="flex items-center gap-2 rounded-full border px-5 py-2.5 text-[15px] font-semibold" style={{ borderColor: THEME.line, color: THEME.muted }}>
+              <SkipForward size={16} /> Skip
             </div>
           </div>
 
@@ -98,7 +98,7 @@ export default function TimerScreen({ active }: { active: boolean }) {
         {/* Today + Up next */}
         <div className="flex h-full w-[300px] flex-shrink-0 flex-col gap-4 py-2">
           <div className="rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-            <div className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Today</div>
+            <div className="text-[13px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Today</div>
             <div className="mt-3 space-y-2.5">
               {[
                 ['Focus time', '2h 15m'],
@@ -106,21 +106,21 @@ export default function TimerScreen({ active }: { active: boolean }) {
                 ['Streak', '5 days'],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between">
-                  <span className="text-[14px]" style={{ color: THEME.muted }}>{label}</span>
-                  <span className="text-[16px] font-bold" style={{ color: THEME.ink }}>{value}</span>
+                  <span className="text-[15px]" style={{ color: THEME.muted }}>{label}</span>
+                  <span className="text-[17px] font-bold" style={{ color: THEME.ink }}>{value}</span>
                 </div>
               ))}
             </div>
           </div>
 
           <div className="flex-1 rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-            <div className="text-[12px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Up next</div>
+            <div className="text-[13px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Up next</div>
             <div className="mt-3 space-y-3">
               {UP_NEXT.map(task => (
                 <div key={task.title} className="flex items-center gap-2.5">
                   <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ background: THEME.priority[task.priority] }} />
-                  <span className="flex-1 truncate text-[14px]" style={{ color: THEME.ink }}>{task.title}</span>
-                  <span className="flex-shrink-0 text-[12px]" style={{ color: THEME.muted }}>{task.est}</span>
+                  <span className="flex-1 truncate text-[15px]" style={{ color: THEME.ink }}>{task.title}</span>
+                  <span className="flex-shrink-0 text-[13px]" style={{ color: THEME.muted }}>{task.est}</span>
                 </div>
               ))}
             </div>

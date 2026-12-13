@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, MessageSquare, Clock, UserPlus } from 'lucide-react';
+import { CheckCircle2, MessageSquare, Clock } from 'lucide-react';
 import { THEME } from './theme';
 
 const BARS = [0.4, 0.65, 0.5, 0.8, 0.6, 0.9, 0.75];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const LINE_POINTS = [20, 35, 30, 55, 48, 70, 65, 82];
+const BAR_MAX_HEIGHT = 96;
 
 const KPIS = [
   { label: 'Completion rate', target: 72, suffix: '%', delta: '+4% this week' },
@@ -17,10 +17,9 @@ const KPIS = [
 ];
 
 const ACTIVITY = [
-  { icon: CheckCircle2, text: "Sarah completed “Fix Safari layout bug”", time: '12m ago' },
-  { icon: MessageSquare, text: "Jordan commented on “Ship v1.2”", time: '34m ago' },
+  { icon: CheckCircle2, text: 'Sarah completed "Fix Safari layout bug"', time: '12m ago' },
+  { icon: MessageSquare, text: 'Jordan commented on "Ship v1.2"', time: '34m ago' },
   { icon: Clock, text: 'Focus session completed (25m)', time: '1h ago' },
-  { icon: UserPlus, text: 'Maya joined Product Launch', time: '2h ago' },
 ];
 
 function useCountUp(active: boolean, target: number, duration = 1200) {
@@ -45,24 +44,22 @@ function KpiCard({ active, label, target, suffix, delta, divideBy, unitSuffix }:
   const display = divideBy ? (raw / divideBy).toFixed(1) : raw;
   return (
     <div className="rounded-xl p-4" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-      <div className="text-[12px]" style={{ color: THEME.muted }}>{label}</div>
-      <div className="mt-1.5 text-[26px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>
+      <div className="text-[13px]" style={{ color: THEME.muted }}>{label}</div>
+      <div className="mt-1.5 text-[28px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>
         {display}{unitSuffix ?? suffix}
       </div>
-      <div className="mt-1 text-[11px] font-medium" style={{ color: THEME.amber }}>{delta}</div>
+      <div className="mt-1 text-[12px] font-medium" style={{ color: THEME.amber }}>{delta}</div>
     </div>
   );
 }
 
 export default function AnalyticsScreen({ active }: { active: boolean }) {
-  const linePath = LINE_POINTS.map((v, i) => `${i === 0 ? 'M' : 'L'} ${i * 60} ${100 - v}`).join(' ');
-
   return (
     <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
       <div className="flex flex-1 flex-col gap-4 px-8 py-5">
         <div className="flex items-center justify-between">
-          <div className="text-[19px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>Analytics</div>
-          <span className="rounded-full px-3 py-1 text-[11px] font-medium" style={{ border: `1px solid ${THEME.line}`, color: THEME.muted }}>Example data</span>
+          <div className="text-[20px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>Analytics</div>
+          <span className="rounded-full px-3 py-1 text-[12px] font-medium" style={{ border: `1px solid ${THEME.line}`, color: THEME.muted }}>Example data</span>
         </div>
 
         <div className="grid grid-cols-4 gap-3.5">
@@ -71,52 +68,39 @@ export default function AnalyticsScreen({ active }: { active: boolean }) {
           ))}
         </div>
 
-        <div className="flex flex-1 gap-3.5">
-          <div className="flex-[1.4] rounded-xl p-4" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-            <div className="mb-3 text-[12px]" style={{ color: THEME.muted }}>Tasks completed this week</div>
-            <div className="flex h-[88px] items-end gap-2.5">
-              {BARS.map((h, i) => (
-                <div key={i} className="flex flex-1 flex-col items-center gap-1.5">
-                  <motion.div
-                    className="w-full rounded-t-sm"
-                    style={{ background: THEME.amber, transformOrigin: 'bottom' }}
-                    initial={{ scaleY: 0 }}
-                    animate={{ scaleY: active ? h : 0 }}
-                    transition={{ delay: i * 0.06, duration: 0.6, ease: 'easeOut' }}
-                  />
-                  <span className="text-[10px]" style={{ color: THEME.muted }}>{DAYS[i]}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex-1 rounded-xl p-4" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-            <div className="mb-3 text-[12px]" style={{ color: THEME.muted }}>Focus time trend</div>
-            <svg viewBox="0 0 420 110" className="h-[88px] w-full" preserveAspectRatio="none">
-              <motion.path
-                d={linePath}
-                fill="none"
-                stroke={THEME.amber}
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                style={{ filter: 'drop-shadow(0 0 4px rgba(232,168,85,0.5))' }}
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: active ? 1 : 0 }}
-                transition={{ duration: 1.4, ease: 'easeInOut' }}
+        <div className="rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
+          <div className="mb-3 text-[13px]" style={{ color: THEME.muted }}>Tasks completed this week</div>
+          {/* Each bar needs its OWN fixed (non-percentage) height to scale
+              from - a flex column with no explicit height has zero natural
+              size, so an earlier version's scaleY had nothing to scale and
+              every bar rendered invisible regardless of its target value. */}
+          <div className="flex items-end gap-3" style={{ height: BAR_MAX_HEIGHT }}>
+            {BARS.map((h, i) => (
+              <motion.div
+                key={i}
+                className="flex-1 rounded-t-md"
+                style={{ height: BAR_MAX_HEIGHT, background: THEME.amber, transformOrigin: 'bottom' }}
+                initial={{ scaleY: 0 }}
+                animate={{ scaleY: active ? h : 0 }}
+                transition={{ delay: i * 0.06, duration: 0.6, ease: 'easeOut' }}
               />
-            </svg>
+            ))}
+          </div>
+          <div className="mt-2 flex gap-3">
+            {DAYS.map(d => (
+              <span key={d} className="flex-1 text-center text-[12px]" style={{ color: THEME.muted }}>{d}</span>
+            ))}
           </div>
         </div>
 
-        <div className="rounded-xl p-4" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-          <div className="mb-2.5 text-[12px]" style={{ color: THEME.muted }}>Recent activity</div>
-          <div className="space-y-2">
+        <div className="flex-1 rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
+          <div className="mb-2.5 text-[13px]" style={{ color: THEME.muted }}>Recent activity</div>
+          <div className="space-y-2.5">
             {ACTIVITY.map(item => (
               <div key={item.text} className="flex items-center gap-2.5">
-                <item.icon size={14} style={{ color: THEME.amber }} />
-                <span className="flex-1 truncate text-[13px]" style={{ color: THEME.ink }}>{item.text}</span>
-                <span className="flex-shrink-0 text-[11px]" style={{ color: THEME.muted }}>{item.time}</span>
+                <item.icon size={15} style={{ color: THEME.amber }} />
+                <span className="flex-1 truncate text-[15px]" style={{ color: THEME.ink }}>{item.text}</span>
+                <span className="flex-shrink-0 text-[12px]" style={{ color: THEME.muted }}>{item.time}</span>
               </div>
             ))}
           </div>

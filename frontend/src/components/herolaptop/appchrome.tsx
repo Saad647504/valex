@@ -23,7 +23,7 @@ export default function AppChrome({ title = 'Valex', initials = 'JD' }: { title?
       </div>
       <div
         className="flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-bold"
-        style={{ background: THEME.amber, color: THEME.bg }}
+        style={{ background: THEME.amber, color: '#fff' }}
       >
         {initials}
       </div>

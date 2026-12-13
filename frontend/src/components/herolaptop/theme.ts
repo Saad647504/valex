@@ -1,14 +1,29 @@
-// Shared dark app theme for the hero laptop screens - a dark UI glowing in
-// a dark desk photo reads as a real screen; a bright white box reads as a
-// pasted-on sticker.
+// Shared light warm theme for the hero laptop screens - matches the site's
+// own light theme (off-white backgrounds, near-black text, thin warm
+// borders, muted pastel accents), so the app window reads as the same
+// product as the rest of the page instead of a different-looking mockup.
 export const THEME = {
-  bg: '#141210',
-  surface: '#1b1815',
-  surfaceAlt: '#201c17',
-  ink: '#f2ece1',
-  muted: '#9c9387',
-  line: 'rgba(245,240,230,0.09)',
-  amber: '#e8a855',
-  amberSoft: 'rgba(232,168,85,0.16)',
-  priority: { high: '#e4756b', medium: '#e8a855', low: '#7fbf8f' } as Record<string, string>,
+  bg: '#f8f4ea',
+  surface: '#fffdf8',
+  surfaceAlt: '#f1ead9',
+  ink: '#1a1a1a',
+  muted: '#746b5e',
+  line: 'rgba(26,26,26,0.09)',
+  amber: '#d98c3f',
+  amberSoft: 'rgba(217,140,63,0.14)',
+  pastel: {
+    lavender: '#e4defa',
+    yellow: '#fdf0c4',
+    mint: '#d9f2e3',
+    peach: '#fde2d4',
+    gray: '#e9e7e2',
+  },
+  pastelInk: {
+    lavender: '#6b5ca8',
+    yellow: '#8a6d1f',
+    mint: '#2f7a53',
+    peach: '#b5572f',
+    gray: '#5c5648',
+  },
+  priority: { high: '#c96658', medium: '#b9842f', low: '#4f9468' } as Record<string, string>,
 };

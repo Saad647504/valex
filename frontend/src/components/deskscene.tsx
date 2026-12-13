@@ -17,7 +17,7 @@ import coffee from '../images/coffeecupfinal.png';
 import headphones from '../images/headphonesfinal.png';
 import stickynote from '../images/stickynotefinal.png';
 import notepad from '../images/notepadfinal.png';
-import LaptopScreen from '@/components/shared/laptopscreen';
+import LaptopScreen, { type Phase as LaptopPhase } from '@/components/shared/laptopscreen';
 import TeamMembersPopover from '@/components/team/teammemberspopover';
 
 interface DeskSceneProps {
@@ -54,9 +54,32 @@ interface DeskObjectConfig {
      feeling objects (coffee, tablet) move more than heavier/anchored ones
      (notepad, sticky note). */
   parallaxDepth: number;
+  /* Responsive spread: -1 drifts left, +1 drifts right, 0 never moves (the
+     laptop). maxSpreadPercent is this object's own safe ceiling (as a % of
+     the photo's own width) - tuned per object so none of them ever reaches
+     the desk's edge line, found empirically at the widest supported ratio
+     rather than computed against the line's exact (photographed, slightly
+     irregular) path. */
+  spreadDirection: -1 | 0 | 1;
+  maxSpreadPercent: number;
+  /* Hover takeover: which laptop screen this object swipes in, and the
+     editorial caption's own copy. Two objects (notepad and sticky) share
+     the 'board' phase - the laptop only has 4 screens, and both are
+     board-flavored features (kanban / team notes), so there's no separate
+     screen to split them onto. */
+  phase: LaptopPhase;
+  number: string;
+  headline: string;
+  shortcutKey: string;
 }
 
 const EASE_DESK: [number, number, number, number] = [0.23, 1, 0.32, 1];
+
+// The laptop screen's own center, as a fraction of the stage - matches its
+// fixed position/size below (top 17.6%, left 33%, width 31.8%, height
+// 27.2%) exactly, since the trace line below needs to always point at it
+// regardless of where the hovered object itself has drifted to.
+const LAPTOP_CENTER_FRAC = { x: 0.33 + 0.318 / 2, y: 0.176 + 0.272 / 2 };
 
 // deskfinal.png's own native, unmodified size - the stage below is sized
 // to height:100% + this aspect-ratio, so the photo is always shown whole
@@ -82,6 +105,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     floatDelay: 0,
     tooltipSide: 'above',
     parallaxDepth: 4,
+    spreadDirection: -1,
+    maxSpreadPercent: 2,
+    phase: 'board',
+    number: '01',
+    headline: 'Plan the whole sprint',
+    shortcutKey: 'B',
   },
   {
     id: 'headphones',
@@ -97,6 +126,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     floatDelay: 0.4,
     tooltipSide: 'below',
     parallaxDepth: 7,
+    spreadDirection: -1,
+    maxSpreadPercent: 5,
+    phase: 'timer',
+    number: '02',
+    headline: 'Stay in the zone',
+    shortcutKey: 'F',
   },
   {
     id: 'coffee',
@@ -111,6 +146,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     floatDelay: 0.8,
     tooltipSide: 'below',
     parallaxDepth: 8,
+    spreadDirection: 1,
+    maxSpreadPercent: 4.5,
+    phase: 'ai',
+    number: '03',
+    headline: "Let AI handle the busywork",
+    shortcutKey: 'I',
   },
   {
     id: 'tablet',
@@ -125,6 +166,12 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     floatDelay: 1.2,
     tooltipSide: 'above',
     parallaxDepth: 3,
+    spreadDirection: 1,
+    maxSpreadPercent: 4.5,
+    phase: 'analytics',
+    number: '04',
+    headline: 'See where time really goes',
+    shortcutKey: 'A',
   },
   {
     id: 'sticky',
@@ -139,26 +186,87 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     floatDelay: 1.6,
     tooltipSide: 'above',
     parallaxDepth: 5,
+    spreadDirection: -1,
+    maxSpreadPercent: 3.5,
+    phase: 'board',
+    number: '05',
+    headline: "Capture it before it's gone",
+    shortcutKey: 'N',
   },
 ];
+
+function TraceLine({ object, stageWidth, spreadT }: { object: DeskObjectConfig; stageWidth: number; spreadT: number }) {
+  const stageHeight = stageWidth / 1.5;
+  const widthFrac = parseFloat(object.position.width) / 100;
+  const heightFrac = parseFloat(object.position.height) / 100;
+  const topFrac = parseFloat(object.position.top) / 100;
+  const baseCx = object.position.left !== undefined
+    ? parseFloat(object.position.left) / 100 + widthFrac / 2
+    : 1 - parseFloat(object.position.right ?? '0') / 100 - widthFrac / 2;
+  const shiftFrac = object.spreadDirection * (object.maxSpreadPercent / 100) * spreadT;
+  const x1 = (baseCx + shiftFrac) * stageWidth;
+  const y1 = (topFrac + heightFrac / 2) * stageHeight;
+  const x2 = LAPTOP_CENTER_FRAC.x * stageWidth;
+  const y2 = LAPTOP_CENTER_FRAC.y * stageHeight;
+  const gradId = `trace-grad-${object.id}`;
+
+  return (
+    <motion.svg
+      className="pointer-events-none absolute inset-0"
+      style={{ zIndex: 30 }}
+      width="100%"
+      height="100%"
+      viewBox={`0 0 ${stageWidth} ${stageHeight}`}
+      preserveAspectRatio="none"
+      initial={{ opacity: 1 }}
+      exit={{ opacity: 0, transition: { duration: 0.2 } }}
+    >
+      <defs>
+        <linearGradient id={gradId} x1={x1} y1={y1} x2={x2} y2={y2} gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#e8a855" stopOpacity="0" />
+          <stop offset="45%" stopColor="#f5c37a" stopOpacity="1" />
+          <stop offset="100%" stopColor="#e8a855" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <motion.line
+        x1={x1}
+        y1={y1}
+        x2={x2}
+        y2={y2}
+        stroke={`url(#${gradId})`}
+        strokeWidth={2}
+        strokeLinecap="round"
+        initial={{ pathLength: 0, opacity: 1 }}
+        animate={{ pathLength: 1, opacity: [1, 1, 0] }}
+        transition={{ duration: 0.6, times: [0, 0.65, 1], ease: 'easeOut' }}
+      />
+    </motion.svg>
+  );
+}
 
 function DeskObjectButton({
   object,
   onNavigate,
-  isDimmed,
   onHoverChange,
   parallax,
+  spread,
 }: {
   object: DeskObjectConfig;
   onNavigate: (view: string) => void;
-  isDimmed: boolean;
   onHoverChange: (hovering: boolean) => void;
   parallax: { x: number; y: number };
+  spread: { t: number; stageWidth: number };
 }) {
-  const { image, icon: Icon, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth } = object;
+  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey } = object;
   const shouldReduceMotion = useReducedMotion();
   const isBelow = tooltipSide === 'below';
+  // Which side of the object the caption grows into - always toward the
+  // open desk space between this object and the laptop, never toward the
+  // scene's own outer edge (where there's nothing to grow into once the
+  // object itself has drifted outward on a wide screen).
+  const captionSide: 'left' | 'right' = spreadDirection === -1 ? 'right' : 'left';
   const [active, setActive] = useState(false);
+  const spreadOffsetPx = spreadDirection * (maxSpreadPercent / 100) * spread.stageWidth * spread.t;
 
   const activate = () => { setActive(true); onHoverChange(true); };
   const deactivate = () => { setActive(false); onHoverChange(false); };
@@ -172,8 +280,6 @@ function DeskObjectButton({
       onFocus={activate}
       onBlur={deactivate}
       aria-label={`${label} - ${description}`}
-      animate={{ opacity: isDimmed ? 0.55 : 1 }}
-      transition={{ duration: 0.2 }}
       className="group absolute cursor-pointer focus:outline-none hover:z-40 focus-visible:z-40"
       style={{
         top: position.top,
@@ -181,13 +287,13 @@ function DeskObjectButton({
         right: position.right,
         width: position.width,
         height: position.height,
-        transform: shouldReduceMotion ? undefined : `translate3d(${parallax.x * parallaxDepth}px, ${parallax.y * parallaxDepth}px, 0)`,
+        transform: shouldReduceMotion ? `translate3d(${spreadOffsetPx}px, 0, 0)` : `translate3d(${parallax.x * parallaxDepth + spreadOffsetPx}px, ${parallax.y * parallaxDepth}px, 0)`,
         transition: 'transform 0.3s ease-out',
       }}
     >
       {/* Rotation/lift/scale live on this inner wrapper, not the button
           itself - headphones and the sticky note have a resting tilt, and
-          if the button root rotated, the tooltip (a sibling below, anchored
+          if the button root rotated, the caption (a sibling below, anchored
           to the button's own untilted box) would inherit that tilt too and
           render with slanted text. */}
       <motion.div
@@ -216,12 +322,16 @@ function DeskObjectButton({
           transition: { duration: tap.duration ?? 0.2, ease: EASE_DESK },
         }}
       >
-        {/* Soft amber rim light behind the object, only while hovered/focused */}
+        {/* Warm light pool, like a desk lamp landing on the object - sits
+            behind it, only while hovered/focused. Bigger and softer than a
+            simple rim glow since it's standing in for the scene's own
+            dimming (everything else gets darker, this is the one thing
+            that gets brighter). */}
         <motion.div
-          className="pointer-events-none absolute -inset-4 rounded-full"
-          style={{ background: 'radial-gradient(ellipse 60% 60% at center, rgba(232,168,85,0.35) 0%, transparent 70%)' }}
-          animate={{ opacity: active ? 1 : 0 }}
-          transition={{ duration: 0.2 }}
+          className="pointer-events-none absolute -inset-10 rounded-full"
+          style={{ background: 'radial-gradient(ellipse 55% 55% at center, rgba(245,200,140,0.4) 0%, rgba(232,168,85,0.22) 45%, transparent 72%)' }}
+          animate={{ opacity: active ? 1 : 0, scale: active ? 1 : 0.8 }}
+          transition={{ duration: 0.35, ease: EASE_DESK }}
         />
         <Image
           src={image}
@@ -234,42 +344,46 @@ function DeskObjectButton({
         <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
       </motion.div>
 
-      {/* Tooltip card - anchored to the button itself (never the viewport, so
-          it can't fly off-screen at narrow widths). Compact, with a small
-          icon tile, a pointer arrow toward the object, and a real spring-in. */}
+      {/* Editorial caption - no card/box, just type, sitting in the open
+          desk space on whichever side (above/below, left/right) actually
+          has room for it. A 1px leader line ties it back to the object so
+          it still reads as "about this thing" even floating free. */}
       <AnimatePresence>
         {active && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.96, y: isBelow ? -6 : 6 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: isBelow ? -6 : 6 }}
-            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-            className={`pointer-events-none absolute left-1/2 z-30 -translate-x-1/2 ${
-              isBelow ? 'top-full mt-3' : 'bottom-full mb-3'
-            }`}
-            style={{ width: 240 }}
+            initial={{ opacity: 0, y: isBelow ? -8 : 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: isBelow ? -8 : 8 }}
+            transition={{ duration: shouldReduceMotion ? 0.15 : 0.4, ease: EASE_DESK }}
+            className="pointer-events-none absolute z-30"
+            style={{
+              ...(isBelow ? { top: '100%', marginTop: 20 } : { bottom: '100%', marginBottom: 20 }),
+              ...(captionSide === 'right' ? { left: 0, textAlign: 'left' } : { right: 0, textAlign: 'right' }),
+              width: 'max-content',
+              maxWidth: 230,
+            }}
           >
-            <div className="relative rounded-[10px] border border-desk-line p-3 text-left shadow-card" style={{ background: '#1d1a17' }}>
-              <div
-                className={`absolute left-1/2 h-2.5 w-2.5 -translate-x-1/2 rotate-45 border border-desk-line ${isBelow ? '-top-[5px]' : '-bottom-[5px]'}`}
-                style={{ background: '#1d1a17', zIndex: -1 }}
-              />
-              <div className="flex items-center gap-2">
-                <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md" style={{ background: 'rgba(232,168,85,0.16)' }}>
-                  <Icon className="h-3.5 w-3.5 text-desk-amber" />
-                </div>
-                <div className="text-xs font-bold text-desk-ink">{label}</div>
-              </div>
-              <p className="mt-2 text-[11px] leading-relaxed text-desk-muted">{description}</p>
-              <div className="mt-2 inline-flex items-center gap-1 text-[11px] font-medium text-desk-amber">
-                <span className="relative">
-                  Open
-                  <span className="absolute bottom-0 left-0 h-px w-full bg-desk-amber" />
-                </span>
-                <motion.span animate={{ x: [0, 3, 0] }} transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}>
-                  <ArrowRight className="h-3 w-3" />
-                </motion.span>
-              </div>
+            {/* Leader line - 1px, from the object's edge to the caption */}
+            <span
+              className="absolute bg-desk-line"
+              style={{
+                width: 1,
+                height: 20,
+                ...(isBelow ? { top: -20 } : { bottom: -20 }),
+                ...(captionSide === 'right' ? { left: 0 } : { right: 0 }),
+              }}
+            />
+            <div className="text-[13px] font-bold tracking-wide text-desk-amber">{number}</div>
+            <div className={`mt-1 text-[19px] font-extrabold leading-tight text-desk-ink ${interTight.className}`}>{headline}</div>
+            <p className="mt-1.5 text-[13px] leading-snug text-desk-muted">{description}</p>
+            <div className="mt-2 flex items-center gap-2" style={{ justifyContent: captionSide === 'right' ? 'flex-start' : 'flex-end' }}>
+              <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-desk-amber">
+                Open
+                <ArrowRight className="h-3 w-3" />
+              </span>
+              <kbd className="rounded-[4px] border border-desk-line bg-desk-surface px-1.5 py-0.5 text-[10px] font-bold text-desk-muted">
+                {shortcutKey}
+              </kbd>
             </div>
           </motion.div>
         )}
@@ -278,25 +392,70 @@ function DeskObjectButton({
   );
 }
 
-function DeskObjectCard({ object, onNavigate, index }: { object: DeskObjectConfig; onNavigate: (view: string) => void; index: number }) {
+function DeskObjectCard({
+  object,
+  onNavigate,
+  index,
+  expanded,
+  onToggle,
+}: {
+  object: DeskObjectConfig;
+  onNavigate: (view: string) => void;
+  index: number;
+  expanded: boolean;
+  onToggle: () => void;
+}) {
   return (
-    <motion.button
-      type="button"
-      onClick={() => onNavigate(object.view)}
+    <motion.div
       initial={{ opacity: 0, y: 14 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.3, delay: index * 0.06, ease: EASE_DESK }}
-      whileTap={{ scale: 0.98 }}
-      className="flex w-full items-center gap-4 rounded-card border border-desk-line bg-desk-surface p-4 text-left motion-safe:transition-colors motion-safe:duration-200 hover:bg-desk-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
     >
-      <div className="relative h-14 w-14 flex-shrink-0">
-        <Image src={object.image} alt="" fill className="object-contain" quality={90} sizes="56px" />
-      </div>
-      <div className="min-w-0">
-        <div className={`text-sm font-bold text-desk-ink ${interTight.className}`}>{object.label}</div>
-        <div className="mt-0.5 text-xs leading-snug text-desk-muted">{object.description}</div>
-      </div>
-    </motion.button>
+      {/* Tapping shows the same editorial caption the desktop hover does,
+          above the card - a second tap (or the Open link inside it)
+          actually navigates, so a tap never surprises someone by
+          immediately leaving the page. */}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.25, ease: EASE_DESK }}
+            className="overflow-hidden"
+          >
+            <div className="rounded-card border border-desk-line bg-desk-surface px-4 pb-3 pt-3.5">
+              <div className="text-[12px] font-bold tracking-wide text-desk-amber">{object.number}</div>
+              <div className={`mt-1 text-[17px] font-extrabold leading-tight text-desk-ink ${interTight.className}`}>{object.headline}</div>
+              <p className="mt-1 text-[13px] leading-snug text-desk-muted">{object.description}</p>
+              <button
+                type="button"
+                onClick={() => onNavigate(object.view)}
+                className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-desk-amber"
+              >
+                Open
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <motion.button
+        type="button"
+        onClick={onToggle}
+        whileTap={{ scale: 0.98 }}
+        aria-expanded={expanded}
+        className={`flex w-full items-center gap-4 border border-desk-line bg-desk-surface p-4 text-left motion-safe:transition-colors motion-safe:duration-200 hover:bg-desk-surface/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber ${expanded ? 'rounded-b-card border-t-0' : 'rounded-card'}`}
+      >
+        <div className="relative h-14 w-14 flex-shrink-0">
+          <Image src={object.image} alt="" fill className="object-contain" quality={90} sizes="56px" />
+        </div>
+        <div className="min-w-0">
+          <div className={`text-sm font-bold text-desk-ink ${interTight.className}`}>{object.label}</div>
+          <div className="mt-0.5 text-xs leading-snug text-desk-muted">{object.description}</div>
+        </div>
+      </motion.button>
+    </motion.div>
   );
 }
 
@@ -312,6 +471,8 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   const [demoLoading, setDemoLoading] = useState(false);
   const [laptopPhase, setLaptopPhase] = useState<'boot' | 'board' | 'timer' | 'analytics' | 'ai'>('boot');
   const [hoveredObjectId, setHoveredObjectId] = useState<string | null>(null);
+  const hoveredObject = DESK_OBJECTS.find(o => o.id === hoveredObjectId) ?? null;
+  const [expandedMobileId, setExpandedMobileId] = useState<string | null>(null);
   // Normalized -0.5..0.5 cursor offset from the scene's own center, used for
   // the subtle mouse-parallax on desk objects. Never set on touch devices
   // (they don't dispatch mousemove), and ignored entirely when the viewer
@@ -319,6 +480,45 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [hasScrolled, setHasScrolled] = useState(false);
   const shouldReduceMotion = useReducedMotion();
+  const sceneRef = useRef<HTMLDivElement>(null);
+  // 0 at the photo's native 1.5:1 ratio (no extra width to spread into), 1
+  // at 2.2:1+ (full spread). stageWidth is the photo's own rendered pixel
+  // width - it always equals the container's height * 1.5, never the
+  // container's own (possibly much wider) width - since object positions
+  // are all percentages of the photo/stage, the spread offset has to scale
+  // with that, not with the outer container.
+  const [spread, setSpread] = useState({ t: 0, stageWidth: 0 });
+
+  useEffect(() => {
+    const el = sceneRef.current;
+    if (!el) return;
+    const update = () => {
+      const ratio = el.offsetWidth / el.offsetHeight;
+      const t = Math.max(0, Math.min(1, (ratio - 1.5) / (2.2 - 1.5)));
+      setSpread({ t, stageWidth: el.offsetHeight * 1.5 });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Working keyboard shortcuts for each object's caption chip (F/N/A/B/I) -
+  // same destination as clicking the object itself. Ignored while the user
+  // is actually typing somewhere, and while a modifier key is held, so this
+  // never hijacks a real browser/OS shortcut.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (target && /^(input|textarea|select)$/i.test(target.tagName)) return;
+      if (target?.isContentEditable) return;
+      const match = DESK_OBJECTS.find(o => o.shortcutKey.toLowerCase() === e.key.toLowerCase());
+      if (match) onNavigate(match.view);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onNavigate]);
 
   const handleSceneMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     if (shouldReduceMotion) return;
@@ -750,17 +950,56 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
       </header>
 
       {/* Desktop/tablet: the original photo, scaled to fit the available
-          height and centered - never cropped, never stretched. On wide
-          screens that leaves space on the sides; that space is filled with
-          the photo's own darkest corner color (not a box, not a different
-          image) and the photo's own left/right edges fade into it with a
-          soft gradient, so it reads as more of the same dark room instead
-          of a letterboxed frame. */}
+          height and centered - never cropped, never stretched, and the
+          desk's own baked-in edge lines are never touched. On wide screens
+          that leaves space on the sides; that space is filled by stretching
+          the photo's own edge column of pixels outward (so every row keeps
+          the exact tone of that row's true edge) and blurring the result
+          heavily, so there's no repeating texture - just a soft continuation
+          of the same light. A vignette and a single grain layer sit over
+          the whole hero (photo + extension together) so the two read as
+          one image instead of a sharp photo pasted onto a blurred one. */}
       <div
+        ref={sceneRef}
         className="hidden md:block relative overflow-hidden"
         style={{ height: `calc(100dvh - ${navHeight}px)`, backgroundColor: DESK_DARK_BG }}
         onMouseMove={handleSceneMouseMove}
       >
+        {/* Left/right extensions - each wide enough to cover any realistic
+            gap; where they're wider than the actual gap, the stage (which
+            paints after/on top) simply covers the overlap. Each one zooms
+            into just its own edge of the real photo (scaleX from that
+            edge, not a crop of the middle), so the color/tone is genuinely
+            the photo's own - just magnified and blurred, never repeated. */}
+        <div className="absolute left-0 top-0 h-full overflow-hidden" style={{ width: '55%', filter: 'blur(50px)' }}>
+          <div className="relative h-full w-full" style={{ transform: 'scaleX(24)', transformOrigin: 'left center' }}>
+            <Image
+              src={desk1}
+              alt=""
+              fill
+              aria-hidden="true"
+              className="object-cover"
+              style={{ objectPosition: 'left center', filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
+              quality={60}
+              sizes="100vw"
+            />
+          </div>
+        </div>
+        <div className="absolute right-0 top-0 h-full overflow-hidden" style={{ width: '55%', filter: 'blur(50px)' }}>
+          <div className="relative h-full w-full" style={{ transform: 'scaleX(24)', transformOrigin: 'right center' }}>
+            <Image
+              src={desk1}
+              alt=""
+              fill
+              aria-hidden="true"
+              className="object-cover"
+              style={{ objectPosition: 'right center', filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
+              quality={60}
+              sizes="100vw"
+            />
+          </div>
+        </div>
+
         {/* The stage - sized to the photo's own unmodified 1536x1024 ratio
             via height:100% + aspect-ratio (width auto-derives). Every
             object/overlay below is positioned in % of this stage, so they
@@ -769,16 +1008,15 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           className="absolute left-1/2 top-1/2 h-full -translate-x-1/2 -translate-y-1/2"
           style={{ aspectRatio: DESK_IMG_RATIO }}
         >
-          {/* Only the photo itself is edge-faded - a ~10%-wide soft
-              gradient on each side revealing the solid dark background
-              behind it. Objects/laptop are siblings below, unmasked, so
-              they're never faded regardless of how close to the edge they
-              sit. */}
+          {/* Only the photo itself is edge-faded - a soft gradient over its
+              own last ~5% revealing the blurred extension behind it.
+              Objects/laptop are siblings below, unmasked, so they're never
+              faded regardless of how close to the edge they sit. */}
           <div
             className="absolute inset-0"
             style={{
-              maskImage: 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)',
-              WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)',
+              maskImage: 'linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%)',
+              WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 5%, black 95%, transparent 100%)',
               maskSize: '100% 100%',
               WebkitMaskSize: '100% 100%',
               maskRepeat: 'no-repeat',
@@ -804,7 +1042,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             className="absolute z-20"
             style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
           >
-            <LaptopScreen onPhaseChange={setLaptopPhase} />
+            <LaptopScreen onPhaseChange={setLaptopPhase} forcedPhase={hoveredObject?.phase ?? null} />
           </div>
 
           {/* Light spill from the screen - falls FORWARD only, onto the
@@ -822,8 +1060,8 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               width: '38%',
               height: '26%',
               transitionDuration: '700ms',
-              opacity: laptopPhase === 'boot' ? 0.5 : 1,
-              background: 'radial-gradient(ellipse 60% 55% at center, rgba(255,154,76,0.5) 0%, rgba(232,106,45,0.22) 55%, transparent 100%)',
+              opacity: laptopPhase === 'boot' ? 0.4 : 0.75,
+              background: 'radial-gradient(ellipse 60% 55% at center, rgba(245,200,140,0.32) 0%, rgba(232,168,85,0.14) 55%, transparent 100%)',
               mixBlendMode: 'screen',
               filter: 'blur(18px)',
             }}
@@ -836,10 +1074,30 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               width: '52%',
               height: '34%',
               transitionDuration: '700ms',
-              opacity: laptopPhase === 'boot' ? 0.4 : 0.85,
-              background: 'radial-gradient(ellipse 60% 65% at center, rgba(232,168,85,0.22) 0%, rgba(232,168,85,0.08) 55%, transparent 100%)',
+              opacity: laptopPhase === 'boot' ? 0.3 : 0.6,
+              background: 'radial-gradient(ellipse 60% 65% at center, rgba(232,168,85,0.16) 0%, rgba(232,168,85,0.06) 55%, transparent 100%)',
               mixBlendMode: 'screen',
               filter: 'blur(22px)',
+            }}
+          />
+
+          {/* Spotlight dim - sits above the background photo and every
+              un-hovered object (z-index between their implicit "auto" stack
+              and the laptop's z-20), but below the laptop and below the
+              hovered object itself (which jumps to z-40 via the same
+              hover:/focus-visible: classes its button already had). A
+              plain dark layer + backdrop-blur achieves "the rest of the
+              scene dims and softens" without needing a mask cutout - the
+              hovered thing is simply drawn on top of this layer, not
+              behind a hole in it. */}
+          <div
+            className="pointer-events-none absolute inset-0 transition-[opacity,backdrop-filter] duration-300"
+            style={{
+              zIndex: 10,
+              backgroundColor: 'rgba(8,6,4,0.4)',
+              opacity: hoveredObjectId ? 1 : 0,
+              backdropFilter: hoveredObjectId && !shouldReduceMotion ? 'blur(5px)' : 'none',
+              WebkitBackdropFilter: hoveredObjectId && !shouldReduceMotion ? 'blur(5px)' : 'none',
             }}
           />
 
@@ -848,11 +1106,22 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               key={object.id}
               object={object}
               onNavigate={onNavigate}
-              isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
               onHoverChange={hovering => setHoveredObjectId(hovering ? object.id : null)}
               parallax={parallax}
+              spread={spread}
             />
           ))}
+
+          {/* Light trace - a brief amber pulse from the hovered object to
+              the laptop while it swipes to that object's screen. Pure
+              decoration (pointer-events-none, SVG coordinates match the
+              stage's own actual pixel size via spread.stageWidth, so the
+              line's angle is never skewed by viewBox scaling). */}
+          <AnimatePresence>
+            {hoveredObject && !shouldReduceMotion && spread.stageWidth > 0 && (
+              <TraceLine key={hoveredObject.id} object={hoveredObject} stageWidth={spread.stageWidth} spreadT={spread.t} />
+            )}
+          </AnimatePresence>
 
           {/* Coffee steam - gentle looping wisps above the cup, independent
               of the object's own button/hover motion. Positioned in the
@@ -871,6 +1140,26 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             </div>
           )}
         </div>
+
+        {/* One vignette and one grain layer over the WHOLE hero (photo,
+            extensions and everything else together) - not per-layer - so
+            the sharp photo and the blurred extension read as one single
+            image instead of two different textures sitting side by side. */}
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ zIndex: 15, background: 'radial-gradient(ellipse 90% 85% at center, transparent 55%, rgba(10,8,6,0.22) 100%)' }}
+        />
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{
+            zIndex: 15,
+            opacity: 0.035,
+            mixBlendMode: 'multiply',
+            backgroundImage:
+              "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23g)'/></svg>\")",
+            backgroundSize: '180px 180px',
+          }}
+        />
 
         {/* Lights-on intro - the scene starts dark and lights up over ~1s,
             like a desk lamp switching on, before the laptop sequence takes
@@ -938,12 +1227,22 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             same proportions as the glass on desktop so nothing inside it
             needs a separate readable-at-small-size pass. */}
         <div className="relative mt-8 w-full" style={{ aspectRatio: '488 / 278' }}>
-          <LaptopScreen onPhaseChange={setLaptopPhase} />
+          <LaptopScreen
+            onPhaseChange={setLaptopPhase}
+            forcedPhase={DESK_OBJECTS.find(o => o.id === expandedMobileId)?.phase ?? null}
+          />
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-3">
           {DESK_OBJECTS.map((object, index) => (
-            <DeskObjectCard key={object.id} object={object} onNavigate={onNavigate} index={index} />
+            <DeskObjectCard
+              key={object.id}
+              object={object}
+              onNavigate={onNavigate}
+              index={index}
+              expanded={expandedMobileId === object.id}
+              onToggle={() => setExpandedMobileId(prev => (prev === object.id ? null : object.id))}
+            />
           ))}
         </div>
       </div>

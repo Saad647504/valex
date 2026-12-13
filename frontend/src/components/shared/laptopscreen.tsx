@@ -40,8 +40,8 @@ const DEBUG_RED_GLASS = false;
 // outer edges inward along its own normal by a fixed pixel thickness, then
 // intersecting adjacent offset edges - true constant-width polygon inset,
 // computed once against the laptop box's fixed pixel aspect ratio
-// (488.5 x 278.5, from its 19.872% x 27.2% size within the always-2458x1024
-// scene) and hardcoded here as fractions of that same box.
+// (488.5 x 278.5, from its 31.8% x 27.2% size within the 1536x1024 scene)
+// and hardcoded here as fractions of that same box.
 const GLASS_FRACTIONS = {
   topLeft: { x: 0.049, y: 0.029 },
   topRight: { x: 0.9509, y: 0.0404 },

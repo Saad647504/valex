@@ -58,12 +58,15 @@ interface DeskObjectConfig {
 
 const EASE_DESK: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
-// deskfinal.png's own native size. It's deliberately wider (2.4:1) than any
-// realistic browser viewport (our required range tops out at 16:9 = 1.78:1),
-// so sizing the "stage" below to height:100% + this aspect-ratio always
-// yields a derived width >= the viewport - true object-fit: cover sizing
-// with no JS measurement, ever.
-const DESK_IMG_RATIO = '2458 / 1024';
+// deskfinal.png's own native, unmodified size - the stage below is sized
+// to height:100% + this aspect-ratio, so the photo is always shown whole
+// (scaled to fit the available height), centered, never cropped.
+const DESK_IMG_RATIO = '1536 / 1024';
+
+// The photo's own darkest corners, sampled directly from its pixels - used
+// to fill the space outside the centered photo on wide screens so there's
+// no visible box around it, just more of the same dark room.
+const DESK_DARK_BG = '#000000';
 
 const DESK_OBJECTS: DeskObjectConfig[] = [
   {
@@ -72,7 +75,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: LayoutGrid,
     label: 'Kanban Board',
     description: 'Drag-and-drop tasks, synced live across your team',
-    position: { top: '52%', left: '21.88%', width: '16.247%', height: '33.2%' },
+    position: { top: '52%', left: '5%', width: '26%', height: '33.2%' },
     view: 'projects',
     hover: { y: -15, scale: 1.05, duration: 0.6 },
     tap: { scale: 0.95 },
@@ -86,7 +89,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: Clock,
     label: 'Focus Timer',
     description: 'Pomodoro sessions and deep-work tracking',
-    position: { top: '14%', left: '26.254%', width: '9.748%', height: '23.4%' },
+    position: { top: '14%', left: '12%', width: '15.6%', height: '23.4%' },
     rotate: 15,
     view: 'timer',
     hover: { y: -12, scale: 1.08, rotate: 15, duration: 0.6 },
@@ -101,7 +104,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: Sparkles,
     label: 'AI Assistant',
     description: 'Ask for help with tasks, estimates and planning',
-    position: { top: '17%', right: '28.753%', width: '6.124%', height: '14.6%' },
+    position: { top: '17%', right: '16%', width: '9.8%', height: '14.6%' },
     view: 'ai',
     hover: { y: -15, scale: 1.1, duration: 0.6 },
     tap: { scale: 0.9 },
@@ -115,7 +118,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: BarChart3,
     label: 'Analytics',
     description: 'Progress and focus time across your projects',
-    position: { top: '45%', right: '25.941%', width: '11.811%', height: '28.3%' },
+    position: { top: '45%', right: '11.5%', width: '18.9%', height: '28.3%' },
     view: 'analytics',
     hover: { y: -25, scale: 1.02, duration: 0.8 },
     tap: { scale: 0.98, y: -20, duration: 0.2 },
@@ -129,7 +132,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     icon: StickyNote,
     label: 'Quick Notes',
     description: 'Jot down ideas before you lose them',
-    position: { top: '83%', left: '37.502%', width: '4.062%', height: '9.8%' },
+    position: { top: '83%', left: '30%', width: '6.5%', height: '9.8%' },
     view: 'notes',
     hover: { y: -10, scale: 1.1, rotate: 5, duration: 0.5 },
     tap: { scale: 0.9 },
@@ -746,52 +749,60 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
         </AnimatePresence>
       </header>
 
-      {/* Desktop/tablet: fills the entire area under the nav at every size,
-          like object-fit: cover, with no flat-color bands. A blurred,
-          scaled-up copy of the same photo covers the full area first (safe
-          to crop freely - it's atmospheric, not interactive); the real
-          "safe zone" - the photo's own 3:2 ratio, sized so every object is
-          guaranteed visible - sits centered on top of it, masked with a
-          soft radial fade at its own edges so the sharp content blends into
-          the blurred extension with no visible seam or band. */}
+      {/* Desktop/tablet: the original photo, scaled to fit the available
+          height and centered - never cropped, never stretched. On wide
+          screens that leaves space on the sides; that space is filled with
+          the photo's own darkest corner color (not a box, not a different
+          image) and the photo's own left/right edges fade into it with a
+          soft gradient, so it reads as more of the same dark room instead
+          of a letterboxed frame. */}
       <div
-        className="hidden md:block relative overflow-hidden bg-desk-bg"
-        style={{ height: `calc(100dvh - ${navHeight}px)` }}
+        className="hidden md:block relative overflow-hidden"
+        style={{ height: `calc(100dvh - ${navHeight}px)`, backgroundColor: DESK_DARK_BG }}
         onMouseMove={handleSceneMouseMove}
       >
-        {/* The stage - sized to the photo's own 2458x1024 ratio via
-            height:100% + aspect-ratio (width auto-derives as height*2.4).
-            Every required viewport ratio is narrower than 2.4:1, so the
-            derived width always exceeds the outer container's width and
-            overflows symmetrically past both edges - exactly object-fit:
-            cover's sizing, done with pure CSS instead of a JS measurement.
-            Every object/overlay below is positioned in % of this SAME
-            stage (not the outer container), so they track the same
-            photographed point on the image no matter how much the outer
-            overflow-hidden ends up clipping at the edges. */}
+        {/* The stage - sized to the photo's own unmodified 1536x1024 ratio
+            via height:100% + aspect-ratio (width auto-derives). Every
+            object/overlay below is positioned in % of this stage, so they
+            land exactly where they always have on the original photo. */}
         <div
           className="absolute left-1/2 top-1/2 h-full -translate-x-1/2 -translate-y-1/2"
           style={{ aspectRatio: DESK_IMG_RATIO }}
         >
-          <Image
-            src={desk1}
-            alt=""
-            fill
-            className="object-cover"
-            style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
-            quality={90}
-            priority
-            sizes="100vw"
-          />
+          {/* Only the photo itself is edge-faded - a ~10%-wide soft
+              gradient on each side revealing the solid dark background
+              behind it. Objects/laptop are siblings below, unmasked, so
+              they're never faded regardless of how close to the edge they
+              sit. */}
+          <div
+            className="absolute inset-0"
+            style={{
+              maskImage: 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)',
+              WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)',
+              maskSize: '100% 100%',
+              WebkitMaskSize: '100% 100%',
+              maskRepeat: 'no-repeat',
+              WebkitMaskRepeat: 'no-repeat',
+            }}
+          >
+            <Image
+              src={desk1}
+              alt=""
+              fill
+              className="object-cover"
+              style={{ filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
+              quality={90}
+              priority
+              sizes="100vw"
+            />
+          </div>
 
           {/* Laptop screen overlay - corners measured directly from the
-              source photo's pixels, then converted to % of the wider
-              (2458x1024) canvas after the desk texture was extended. The
-              content inside maps onto its exact 4 corners via a computed
-              matrix3d. */}
+              source photo's pixels. The content inside maps onto its exact
+              4 corners via a computed matrix3d. */}
           <div
             className="absolute z-20"
-            style={{ top: '17.6%', left: '39.377%', width: '19.872%', height: '27.2%' }}
+            style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
           >
             <LaptopScreen onPhaseChange={setLaptopPhase} />
           </div>
@@ -807,8 +818,8 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             className="absolute pointer-events-none motion-safe:transition-opacity"
             style={{
               top: '40%',
-              left: '36.877%',
-              width: '23.746%',
+              left: '29%',
+              width: '38%',
               height: '26%',
               transitionDuration: '700ms',
               opacity: laptopPhase === 'boot' ? 0.5 : 1,
@@ -821,8 +832,8 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             className="absolute pointer-events-none motion-safe:transition-opacity"
             style={{
               top: '43%',
-              left: '32.503%',
-              width: '32.495%',
+              left: '22%',
+              width: '52%',
               height: '34%',
               transitionDuration: '700ms',
               opacity: laptopPhase === 'boot' ? 0.4 : 0.85,
@@ -847,7 +858,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               of the object's own button/hover motion. Positioned in the
               same % coordinate space as the desk objects. */}
           {!shouldReduceMotion && (
-            <div className="pointer-events-none absolute" style={{ top: '7%', right: '30.941%', width: '2.5%', height: '12%' }}>
+            <div className="pointer-events-none absolute" style={{ top: '7%', right: '19.5%', width: '4%', height: '12%' }}>
               {[0, 1, 2].map(i => (
                 <motion.div
                   key={i}

@@ -13,10 +13,12 @@ export function Wallpaper() {
       className="absolute inset-0"
       style={{
         background: `
-          radial-gradient(ellipse 70% 60% at 20% 12%, #ffc27a 0%, transparent 60%),
-          radial-gradient(ellipse 85% 70% at 88% 22%, #ff7a3d 0%, transparent 55%),
-          radial-gradient(ellipse 90% 85% at 50% 95%, #c2410c 0%, transparent 62%),
-          linear-gradient(160deg, #a8441f 0%, #5c1d0a 65%, #3a1206 100%)
+          radial-gradient(ellipse 65% 55% at 18% 10%, #ffd199 0%, transparent 55%),
+          radial-gradient(ellipse 80% 65% at 85% 18%, #ff8c42 0%, transparent 52%),
+          radial-gradient(ellipse 70% 60% at 72% 52%, rgba(136,68,160,0.35) 0%, transparent 62%),
+          radial-gradient(ellipse 85% 75% at 22% 78%, #c2410c 0%, transparent 58%),
+          radial-gradient(ellipse 100% 65% at 55% 100%, rgba(84,36,120,0.4) 0%, transparent 55%),
+          linear-gradient(155deg, #8a3a1f 0%, #5c2a1a 45%, #3a1206 75%, #27101f 100%)
         `,
       }}
     />

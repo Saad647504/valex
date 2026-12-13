@@ -207,26 +207,50 @@ bottomLeft:  ${corners.bottomLeft.x.toFixed(4)}, ${corners.bottomLeft.y.toFixed(
                 </div>
               </div>
 
-              {/* Draggable corner handles */}
+              {/* Draggable corner handles - the visible marker is a tiny
+                  dot exactly on the point (so it doesn't hide the corner
+                  underneath it); the actual draggable hit area is a larger
+                  invisible ring around that dot, so it's still easy to
+                  grab without obscuring what you're aligning it to. */}
               {(Object.keys(corners) as CornerKey[]).map(key => (
                 <div
                   key={key}
                   onPointerDown={handlePointerDown(key)}
-                  className="absolute flex cursor-grab items-center justify-center rounded-full border-2 border-white font-bold text-black active:cursor-grabbing"
+                  className="absolute flex cursor-grab items-center justify-center rounded-full active:cursor-grabbing"
                   style={{
                     left: `${corners[key].x * 100}%`,
                     top: `${corners[key].y * 100}%`,
-                    width: 28,
-                    height: 28,
-                    marginLeft: -14,
-                    marginTop: -14,
-                    background: CORNER_COLORS[key],
-                    boxShadow: selected === key ? '0 0 0 4px rgba(255,255,255,0.6)' : '0 2px 6px rgba(0,0,0,0.6)',
-                    fontSize: 10,
+                    width: 36,
+                    height: 36,
+                    marginLeft: -18,
+                    marginTop: -18,
+                    background: selected === key ? 'rgba(255,255,255,0.12)' : 'transparent',
                     zIndex: 10,
                   }}
                 >
-                  {CORNER_LABELS[key]}
+                  {/* The actual point marker - small, precise */}
+                  <div
+                    className="pointer-events-none rounded-full"
+                    style={{
+                      width: 8,
+                      height: 8,
+                      background: CORNER_COLORS[key],
+                      border: '1px solid white',
+                      boxShadow: selected === key ? '0 0 0 3px rgba(255,255,255,0.7)' : '0 1px 3px rgba(0,0,0,0.8)',
+                    }}
+                  />
+                  {/* Label, offset away from the point so it never covers it */}
+                  <span
+                    className="pointer-events-none absolute whitespace-nowrap rounded bg-black/80 px-1 font-bold"
+                    style={{
+                      fontSize: 9,
+                      color: CORNER_COLORS[key],
+                      left: key === 'topLeft' || key === 'bottomLeft' ? -4 : 22,
+                      top: key === 'topLeft' || key === 'topRight' ? -16 : 22,
+                    }}
+                  >
+                    {CORNER_LABELS[key]}
+                  </span>
                 </div>
               ))}
             </div>

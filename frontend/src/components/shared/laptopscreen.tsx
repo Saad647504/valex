@@ -28,7 +28,7 @@ const WINDOW_H = 460;
 const WINDOW_LEFT = (STAGE_W - WINDOW_W) / 2;
 const WINDOW_TOP = MENU_BAR_HEIGHT + (STAGE_H - MENU_BAR_HEIGHT - 66 - WINDOW_H) / 2;
 
-type Phase = 'boot' | 'board' | 'timer' | 'analytics' | 'ai';
+export type Phase = 'boot' | 'board' | 'timer' | 'analytics' | 'ai';
 const CYCLE: Phase[] = ['board', 'timer', 'analytics', 'ai'];
 const CYCLE_MS = 3500;
 const WINDOW_OPEN_DELAY = 300;
@@ -37,6 +37,12 @@ const SWIPE_DIRECTIONS: Array<'left' | 'up'> = ['left', 'up', 'left', 'up'];
 
 interface LaptopScreenProps {
   onPhaseChange?: (phase: Phase) => void;
+  /* When set, immediately swipes to and holds this phase instead of the
+     normal auto-cycle - used for the hover "takeover" effect, where a
+     desk object forces its own feature screen onto the laptop. Clearing
+     it (back to undefined) resumes the normal cycle from wherever it
+     left off. */
+  forcedPhase?: Phase | null;
 }
 
 const SWIPE_VARIANTS = {
@@ -52,7 +58,7 @@ const SWIPE_VARIANTS = {
   },
 };
 
-export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
+export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScreenProps) {
   const shouldReduceMotion = useReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [matrix, setMatrix] = useState<string | null>(null);
@@ -103,7 +109,7 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
   }, [shouldReduceMotion]);
 
   useEffect(() => {
-    if (shouldReduceMotion || phase === 'boot' || hovered) return;
+    if (shouldReduceMotion || phase === 'boot' || hovered || forcedPhase) return;
     const timer = setTimeout(() => {
       setCycleIndex(prev => {
         const next = (prev + 1) % CYCLE.length;
@@ -112,7 +118,14 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
       });
     }, CYCLE_MS);
     return () => clearTimeout(timer);
-  }, [phase, cycleIndex, hovered, shouldReduceMotion]);
+  }, [phase, cycleIndex, hovered, shouldReduceMotion, forcedPhase]);
+
+  // The takeover itself - swipes straight to the forced phase the instant
+  // an object is hovered, and lets the effect above resume the normal
+  // cycle (from wherever cycleIndex was) the instant it's released.
+  useEffect(() => {
+    if (forcedPhase && phase !== 'boot') setPhase(forcedPhase);
+  }, [forcedPhase, phase]);
 
   const direction = SWIPE_DIRECTIONS[cycleIndex % SWIPE_DIRECTIONS.length];
   const variant = SWIPE_VARIANTS[direction];
@@ -212,17 +225,23 @@ export default function LaptopScreen({ onPhaseChange }: LaptopScreenProps) {
           className="pointer-events-none absolute inset-0"
           style={{ background: 'radial-gradient(ellipse 85% 80% at center, transparent 60%, rgba(0,0,0,0.16) 100%)' }}
         />
-        {/* Realism: faint diagonal glass reflection, concentrated top-left */}
+        {/* Realism: faint diagonal glass reflection, concentrated top-left.
+            Kept subtle on purpose - a white highlight that reads as "glossy
+            glass" over a dark screen starts reading as a washed-out haze
+            once the content behind it is itself light/bright. */}
         <div
           className="pointer-events-none absolute inset-0"
-          style={{ background: 'linear-gradient(125deg, rgba(255,255,255,0.05) 0%, transparent 32%)' }}
+          style={{ background: 'linear-gradient(125deg, rgba(255,255,255,0.03) 0%, transparent 28%)' }}
         />
-        {/* Realism: very light film grain to match the photo's texture */}
+        {/* Realism: very light film grain to match the photo's texture -
+            multiply instead of overlay, since overlay brightens a light
+            background's highlights as much as it darkens its shadows,
+            which reads as a milky haze rather than grain on light content. */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
-            opacity: 0.05,
-            mixBlendMode: 'overlay',
+            opacity: 0.035,
+            mixBlendMode: 'multiply',
             backgroundImage:
               "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>\")",
             backgroundSize: '160px 160px',

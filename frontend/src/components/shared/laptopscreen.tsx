@@ -30,23 +30,14 @@ const CORNER_FRACTIONS = {
 // before shipping.
 const DEBUG_RED_GLASS = false;
 
-// The glass sits inside the outer lid edge at a CONSTANT perpendicular
-// thickness along each whole side (slightly thicker along the bottom chin,
-// like a real MacBook) - not a constant fraction of each side's own length.
-// A lid this size is a trapezoid (its sides aren't parallel), so insetting
-// by a fixed parameter fraction of each side produces a different
-// perpendicular gap at the top of a side than at the bottom - a visible
-// wedge. These corners are instead precomputed by moving each of the 4
-// outer edges inward along its own normal by a fixed pixel thickness, then
-// intersecting adjacent offset edges - true constant-width polygon inset,
-// computed once against the laptop box's fixed pixel aspect ratio
-// (488.5 x 278.5, from its 31.8% x 27.2% size within the 1536x1024 scene)
-// and hardcoded here as fractions of that same box.
+// Hand-calibrated against the real photo via /dev/screen-calibrate -
+// dragged to match the actual display glass edges by eye rather than
+// computed/estimated.
 const GLASS_FRACTIONS = {
-  topLeft: { x: 0.049, y: 0.029 },
-  topRight: { x: 0.9509, y: 0.0404 },
-  bottomRight: { x: 0.9644, y: 0.9255 },
-  bottomLeft: { x: 0.0309, y: 0.9302 },
+  topLeft: { x: 0.0164, y: 0.0505 },
+  topRight: { x: 0.9925, y: 0.0476 },
+  bottomRight: { x: 0.9693, y: 0.9075 },
+  bottomLeft: { x: 0.0299, y: 0.899 },
 };
 
 function quadClipPath(corners: { topLeft: Point; topRight: Point; bottomRight: Point; bottomLeft: Point }): string {

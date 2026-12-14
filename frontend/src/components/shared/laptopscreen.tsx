@@ -8,6 +8,7 @@ import KanbanScreen from '@/components/herolaptop/kanbanscreen';
 import TimerScreen from '@/components/herolaptop/timerscreen';
 import AnalyticsScreen from '@/components/herolaptop/analyticsscreen';
 import AiScreen from '@/components/herolaptop/aiscreen';
+import WelcomeScreen from '@/components/herolaptop/welcomescreen';
 import AppChrome, { CHROME_HEIGHT } from '@/components/herolaptop/appchrome';
 import { Wallpaper, MenuBar, Dock, MENU_BAR_HEIGHT } from '@/components/herolaptop/macdesktop';
 import { THEME } from '@/components/herolaptop/theme';
@@ -28,11 +29,20 @@ const WINDOW_H = 460;
 const WINDOW_LEFT = (STAGE_W - WINDOW_W) / 2;
 const WINDOW_TOP = MENU_BAR_HEIGHT + (STAGE_H - MENU_BAR_HEIGHT - 66 - WINDOW_H) / 2;
 
-export type Phase = 'boot' | 'board' | 'timer' | 'analytics' | 'ai';
+export type Phase = 'boot' | 'welcome' | 'board' | 'timer' | 'analytics' | 'ai';
 const CYCLE: Phase[] = ['board', 'timer', 'analytics', 'ai'];
 const CYCLE_MS = 3500;
 const WINDOW_OPEN_DELAY = 300;
 const WINDOW_OPEN_DURATION = 550;
+// Shown once, right after boot, before the app screens start cycling - long
+// enough to read the wordmark and tagline without holding up the demo.
+const WELCOME_MS = 2500;
+// Total elapsed time from mount to the moment the welcome screen hands off
+// to the board screen - the desk scene's own discovery hint (object
+// light-up + hint pill) times itself off this so it starts right as the
+// welcome screen ends, instead of guessing a separate duration that could
+// drift out of sync with this one.
+export const WELCOME_SEQUENCE_MS = WINDOW_OPEN_DELAY + WINDOW_OPEN_DURATION + WELCOME_MS;
 const SWIPE_DIRECTIONS: Array<'left' | 'up'> = ['left', 'up', 'left', 'up'];
 
 interface LaptopScreenProps {
@@ -100,16 +110,28 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScree
     return () => observer.disconnect();
   }, []);
 
-  // Boot = the window opening (a brief pause, then a scale-up), then start
-  // cycling. Reduced-motion skips straight to a static, already-open window.
+  // Boot = the window opening (a brief pause, then a scale-up), then the
+  // welcome screen, then cycling starts. Reduced-motion skips straight to a
+  // static, already-open window on the board screen - the welcome screen's
+  // only real content beyond text is the drifting cursor, not worth a
+  // dedicated detour once motion is off.
   useEffect(() => {
     if (shouldReduceMotion) return;
-    const bootTimer = setTimeout(() => setPhase(CYCLE[0]), WINDOW_OPEN_DELAY + WINDOW_OPEN_DURATION);
+    const bootTimer = setTimeout(() => setPhase('welcome'), WINDOW_OPEN_DELAY + WINDOW_OPEN_DURATION);
     return () => clearTimeout(bootTimer);
   }, [shouldReduceMotion]);
 
+  // Welcome is shown once, right after boot, then swipes into the normal
+  // cycle on its own timer - never re-entered afterward, since nothing ever
+  // sets phase back to 'welcome' again after this.
   useEffect(() => {
-    if (shouldReduceMotion || phase === 'boot' || hovered || forcedPhase) return;
+    if (phase !== 'welcome') return;
+    const timer = setTimeout(() => setPhase(CYCLE[0]), WELCOME_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    if (shouldReduceMotion || phase === 'boot' || phase === 'welcome' || hovered || forcedPhase) return;
     const timer = setTimeout(() => {
       setCycleIndex(prev => {
         const next = (prev + 1) % CYCLE.length;
@@ -122,9 +144,11 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScree
 
   // The takeover itself - swipes straight to the forced phase the instant
   // an object is hovered, and lets the effect above resume the normal
-  // cycle (from wherever cycleIndex was) the instant it's released.
+  // cycle (from wherever cycleIndex was) the instant it's released. Guarded
+  // against 'welcome' too, so an eager hover during the welcome screen's
+  // brief window can't cut it short.
   useEffect(() => {
-    if (forcedPhase && phase !== 'boot') setPhase(forcedPhase);
+    if (forcedPhase && phase !== 'boot' && phase !== 'welcome') setPhase(forcedPhase);
   }, [forcedPhase, phase]);
 
   const direction = SWIPE_DIRECTIONS[cycleIndex % SWIPE_DIRECTIONS.length];
@@ -132,6 +156,7 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScree
 
   const renderScreen = useCallback((p: Phase) => {
     switch (p) {
+      case 'welcome': return <WelcomeScreen active={phase === 'welcome'} />;
       case 'board': return <KanbanScreen active={phase === 'board' && !shouldReduceMotion} />;
       case 'timer': return <TimerScreen active={phase === 'timer'} />;
       case 'analytics': return <AnalyticsScreen active={phase === 'analytics'} />;
@@ -201,14 +226,14 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScree
                   <div className="relative flex-1 overflow-hidden">
                     <AnimatePresence mode="wait" initial={false}>
                       <motion.div
-                        key={phase === 'boot' ? 'board' : phase}
+                        key={phase === 'boot' ? 'welcome' : phase}
                         className="h-full w-full"
                         initial={shouldReduceMotion ? false : variant.initial}
                         animate={variant.animate}
                         exit={shouldReduceMotion ? undefined : variant.exit}
                         transition={{ duration: 0.45, ease: [0.3, 0.7, 0.4, 1] }}
                       >
-                        {renderScreen(phase === 'boot' ? 'board' : phase)}
+                        {renderScreen(phase === 'boot' ? 'welcome' : phase)}
                       </motion.div>
                     </AnimatePresence>
                   </div>

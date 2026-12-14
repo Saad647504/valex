@@ -10,14 +10,14 @@ import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
 import { notificationsAPI } from '@/lib/api';
-import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight, Github, LayoutGrid, BarChart3, StickyNote, type LucideIcon } from 'lucide-react';
+import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight, Github, LayoutGrid, BarChart3, StickyNote, Mouse, type LucideIcon } from 'lucide-react';
 import desk1 from '../images/deskfinal.png';
 import tablet1 from '../images/tabletfinal.png';
 import coffee from '../images/coffeecupfinal.png';
 import headphones from '../images/headphonesfinal.png';
 import stickynote from '../images/stickynotefinal.png';
 import notepad from '../images/notepadfinal.png';
-import LaptopScreen, { type Phase as LaptopPhase } from '@/components/shared/laptopscreen';
+import LaptopScreen, { type Phase as LaptopPhase, WELCOME_SEQUENCE_MS } from '@/components/shared/laptopscreen';
 import TeamMembersPopover from '@/components/team/teammemberspopover';
 
 interface DeskSceneProps {
@@ -122,6 +122,16 @@ const DESK_IMG_RATIO = '1536 / 1024';
 // to fill the space outside the centered photo on wide screens so there's
 // no visible box around it, just more of the same dark room.
 const DESK_DARK_BG = '#000000';
+
+// Discovery hint - shown once per visitor, timed to start right as the
+// laptop's welcome screen hands off to the board screen: the desk objects
+// light up in a short staggered sequence while a hint pill fades in,
+// teaching first-time visitors the scene is interactive before they'd
+// otherwise have to discover it by accident.
+const DISCOVERY_SEEN_KEY = 'valex-discovery-seen';
+const DISCOVERY_ORDER = ['headphones', 'notepad', 'coffee', 'tablet', 'sticky'];
+const DISCOVERY_STEP_MS = 350;
+const DISCOVERY_LIFT = -2;
 
 const DESK_OBJECTS: DeskObjectConfig[] = [
   {
@@ -330,6 +340,7 @@ function DeskObjectButton({
   onHoverChange,
   parallax,
   spread,
+  discoveryActive,
 }: {
   object: DeskObjectConfig;
   onNavigate: (view: string) => void;
@@ -337,6 +348,7 @@ function DeskObjectButton({
   onHoverChange: (hovering: boolean) => void;
   parallax: { x: number; y: number };
   spread: { t: number; stageWidth: number };
+  discoveryActive: boolean;
 }) {
   const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey, captionBeside, captionAnchor, captionMaxWidth = 200, captionHeadlineSize = 26, captionEdgeInset = 0 } = object;
   const shouldReduceMotion = useReducedMotion();
@@ -382,11 +394,17 @@ function DeskObjectButton({
         initial={{ rotate }}
         animate={{
           rotate,
-          y: shouldReduceMotion ? 0 : [0, -2, 0],
+          // Discovery takes over the idle float's y value for its own brief
+          // lift, then hands it back - the float loop restarting from its
+          // own first frame on handoff reads as a natural settle, not a
+          // glitch, since it's such a small/slow motion to begin with.
+          y: discoveryActive ? DISCOVERY_LIFT : (shouldReduceMotion ? 0 : [0, -2, 0]),
           filter: isDimmed ? 'brightness(0.65) blur(1px)' : 'brightness(1) blur(0px)',
         }}
         transition={{
-          y: shouldReduceMotion ? undefined : { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay },
+          y: discoveryActive
+            ? { duration: DISCOVERY_STEP_MS / 1000, ease: EASE_DESK }
+            : (shouldReduceMotion ? undefined : { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay }),
           filter: { duration: 0.3 },
         }}
         whileHover={{
@@ -402,12 +420,13 @@ function DeskObjectButton({
           transition: { duration: tap.duration ?? 0.2, ease: EASE_DESK },
         }}
       >
-        {/* Soft warm rim light, only while hovered/focused - low opacity,
-            tight to the object, not a big glowing pool. */}
+        {/* Soft warm rim light - while hovered/focused, or briefly during
+            the one-time discovery sequence. Low opacity, tight to the
+            object, not a big glowing pool. */}
         <motion.div
           className="pointer-events-none absolute -inset-3 rounded-full"
           style={{ background: 'radial-gradient(ellipse 60% 60% at center, rgba(232,168,85,0.22) 0%, transparent 70%)' }}
-          animate={{ opacity: active ? 1 : 0 }}
+          animate={{ opacity: active || discoveryActive ? 1 : 0 }}
           transition={{ duration: 0.25 }}
         />
         <Image
@@ -562,10 +581,13 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   const [unreadCount, setUnreadCount] = useState(0);
   const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
-  const [laptopPhase, setLaptopPhase] = useState<'boot' | 'board' | 'timer' | 'analytics' | 'ai'>('boot');
+  const [laptopPhase, setLaptopPhase] = useState<LaptopPhase>('boot');
   const [hoveredObjectId, setHoveredObjectId] = useState<string | null>(null);
   const hoveredObject = DESK_OBJECTS.find(o => o.id === hoveredObjectId) ?? null;
   const [expandedMobileId, setExpandedMobileId] = useState<string | null>(null);
+  const [discoveryHighlightId, setDiscoveryHighlightId] = useState<string | null>(null);
+  const [discoveryPillVisible, setDiscoveryPillVisible] = useState(false);
+  const discoveryDismissedRef = useRef(false);
   // Normalized -0.5..0.5 cursor offset from the scene's own center, used for
   // the subtle mouse-parallax on desk objects. Never set on touch devices
   // (they don't dispatch mousemove), and ignored entirely when the viewer
@@ -581,6 +603,52 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   // are all percentages of the photo/stage, the spread offset has to scale
   // with that, not with the outer container.
   const [spread, setSpread] = useState({ t: 0, stageWidth: 0 });
+
+  // Discovery hint - once per visitor (localStorage-backed, never shown
+  // again after the first dismissal), starts right as the laptop's welcome
+  // screen would hand off to the board screen. Reduced motion skips the
+  // object light-up sequence entirely and just shows the pill, on a short
+  // fixed delay instead of waiting on a welcome screen that itself never
+  // plays under reduced motion.
+  useEffect(() => {
+    let alreadySeen = false;
+    try {
+      alreadySeen = localStorage.getItem(DISCOVERY_SEEN_KEY) === '1';
+    } catch {
+      // Storage unavailable (private browsing, disabled, etc.) - treat as
+      // not-yet-seen rather than failing the hint entirely.
+    }
+    if (alreadySeen) return;
+
+    const startDelay = shouldReduceMotion ? 800 : WELCOME_SEQUENCE_MS;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    // Every callback re-checks the dismiss ref - an eager hover can land
+    // between the effect scheduling these and them actually firing, and
+    // without this guard a later timer would flip the just-dismissed pill
+    // back on.
+    timers.push(setTimeout(() => { if (!discoveryDismissedRef.current) setDiscoveryPillVisible(true); }, startDelay));
+
+    if (!shouldReduceMotion) {
+      DISCOVERY_ORDER.forEach((id, i) => {
+        timers.push(setTimeout(() => { if (!discoveryDismissedRef.current) setDiscoveryHighlightId(id); }, startDelay + i * DISCOVERY_STEP_MS));
+      });
+      timers.push(setTimeout(() => setDiscoveryHighlightId(null), startDelay + DISCOVERY_ORDER.length * DISCOVERY_STEP_MS));
+    }
+
+    return () => timers.forEach(clearTimeout);
+  }, [shouldReduceMotion]);
+
+  const dismissDiscovery = () => {
+    if (discoveryDismissedRef.current) return;
+    discoveryDismissedRef.current = true;
+    setDiscoveryPillVisible(false);
+    try {
+      localStorage.setItem(DISCOVERY_SEEN_KEY, '1');
+    } catch {
+      // Nothing more to do if storage is unavailable - it just reappears
+      // next visit, which is an acceptable fallback, not a broken feature.
+    }
+  };
 
   useEffect(() => {
     const el = sceneRef.current;
@@ -1232,9 +1300,13 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               object={object}
               onNavigate={onNavigate}
               isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
-              onHoverChange={hovering => setHoveredObjectId(hovering ? object.id : null)}
+              onHoverChange={hovering => {
+                setHoveredObjectId(hovering ? object.id : null);
+                if (hovering) dismissDiscovery();
+              }}
               parallax={parallax}
               spread={spread}
+              discoveryActive={discoveryHighlightId === object.id}
             />
           ))}
 
@@ -1299,6 +1371,34 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           />
         )}
 
+        {/* Discovery hint pill - above the Scroll cue, never both at once
+            visually competing since this one only shows pre-first-hover and
+            fades for good right after. */}
+        <AnimatePresence>
+          {discoveryPillVisible && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.4, ease: EASE_DESK }}
+              className="pointer-events-none absolute inset-x-0 bottom-16 z-20 flex justify-center"
+            >
+              <div
+                className="flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium"
+                style={{
+                  color: '#f3ead9',
+                  background: 'rgba(10,8,6,0.55)',
+                  border: '1px solid rgba(243,234,217,0.18)',
+                  backdropFilter: 'blur(6px)',
+                }}
+              >
+                <Mouse className="h-3.5 w-3.5" />
+                Hover the objects to explore
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* Scroll cue - fades out once the visitor actually scrolls */}
         <motion.div
           className="pointer-events-none absolute inset-x-0 bottom-5 z-20 flex flex-col items-center gap-1.5"
@@ -1359,6 +1459,34 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           />
         </div>
 
+        {/* Discovery hint pill - mobile equivalent of the desktop one above
+            the Scroll cue: same fade/dismiss behavior, "tap" instead of
+            "hover" since there's no mouse here. */}
+        <AnimatePresence>
+          {discoveryPillVisible && (
+            <motion.div
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.4, ease: EASE_DESK }}
+              className="pointer-events-none mt-5 flex justify-center"
+            >
+              <div
+                className="flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium"
+                style={{
+                  color: '#f3ead9',
+                  background: 'rgba(10,8,6,0.55)',
+                  border: '1px solid rgba(243,234,217,0.18)',
+                  backdropFilter: 'blur(6px)',
+                }}
+              >
+                <Mouse className="h-3.5 w-3.5" />
+                Tap an object to explore
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         <div className="mt-8 grid grid-cols-1 gap-3">
           {DESK_OBJECTS.map((object, index) => (
             <DeskObjectCard
@@ -1367,7 +1495,10 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               onNavigate={onNavigate}
               index={index}
               expanded={expandedMobileId === object.id}
-              onToggle={() => setExpandedMobileId(prev => (prev === object.id ? null : object.id))}
+              onToggle={() => {
+                setExpandedMobileId(prev => (prev === object.id ? null : object.id));
+                dismissDiscovery();
+              }}
             />
           ))}
         </div>

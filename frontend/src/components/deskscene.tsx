@@ -86,6 +86,10 @@ interface DeskObjectConfig {
      boxes are closer together than either object's own visible pixels),
      so anchoring flush to the box edge isn't enough on its own. */
   captionEdgeInset?: number;
+  /* Gap (px) between the object and an 'above'/'below' caption - default
+     16. Coffee's 'above' caption needs a smaller one: it's close enough to
+     the header that the default gap pushes its top right up against it. */
+  captionGap?: number;
   /* Hover takeover: which laptop screen this object swipes in, and the
      editorial caption's own copy. Two objects (notepad and sticky) share
      the 'board' phase - the laptop only has 4 screens, and both are
@@ -200,6 +204,9 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     // of headroom above the cup (it already sits near the photo's own top
     // edge), so 'above' moves the caption into open space instead.
     tooltipSide: 'above',
+    // Default 16px gap put this caption's top right at the header's bottom
+    // edge - tighter gap pulls it back down a bit so it clears the header.
+    captionGap: 8,
     parallaxDepth: 8,
     spreadDirection: 1,
     maxSpreadPercent: 4.5,
@@ -350,7 +357,7 @@ function DeskObjectButton({
   spread: { t: number; stageWidth: number };
   discoveryActive: boolean;
 }) {
-  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey, captionBeside, captionAnchor, captionMaxWidth = 200, captionHeadlineSize = 26, captionEdgeInset = 0 } = object;
+  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey, captionBeside, captionAnchor, captionMaxWidth = 200, captionHeadlineSize = 26, captionEdgeInset = 0, captionGap = 16 } = object;
   const shouldReduceMotion = useReducedMotion();
   const isBelow = tooltipSide === 'below';
   // Which side of the object the caption grows into - toward the open desk
@@ -469,7 +476,7 @@ function DeskObjectButton({
               // this layout-based centering), so the two don't conflict.
               ...(captionBeside
                 ? { top: 0, bottom: 0, marginTop: 'auto', marginBottom: 'auto' }
-                : isBelow ? { top: '100%', marginTop: 16 } : { bottom: '100%', marginBottom: 16 }),
+                : isBelow ? { top: '100%', marginTop: captionGap } : { bottom: '100%', marginBottom: captionGap }),
               ...(captionBeside
                 ? (spreadDirection === -1 ? { right: '100%', marginRight: 16 } : { left: '100%', marginLeft: 16 })
                 : (captionSide === 'right' ? { left: 0 } : { right: 0, marginRight: captionEdgeInset })),
@@ -483,7 +490,7 @@ function DeskObjectButton({
               style={{
                 ...(captionBeside
                   ? { width: 16, height: 1, top: '50%', marginTop: -0.5, ...(spreadDirection === -1 ? { right: -16 } : { left: -16 }) }
-                  : { width: 1, height: 16, ...(isBelow ? { top: -16 } : { bottom: -16 }), ...(captionSide === 'right' ? { left: 0 } : { right: 0 }) }),
+                  : { width: 1, height: captionGap, ...(isBelow ? { top: -captionGap } : { bottom: -captionGap }), ...(captionSide === 'right' ? { left: 0 } : { right: 0 }) }),
               }}
             />
             <div className="text-[13px] font-bold tracking-wide text-desk-amber">{number}</div>

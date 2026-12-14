@@ -38,11 +38,12 @@ interface DeskObjectConfig {
   position: { top: string; left?: string; right?: string; width: string; height: string };
   rotate?: number;
   view: string;
-  /* Per-object hover motion, restored from the original desk scene - kept
-     distinct per object instead of one shared hover because that variety
-     (different lift heights, a bit of rotation on a couple of them) is
-     what made the scene feel hand-tuned rather than templated. */
-  hover: { y: number; scale: number; rotate?: number; duration: number };
+  /* The lift/scale themselves are now shared constants (OBJECT_HOVER_LIFT/
+     SCALE below) - too much per-object variety there is what made the
+     spotlight hover read as heavy. Rotation and timing still vary per
+     object, which is enough on its own to keep the resting float feeling
+     hand-placed rather than templated. */
+  hover: { rotate?: number; duration: number };
   tap: { scale: number; y?: number; duration?: number };
   floatDelay: number;
   /* Objects in the lower half of the scene point their tooltip upward
@@ -62,6 +63,13 @@ interface DeskObjectConfig {
      irregular) path. */
   spreadDirection: -1 | 0 | 1;
   maxSpreadPercent: number;
+  /* Sticky note sits almost directly beneath the laptop's trackpad - there
+     isn't 200px of clear desk on either side of it at its own height, the
+     way there is for the other 4 objects. Flagging it means its caption
+     sits entirely beside it (clearing both the laptop and the notepad)
+     instead of flush-anchored-and-extending-over, which is what every
+     other object uses. */
+  captionBeside?: boolean;
   /* Hover takeover: which laptop screen this object swipes in, and the
      editorial caption's own copy. Two objects (notepad and sticky) share
      the 'board' phase - the laptop only has 4 screens, and both are
@@ -100,7 +108,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Drag-and-drop tasks, synced live across your team',
     position: { top: '52%', left: '5%', width: '26%', height: '33.2%' },
     view: 'projects',
-    hover: { y: -15, scale: 1.05, duration: 0.6 },
+    hover: { duration: 0.6 },
     tap: { scale: 0.95 },
     floatDelay: 0,
     tooltipSide: 'above',
@@ -121,7 +129,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     position: { top: '14%', left: '12%', width: '15.6%', height: '23.4%' },
     rotate: 15,
     view: 'timer',
-    hover: { y: -12, scale: 1.08, rotate: 15, duration: 0.6 },
+    hover: { rotate: 15, duration: 0.6 },
     tap: { scale: 0.95 },
     floatDelay: 0.4,
     tooltipSide: 'below',
@@ -141,7 +149,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Ask for help with tasks, estimates and planning',
     position: { top: '17%', right: '16%', width: '9.8%', height: '14.6%' },
     view: 'ai',
-    hover: { y: -15, scale: 1.1, duration: 0.6 },
+    hover: { duration: 0.6 },
     tap: { scale: 0.9 },
     floatDelay: 0.8,
     tooltipSide: 'below',
@@ -161,7 +169,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Progress and focus time across your projects',
     position: { top: '45%', right: '11.5%', width: '18.9%', height: '28.3%' },
     view: 'analytics',
-    hover: { y: -25, scale: 1.02, duration: 0.8 },
+    hover: { duration: 0.8 },
     tap: { scale: 0.98, y: -20, duration: 0.2 },
     floatDelay: 1.2,
     tooltipSide: 'above',
@@ -181,7 +189,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     description: 'Jot down ideas before you lose them',
     position: { top: '83%', left: '30%', width: '6.5%', height: '9.8%' },
     view: 'notes',
-    hover: { y: -10, scale: 1.1, rotate: 5, duration: 0.5 },
+    hover: { rotate: 5, duration: 0.5 },
     tap: { scale: 0.9 },
     floatDelay: 1.6,
     tooltipSide: 'above',
@@ -192,6 +200,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     number: '05',
     headline: "Capture it before it's gone",
     shortcutKey: 'N',
+    captionBeside: true,
   },
 ];
 
@@ -244,20 +253,30 @@ function TraceLine({ object, stageWidth, spreadT }: { object: DeskObjectConfig; 
   );
 }
 
+// Subtle, uniform hover motion for every object - replaces the old
+// per-object lift/scale values, which varied enough (some lifted 25px and
+// scaled past 1.1x) to read as a heavy effect once combined with the
+// spotlight. Rotation and timing still vary per object (that's what made
+// the resting float feel hand-placed); the lift itself no longer does.
+const OBJECT_HOVER_LIFT = -4;
+const OBJECT_HOVER_SCALE = 1.03;
+
 function DeskObjectButton({
   object,
   onNavigate,
+  isDimmed,
   onHoverChange,
   parallax,
   spread,
 }: {
   object: DeskObjectConfig;
   onNavigate: (view: string) => void;
+  isDimmed: boolean;
   onHoverChange: (hovering: boolean) => void;
   parallax: { x: number; y: number };
   spread: { t: number; stageWidth: number };
 }) {
-  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey } = object;
+  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey, captionBeside } = object;
   const shouldReduceMotion = useReducedMotion();
   const isBelow = tooltipSide === 'below';
   // Which side of the object the caption grows into - always toward the
@@ -280,7 +299,7 @@ function DeskObjectButton({
       onFocus={activate}
       onBlur={deactivate}
       aria-label={`${label} - ${description}`}
-      className="group absolute cursor-pointer focus:outline-none hover:z-40 focus-visible:z-40"
+      className="group absolute z-[11] cursor-pointer focus:outline-none hover:z-40 focus-visible:z-40"
       style={{
         top: position.top,
         left: position.left,
@@ -299,19 +318,18 @@ function DeskObjectButton({
       <motion.div
         className="relative w-full h-full"
         initial={{ rotate }}
-        animate={
-          shouldReduceMotion
-            ? { rotate }
-            : { y: [0, -2, 0], rotate }
-        }
-        transition={
-          shouldReduceMotion
-            ? undefined
-            : { y: { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay } }
-        }
+        animate={{
+          rotate,
+          y: shouldReduceMotion ? 0 : [0, -2, 0],
+          filter: isDimmed ? 'brightness(0.65) blur(1px)' : 'brightness(1) blur(0px)',
+        }}
+        transition={{
+          y: shouldReduceMotion ? undefined : { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay },
+          filter: { duration: 0.3 },
+        }}
         whileHover={{
-          y: hover.y,
-          scale: hover.scale,
+          y: OBJECT_HOVER_LIFT,
+          scale: OBJECT_HOVER_SCALE,
           rotate: hover.rotate ?? rotate,
           transition: { duration: hover.duration, ease: EASE_DESK },
         }}
@@ -322,22 +340,19 @@ function DeskObjectButton({
           transition: { duration: tap.duration ?? 0.2, ease: EASE_DESK },
         }}
       >
-        {/* Warm light pool, like a desk lamp landing on the object - sits
-            behind it, only while hovered/focused. Bigger and softer than a
-            simple rim glow since it's standing in for the scene's own
-            dimming (everything else gets darker, this is the one thing
-            that gets brighter). */}
+        {/* Soft warm rim light, only while hovered/focused - low opacity,
+            tight to the object, not a big glowing pool. */}
         <motion.div
-          className="pointer-events-none absolute -inset-10 rounded-full"
-          style={{ background: 'radial-gradient(ellipse 55% 55% at center, rgba(245,200,140,0.4) 0%, rgba(232,168,85,0.22) 45%, transparent 72%)' }}
-          animate={{ opacity: active ? 1 : 0, scale: active ? 1 : 0.8 }}
-          transition={{ duration: 0.35, ease: EASE_DESK }}
+          className="pointer-events-none absolute -inset-3 rounded-full"
+          style={{ background: 'radial-gradient(ellipse 60% 60% at center, rgba(232,168,85,0.22) 0%, transparent 70%)' }}
+          animate={{ opacity: active ? 1 : 0 }}
+          transition={{ duration: 0.25 }}
         />
         <Image
           src={image}
           alt=""
           fill
-          className="object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)] group-focus-visible:drop-shadow-[0_10px_22px_rgba(232,168,85,0.45)]"
+          className="object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)] group-focus-visible:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)]"
           quality={90}
           sizes="(max-width: 1400px) 20vw, 280px"
         />
@@ -345,9 +360,13 @@ function DeskObjectButton({
       </motion.div>
 
       {/* Editorial caption - no card/box, just type, sitting in the open
-          desk space on whichever side (above/below, left/right) actually
-          has room for it. A 1px leader line ties it back to the object so
-          it still reads as "about this thing" even floating free. */}
+          desk space on whichever side (above/below) actually has room for
+          it. Text itself is always left-aligned/ragged-right (normal
+          reading flow) - only the block's own anchor edge (left vs right)
+          changes with which side of the stage the object is on, so it
+          grows toward the open space between the object and the laptop
+          without ever producing ragged-left text. A 1px leader line ties
+          it back to the object. */}
       <AnimatePresence>
         {active && (
           <motion.div
@@ -355,28 +374,55 @@ function DeskObjectButton({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: isBelow ? -8 : 8 }}
             transition={{ duration: shouldReduceMotion ? 0.15 : 0.4, ease: EASE_DESK }}
-            className="pointer-events-none absolute z-30"
+            className="pointer-events-none absolute z-30 text-left"
             style={{
-              ...(isBelow ? { top: '100%', marginTop: 20 } : { bottom: '100%', marginBottom: 20 }),
-              ...(captionSide === 'right' ? { left: 0, textAlign: 'left' } : { right: 0, textAlign: 'right' }),
+              // "Beside" (sticky) sits level with the object's own row,
+              // growing straight down from it, instead of above/below it -
+              // sticky is wedged right under the laptop and right next to
+              // notepad, so there's no clear strip directly above or below
+              // it, only to its side.
+              ...(captionBeside ? { top: 0 } : isBelow ? { top: '100%', marginTop: 20 } : { bottom: '100%', marginBottom: 20 }),
+              ...(captionBeside
+                ? (spreadDirection === -1 ? { right: '100%', marginRight: 16 } : { left: '100%', marginLeft: 16 })
+                : (captionSide === 'right' ? { left: 0 } : { right: 0 })),
               width: 'max-content',
-              maxWidth: 230,
+              maxWidth: 200,
             }}
           >
-            {/* Leader line - 1px, from the object's edge to the caption */}
-            <span
-              className="absolute bg-desk-line"
-              style={{
-                width: 1,
-                height: 20,
-                ...(isBelow ? { top: -20 } : { bottom: -20 }),
-                ...(captionSide === 'right' ? { left: 0 } : { right: 0 }),
-              }}
-            />
+            {/* Leader line - 1px, from the object's edge to the caption.
+                "Beside" objects (sticky) sit level with, not above/below,
+                their object, so their line is horizontal at the top of the
+                caption rather than a vertical tick. */}
+            {captionBeside ? (
+              <span
+                className="absolute bg-desk-line"
+                style={{
+                  width: 16,
+                  height: 1,
+                  top: 8,
+                  ...(spreadDirection === -1 ? { right: -16 } : { left: -16 }),
+                }}
+              />
+            ) : (
+              <span
+                className="absolute bg-desk-line"
+                style={{
+                  width: 1,
+                  height: 20,
+                  ...(isBelow ? { top: -20 } : { bottom: -20 }),
+                  ...(captionSide === 'right' ? { left: 0 } : { right: 0 }),
+                }}
+              />
+            )}
             <div className="text-[13px] font-bold tracking-wide text-desk-amber">{number}</div>
-            <div className={`mt-1 text-[19px] font-extrabold leading-tight text-desk-ink ${interTight.className}`}>{headline}</div>
-            <p className="mt-1.5 text-[13px] leading-snug text-desk-muted">{description}</p>
-            <div className="mt-2 flex items-center gap-2" style={{ justifyContent: captionSide === 'right' ? 'flex-start' : 'flex-end' }}>
+            {/* "Beside" captions (sticky) have far less vertical room to
+                work with than the rest - wedged between the laptop's
+                bottom edge and the viewport's own bottom edge - so this one
+                drops the muted description line and sizes the headline
+                down, rather than clipping off the bottom of the hero. */}
+            <div className={`mt-1 font-extrabold text-desk-ink ${interTight.className} ${captionBeside ? 'text-[22px] leading-[1.15]' : 'text-[32px] leading-[1.1]'}`}>{headline}</div>
+            {!captionBeside && <p className="mt-1.5 text-[13px] leading-snug text-desk-muted">{description}</p>}
+            <div className={`${captionBeside ? 'mt-1.5' : 'mt-2'} flex items-center gap-2`}>
               <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-desk-amber">
                 Open
                 <ArrowRight className="h-3 w-3" />
@@ -984,6 +1030,14 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               sizes="100vw"
             />
           </div>
+          {/* Same flat spotlight dim as the stage below, at the same
+              opacity/timing - otherwise the blurred edge and the sharp
+              photo would dim at different rates and the seam between them
+              would become visible every time an object is hovered. */}
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            style={{ backgroundColor: 'rgba(8,6,4,0.25)', opacity: hoveredObjectId ? 1 : 0 }}
+          />
         </div>
         <div className="absolute right-0 top-0 h-full overflow-hidden" style={{ width: '55%', filter: 'blur(50px)' }}>
           <div className="relative h-full w-full" style={{ transform: 'scaleX(24)', transformOrigin: 'right center' }}>
@@ -998,6 +1052,10 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               sizes="100vw"
             />
           </div>
+          <div
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
+            style={{ backgroundColor: 'rgba(8,6,4,0.25)', opacity: hoveredObjectId ? 1 : 0 }}
+          />
         </div>
 
         {/* The stage - sized to the photo's own unmodified 1536x1024 ratio
@@ -1081,23 +1139,24 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             }}
           />
 
-          {/* Spotlight dim - sits above the background photo and every
-              un-hovered object (z-index between their implicit "auto" stack
-              and the laptop's z-20), but below the laptop and below the
-              hovered object itself (which jumps to z-40 via the same
-              hover:/focus-visible: classes its button already had). A
-              plain dark layer + backdrop-blur achieves "the rest of the
-              scene dims and softens" without needing a mask cutout - the
-              hovered thing is simply drawn on top of this layer, not
-              behind a hole in it. */}
+          {/* Spotlight dim - darkens the background PHOTO only (the desk
+              surface and the laptop's own physical body are both baked into
+              those same pixels). No blur here on purpose: the laptop's body
+              is part of this photo too, and blurring it would detach the
+              laptop's (separately-rendered, always-sharp) screen content
+              from its now-fuzzy body. A fixed mask hole keeps the laptop's
+              whole silhouette - body and screen together - fully lit no
+              matter which object is hovered. The 5 desk objects are never
+              touched by this layer at all (they sit above it, z-[11]); each
+              dims/blurs itself individually below. */}
           <div
-            className="pointer-events-none absolute inset-0 transition-[opacity,backdrop-filter] duration-300"
+            className="pointer-events-none absolute inset-0 transition-opacity duration-300"
             style={{
               zIndex: 10,
-              backgroundColor: 'rgba(8,6,4,0.4)',
+              backgroundColor: 'rgba(8,6,4,0.25)',
               opacity: hoveredObjectId ? 1 : 0,
-              backdropFilter: hoveredObjectId && !shouldReduceMotion ? 'blur(5px)' : 'none',
-              WebkitBackdropFilter: hoveredObjectId && !shouldReduceMotion ? 'blur(5px)' : 'none',
+              maskImage: 'radial-gradient(ellipse 22% 32% at 48.9% 44%, transparent 0%, transparent 55%, black 100%)',
+              WebkitMaskImage: 'radial-gradient(ellipse 22% 32% at 48.9% 44%, transparent 0%, transparent 55%, black 100%)',
             }}
           />
 
@@ -1106,6 +1165,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               key={object.id}
               object={object}
               onNavigate={onNavigate}
+              isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
               onHoverChange={hovering => setHoveredObjectId(hovering ? object.id : null)}
               parallax={parallax}
               spread={spread}

@@ -5,9 +5,21 @@ import { motion } from 'framer-motion';
 import { CheckCircle2, MessageSquare, Clock } from 'lucide-react';
 import { THEME } from './theme';
 
-const BARS = [0.4, 0.65, 0.5, 0.8, 0.6, 0.9, 0.75];
-const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const BAR_MAX_HEIGHT = 34;
+// Real, varied day-to-day counts rather than evenly-close fractions - at a
+// glance the chart should read as actual data, not a flat row of similar
+// blocks.
+const BAR_DATA = [
+  { day: 'Mon', value: 3 },
+  { day: 'Tue', value: 7 },
+  { day: 'Wed', value: 5 },
+  { day: 'Thu', value: 9 },
+  { day: 'Fri', value: 6 },
+  { day: 'Sat', value: 2 },
+  { day: 'Sun', value: 4 },
+];
+const BAR_MAX_VALUE = Math.max(...BAR_DATA.map(d => d.value));
+const BAR_MAX_HEIGHT = 48;
+const BAR_WIDTH = 10;
 
 const KPIS = [
   { label: 'Completion rate', target: 72, suffix: '%', delta: '+4% this week' },
@@ -69,26 +81,33 @@ export default function AnalyticsScreen({ active }: { active: boolean }) {
         </div>
 
         <div className="p-2.5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, borderRadius: 8, boxShadow: '0 2px 6px rgba(26,26,26,0.06)' }}>
-          <div className="mb-1 text-[13px]" style={{ color: THEME.muted }}>Tasks completed this week</div>
+          <div className="mb-1.5 text-[13px]" style={{ color: THEME.muted }}>Tasks completed this week</div>
           {/* Each bar needs its OWN fixed (non-percentage) height to scale
               from - a flex column with no explicit height has zero natural
               size, so an earlier version's scaleY had nothing to scale and
-              every bar rendered invisible regardless of its target value. */}
-          <div className="flex items-end gap-3" style={{ height: BAR_MAX_HEIGHT }}>
-            {BARS.map((h, i) => (
-              <motion.div
-                key={i}
-                className="flex-1 rounded-t-md"
-                style={{ height: BAR_MAX_HEIGHT, background: THEME.amber, transformOrigin: 'bottom' }}
-                initial={{ scaleY: 0 }}
-                animate={{ scaleY: active ? h : 0 }}
-                transition={{ delay: i * 0.06, duration: 0.6, ease: 'easeOut' }}
-              />
+              every bar rendered invisible regardless of its target value.
+              Each day gets its own flex-1 column so the bars stay evenly
+              spaced edge to edge, but the bar itself is a fixed narrow
+              width centered in that column - that's what gives "thin bars
+              with gaps" instead of solid flex-1 blocks touching each other. */}
+          <div className="flex items-end" style={{ height: BAR_MAX_HEIGHT }}>
+            {BAR_DATA.map((d, i) => (
+              <div key={d.day} className="flex flex-1 items-end justify-center">
+                <motion.div
+                  className="rounded-t-full"
+                  style={{ width: BAR_WIDTH, height: BAR_MAX_HEIGHT, background: THEME.amber, transformOrigin: 'bottom' }}
+                  initial={{ scaleY: 0 }}
+                  animate={{ scaleY: active ? d.value / BAR_MAX_VALUE : 0 }}
+                  transition={{ delay: i * 0.08, duration: 0.6, ease: 'easeOut' }}
+                />
+              </div>
             ))}
           </div>
-          <div className="mt-1 flex gap-3">
-            {DAYS.map(d => (
-              <span key={d} className="flex-1 text-center text-[12px]" style={{ color: THEME.muted }}>{d}</span>
+          {/* Light baseline - a thin axis line the bars visually sit on */}
+          <div className="mt-1" style={{ height: 1, background: THEME.line }} />
+          <div className="mt-1 flex">
+            {BAR_DATA.map(d => (
+              <span key={d.day} className="flex-1 text-center text-[12px]" style={{ color: THEME.muted }}>{d.day}</span>
             ))}
           </div>
         </div>

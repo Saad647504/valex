@@ -142,7 +142,7 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     id: 'notepad',
     image: notepad,
     icon: LayoutGrid,
-    label: 'Kanban Board',
+    label: 'Project Board',
     description: 'Drag-and-drop tasks, synced live across your team',
     position: { top: '52%', left: '5%', width: '26%', height: '33.2%' },
     view: 'projects',
@@ -212,7 +212,10 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     maxSpreadPercent: 4.5,
     phase: 'ai',
     number: '03',
-    headline: "Let AI handle the busywork",
+    // One line, not two - this caption sits close enough to the header
+    // that the extra line height from wrapping pushed its top above it at
+    // shorter/laptop-sized viewports (1366x768 and similar).
+    headline: 'Let AI handle it',
     shortcutKey: 'I',
   },
   {
@@ -230,19 +233,20 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     parallaxDepth: 3,
     spreadDirection: 1,
     maxSpreadPercent: 4.5,
-    // Coffee sits only ~111px above tablet - the full-size headline's two
-    // wrapped lines are tall enough to dip into coffee's own bottom edge.
-    captionHeadlineSize: 18,
     phase: 'analytics',
     number: '04',
-    headline: 'See where time really goes',
+    // Coffee sits only ~111px above tablet - "See where time really goes"
+    // wrapped to 2 lines at the shared caption size, tall enough to dip
+    // into coffee's own bottom edge. One line keeps every caption's font
+    // identical while still clearing it.
+    headline: 'Track your time',
     shortcutKey: 'A',
   },
   {
     id: 'sticky',
     image: stickynote,
     icon: StickyNote,
-    label: 'Quick Notes',
+    label: 'Notes',
     description: 'Jot down ideas before you lose them',
     // On the desk, between the notepad and the laptop - clear of the
     // photo's own front desk-edge line (which the old bottom-of-frame spot
@@ -259,15 +263,14 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     maxSpreadPercent: 2,
     phase: 'board',
     number: '05',
-    headline: "Capture it before it's gone",
+    // Short enough to stay on one line at the shared caption size - the
+    // full "Capture it before it's gone" wrapped to 2 lines, and that
+    // extra height is what ran past the pinch point between headphones
+    // and the notepad onto the notepad's own top edge. One line keeps
+    // every caption's font/layout identical while still fitting here.
+    headline: 'Quick capture',
     shortcutKey: 'N',
     captionBeside: true,
-    // The full-size headline's height alone (two lines at 26px) is enough
-    // to run past the bottom of the pinch point between headphones and the
-    // notepad, dipping onto the notepad's own top edge - shrinking it to
-    // one size down is what the "shrink the headline if needed" rule above
-    // is for, and is enough on its own to clear both neighbors.
-    captionHeadlineSize: 20,
     captionMaxWidth: 150,
   },
 ];

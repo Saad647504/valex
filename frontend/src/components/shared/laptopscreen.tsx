@@ -53,6 +53,10 @@ interface LaptopScreenProps {
      it (back to undefined) resumes the normal cycle from wherever it
      left off. */
   forcedPhase?: Phase | null;
+  /* Stops the auto-cycle timer and the current screen's own internal loop
+     while the hero is scrolled out of view or a transition is running over
+     it - otherwise this keeps animating forever, off-screen, for no one. */
+  paused?: boolean;
 }
 
 const SWIPE_VARIANTS = {
@@ -68,7 +72,7 @@ const SWIPE_VARIANTS = {
   },
 };
 
-export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScreenProps) {
+export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = false }: LaptopScreenProps) {
   const shouldReduceMotion = useReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [matrix, setMatrix] = useState<string | null>(null);
@@ -131,7 +135,7 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScree
   }, [phase]);
 
   useEffect(() => {
-    if (shouldReduceMotion || phase === 'boot' || phase === 'welcome' || hovered || forcedPhase) return;
+    if (shouldReduceMotion || paused || phase === 'boot' || phase === 'welcome' || hovered || forcedPhase) return;
     const timer = setTimeout(() => {
       setCycleIndex(prev => {
         const next = (prev + 1) % CYCLE.length;
@@ -140,7 +144,7 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScree
       });
     }, CYCLE_MS);
     return () => clearTimeout(timer);
-  }, [phase, cycleIndex, hovered, shouldReduceMotion, forcedPhase]);
+  }, [phase, cycleIndex, hovered, shouldReduceMotion, forcedPhase, paused]);
 
   // The takeover itself - swipes straight to the forced phase the instant
   // an object is hovered, and lets the effect above resume the normal
@@ -156,14 +160,14 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase }: LaptopScree
 
   const renderScreen = useCallback((p: Phase) => {
     switch (p) {
-      case 'welcome': return <WelcomeScreen active={phase === 'welcome'} />;
-      case 'board': return <KanbanScreen active={phase === 'board' && !shouldReduceMotion} />;
-      case 'timer': return <TimerScreen active={phase === 'timer'} />;
-      case 'analytics': return <AnalyticsScreen active={phase === 'analytics'} />;
-      case 'ai': return <AiScreen active={phase === 'ai'} />;
+      case 'welcome': return <WelcomeScreen active={phase === 'welcome' && !paused} />;
+      case 'board': return <KanbanScreen active={phase === 'board' && !shouldReduceMotion && !paused} />;
+      case 'timer': return <TimerScreen active={phase === 'timer' && !paused} />;
+      case 'analytics': return <AnalyticsScreen active={phase === 'analytics' && !paused} />;
+      case 'ai': return <AiScreen active={phase === 'ai' && !paused} />;
       default: return null;
     }
-  }, [phase, shouldReduceMotion]);
+  }, [phase, shouldReduceMotion, paused]);
 
   return (
     <div

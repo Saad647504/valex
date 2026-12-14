@@ -42,49 +42,9 @@ function SectionNumber({ n }: { n: string }) {
   return <div className="text-xs font-semibold tracking-widest text-muted uppercase mb-3">{n}</div>;
 }
 
-// A small static mockup built from the same tokens as the real board - not a
-// generic illustration, and not a fake screenshot claiming to be something
-// it isn't.
-function BoardPreview() {
-  const columns = [
-    { name: 'To Do', tile: 'bg-pastel-lavender', tasks: ['Design the onboarding flow', 'Write release notes'] },
-    { name: 'In Progress', tile: 'bg-pastel-yellow', tasks: ['Fix mobile nav overflow'] },
-    { name: 'Done', tile: 'bg-pastel-mint', tasks: ['Ship v1.2', 'Migrate database'] },
-  ];
-  return (
-    <div className="rounded-card border border-line bg-bg p-4 sm:p-6">
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {columns.map(col => (
-          <div key={col.name} className="rounded-card border border-line bg-surface p-3">
-            <div className="flex items-center gap-2 mb-3">
-              <span className={`h-4 w-4 rounded-btn ${col.tile}`} />
-              <span className="text-xs font-semibold text-ink">{col.name}</span>
-            </div>
-            <div className="space-y-2">
-              {col.tasks.map(t => (
-                <div key={t} className="rounded-btn border border-line bg-bg px-2.5 py-2 text-xs text-ink">{t}</div>
-              ))}
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export default function LandingSections({ onNavigate }: LandingSectionsProps) {
   return (
     <main className="bg-bg">
-      {/* b. Real-time Kanban */}
-      <section id="features" className="max-w-6xl mx-auto px-6 py-16 md:py-24">
-        <Reveal>
-          <SectionNumber n="01" />
-          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-3">Real-time. No refresh.</h2>
-          <p className="text-muted mb-8 max-w-xl">Move a task and every teammate looking at the board sees it move too, over the same connection, not on their next page load.</p>
-          <BoardPreview />
-        </Reveal>
-      </section>
-
       {/* c. Focus timer + Notes */}
       <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>

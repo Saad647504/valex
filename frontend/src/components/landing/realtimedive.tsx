@@ -488,10 +488,15 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
     return () => { window.removeEventListener('scroll', onScroll); clearTimeout(timer); };
   }, [scrollYProgress]);
 
-  // will-change only while the transition is actually mid-progress, bound
-  // directly into style as a MotionValue - framer writes it straight to the
-  // DOM on change, not through React, so this never causes a re-render.
-  const willChange = useTransform(p, v => (v > 0.001 && v < 0.999 ? 'transform, opacity' : 'auto'));
+  // will-change scoped per-layer to its own active phase (plus a small
+  // buffer), not one blanket value spanning the whole 0-1 range - each of
+  // these three layers was otherwise holding its own dedicated GPU
+  // compositing layer for the ENTIRE transition, including the ~60% of it
+  // where that specific layer isn't even changing. Still bound directly
+  // into style as a MotionValue, so none of this causes a React re-render.
+  const darkWillChange = useTransform(p, v => (v > 0.001 && v < 0.42 ? 'opacity' : 'auto'));
+  const circleWillChange = useTransform(p, v => (v > 0.38 && v < 0.87 ? 'transform, opacity' : 'auto'));
+  const contentWillChange = useTransform(p, v => (v > 0.83 && v < 0.999 ? 'transform, opacity' : 'auto'));
 
   // Phase 1 (0 -> 0.4): the room goes dark. Opacity only; the mask hole
   // itself is a static property (computed once per measurement, not
@@ -517,6 +522,13 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
   const viewportDiagonal = viewport.w > 0 ? Math.sqrt(viewport.w ** 2 + viewport.h ** 2) : 0;
   const circleTargetScale = circleBase > 0 ? viewportDiagonal / circleBase : 1;
   const circleScale = useTransform(p, [0.4, 0.85], [1, circleTargetScale]);
+  // Hard gate, not just a clamped scale: `scale` at p<=0.4 is 1 (screen
+  // size), not 0, so without this the circle would sit fully opaque and
+  // screen-sized at rest - correct in isolation, but a measurement race
+  // (rect briefly wrong before/during hydration) could size it very
+  // differently. Opacity 0 below 0.4 means nothing is visible regardless
+  // of what `scale`/`circleBase` happen to read before that point.
+  const circleOpacity = useTransform(p, latest => (latest > 0.4 ? 1 : 0));
   const circleCenterX = rect ? rect.left + rect.width / 2 : 0;
   const circleCenterY = rect ? rect.top + rect.height / 2 : 0;
 
@@ -537,37 +549,43 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
             for compositor time. */}
         {cloneElement(childElement, { paused: transitionActive })}
 
-        {/* Phase 1 - lights out */}
+        {/* Phase 1 - lights out. Explicit z-index (well below the hero's
+            own header at z-40) so the nav is never ambiguous about sitting
+            on top of these layers, regardless of stacking contexts any of
+            them pick up from `will-change`/`transform`. */}
         <motion.div
           className="pointer-events-none absolute inset-0"
-          style={{ opacity: darkOpacity, background: '#000', willChange, ...maskStyle }}
+          style={{ zIndex: 20, opacity: darkOpacity, background: '#000', willChange: darkWillChange, ...maskStyle }}
         />
 
-        {/* Phase 2 - the glow opens */}
+        {/* Phase 2 - the glow opens. Invisible (opacity 0) until the
+            circle's own gate fires past 0.4 - see circleOpacity above. */}
         {circleBase > 0 && (
           <motion.div
             className="pointer-events-none absolute rounded-full"
             style={{
+              zIndex: 21,
               left: circleCenterX - circleBase / 2,
               top: circleCenterY - circleBase / 2,
               width: circleBase,
               height: circleBase,
               background: '#f4f0e8',
+              opacity: circleOpacity,
               scale: circleScale,
-              willChange,
+              willChange: circleWillChange,
             }}
           />
         )}
 
         {/* Phase 3 - section 01 content, mounted from the start (just
             invisible until 0.85) so there's no mount pop mid-transition. */}
-        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        <motion.div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 22, willChange: contentWillChange }}>
           <Section01Content
             active={false}
             headlineMotion={{ opacity: headlineOpacity, y: headlineY }}
             restMotion={{ opacity: restOpacity, y: restY }}
           />
-        </div>
+        </motion.div>
       </div>
     </section>
   );

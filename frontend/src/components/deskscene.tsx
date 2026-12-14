@@ -63,20 +63,29 @@ interface DeskObjectConfig {
      irregular) path. */
   spreadDirection: -1 | 0 | 1;
   maxSpreadPercent: number;
-  /* Notepad and sticky both sit in the crowded left/lower-left cluster,
-     where there's no local strip of open desk big enough for a full
-     caption without crossing into the laptop or a neighboring object.
-     Flagging them routes their caption to a single shared slot of open
-     desk on the right side of the scene instead (rendered once at the
-     DeskScene level, not inside the button), with a leader line crossing
-     the whole scene back to whichever of the two is actually hovered. */
-  captionRemote?: boolean;
-  /* Headphones' caption grows into the same gap the repositioned sticky
-     note now shares with it (between it and the laptop/notepad) - at full
-     caption height (headline + description) it doesn't fit above notepad
-     regardless of width, so it drops the description and sizes the
-     headline down, the same way the "remote" captions do. */
-  captionCondensed?: boolean;
+  /* Sticky sits in a genuine pinch point - headphones above, notepad
+     below, the laptop to its right - with no strip directly above/below
+     it tall enough for a caption. Flagging it anchors the caption level
+     with sticky's own row instead, growing sideways into the one
+     direction that actually has room (away from the laptop), rather than
+     above/below it. */
+  captionBeside?: boolean;
+  /* Per-object escape hatches from the generic side/width rules below -
+     only set when an object's immediate neighbor is close enough that the
+     generic rule would run the caption straight into it. captionAnchor
+     overrides the spreadDirection-derived growth direction (which side of
+     the object's own box the caption grows away from); captionMaxWidth
+     narrows the caption so it stops short of a neighbor instead of running
+     past it; captionHeadlineSize shrinks the headline text itself for the
+     tightest spots. */
+  captionAnchor?: 'left' | 'right';
+  captionMaxWidth?: number;
+  captionHeadlineSize?: number;
+  /* Extra px pulled back from the anchor edge - for when the object's own
+     bounding box already overlaps a neighbor's in that direction (their
+     boxes are closer together than either object's own visible pixels),
+     so anchoring flush to the box edge isn't enough on its own. */
+  captionEdgeInset?: number;
   /* Hover takeover: which laptop screen this object swipes in, and the
      editorial caption's own copy. Two objects (notepad and sticky) share
      the 'board' phase - the laptop only has 4 screens, and both are
@@ -95,14 +104,6 @@ const EASE_DESK: [number, number, number, number] = [0.23, 1, 0.32, 1];
 // 27.2%) exactly, since the trace line below needs to always point at it
 // regardless of where the hovered object itself has drifted to.
 const LAPTOP_CENTER_FRAC = { x: 0.33 + 0.318 / 2, y: 0.176 + 0.272 / 2 };
-
-// The one shared landing spot for "remote" captions (notepad, sticky) -
-// the open strip of bare desk between the coffee cup (ends ~31.6%) and the
-// tablet (starts 45%), clear of the laptop (ends 64.8%) and the photo's
-// own right desk-edge line (which only closes in past ~86% at this
-// height). Only one remote caption is ever shown at a time, so both
-// objects can safely share it.
-const REMOTE_CAPTION_TARGET_FRAC = { left: 0.66, top: 0.33 };
 
 // Shared by the sharp photo AND its own hover-dim layer - the dim has to
 // fade out over exactly the same zone the photo itself fades into the
@@ -142,7 +143,6 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     number: '01',
     headline: 'Plan the whole sprint',
     shortcutKey: 'B',
-    captionRemote: true,
   },
   {
     id: 'headphones',
@@ -160,11 +160,19 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     parallaxDepth: 7,
     spreadDirection: -1,
     maxSpreadPercent: 5,
+    // The generic rule grows this caption rightward (toward the laptop),
+    // which runs straight into the sticky note sitting just below-right of
+    // headphones. Anchoring it to headphones' own right edge and growing
+    // left instead keeps it under headphones' own column - but headphones'
+    // own bounding box already overlaps sticky's by ~20px (their real
+    // pixels don't touch, just the boxes), so flush-to-edge still isn't
+    // enough; the inset pulls the whole caption another 50px clear.
+    captionAnchor: 'left',
+    captionEdgeInset: 50,
     phase: 'timer',
     number: '02',
     headline: 'Stay in the zone',
     shortcutKey: 'F',
-    captionCondensed: true,
   },
   {
     id: 'coffee',
@@ -177,7 +185,11 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     hover: { duration: 0.6 },
     tap: { scale: 0.9 },
     floatDelay: 0.8,
-    tooltipSide: 'below',
+    // 'below' used to run this caption's bottom edge straight into the
+    // tablet, which sits just below-left of the coffee cup. There's plenty
+    // of headroom above the cup (it already sits near the photo's own top
+    // edge), so 'above' moves the caption into open space instead.
+    tooltipSide: 'above',
     parallaxDepth: 8,
     spreadDirection: 1,
     maxSpreadPercent: 4.5,
@@ -201,6 +213,9 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     parallaxDepth: 3,
     spreadDirection: 1,
     maxSpreadPercent: 4.5,
+    // Coffee sits only ~111px above tablet - the full-size headline's two
+    // wrapped lines are tall enough to dip into coffee's own bottom edge.
+    captionHeadlineSize: 18,
     phase: 'analytics',
     number: '04',
     headline: 'See where time really goes',
@@ -229,7 +244,14 @@ const DESK_OBJECTS: DeskObjectConfig[] = [
     number: '05',
     headline: "Capture it before it's gone",
     shortcutKey: 'N',
-    captionRemote: true,
+    captionBeside: true,
+    // The full-size headline's height alone (two lines at 26px) is enough
+    // to run past the bottom of the pinch point between headphones and the
+    // notepad, dipping onto the notepad's own top edge - shrinking it to
+    // one size down is what the "shrink the headline if needed" rule above
+    // is for, and is enough on its own to clear both neighbors.
+    captionHeadlineSize: 20,
+    captionMaxWidth: 150,
   },
 ];
 
@@ -293,68 +315,6 @@ function TraceLine({ object, stageWidth, spreadT }: { object: DeskObjectConfig; 
   );
 }
 
-// A persistent (not one-shot, unlike the trace) line from a "remote" object
-// (notepad, sticky) across the scene to its caption's shared landing spot -
-// stays visible the whole time the caption is up, since without it there'd
-// be no visual link at all between a caption and an object that far away
-// from it.
-function RemoteCaptionLine({ object, stageWidth, spreadT }: { object: DeskObjectConfig; stageWidth: number; spreadT: number }) {
-  const stageHeight = stageWidth / 1.5;
-  const { x: x1, y: y1 } = getObjectCenterPx(object, stageWidth, spreadT);
-  const x2 = REMOTE_CAPTION_TARGET_FRAC.left * stageWidth;
-  const y2 = REMOTE_CAPTION_TARGET_FRAC.top * stageHeight + 10;
-
-  return (
-    <motion.svg
-      className="pointer-events-none absolute inset-0"
-      style={{ zIndex: 25 }}
-      width="100%"
-      height="100%"
-      viewBox={`0 0 ${stageWidth} ${stageHeight}`}
-      preserveAspectRatio="none"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.3 }}
-    >
-      <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="rgba(120,108,96,0.5)" strokeWidth={1} />
-    </motion.svg>
-  );
-}
-
-// The one caption shared by notepad and sticky (see captionRemote on
-// DeskObjectConfig) - rendered once at the scene level rather than inside
-// either object's own button, since its position has nothing to do with
-// either object's own box.
-function RemoteCaption({ object, stageWidth }: { object: DeskObjectConfig; stageWidth: number }) {
-  const shouldReduceMotion = useReducedMotion();
-  const left = REMOTE_CAPTION_TARGET_FRAC.left * stageWidth;
-  const top = REMOTE_CAPTION_TARGET_FRAC.top * (stageWidth / 1.5);
-
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 8 }}
-      transition={{ duration: shouldReduceMotion ? 0.15 : 0.4, ease: EASE_DESK }}
-      className="pointer-events-none absolute z-30 text-left"
-      style={{ left, top, width: 'max-content', maxWidth: 200 }}
-    >
-      <div className="text-[13px] font-bold tracking-wide text-desk-amber">{object.number}</div>
-      <div className={`mt-1 text-[22px] font-extrabold leading-[1.15] text-desk-ink ${interTight.className}`}>{object.headline}</div>
-      <div className="mt-1.5 flex items-center gap-2">
-        <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-desk-amber">
-          Open
-          <ArrowRight className="h-3 w-3" />
-        </span>
-        <kbd className="rounded-[4px] border border-desk-line bg-desk-surface px-1.5 py-0.5 text-[10px] font-bold text-desk-muted">
-          {object.shortcutKey}
-        </kbd>
-      </div>
-    </motion.div>
-  );
-}
-
 // Subtle, uniform hover motion for every object - replaces the old
 // per-object lift/scale values, which varied enough (some lifted 25px and
 // scaled past 1.1x) to read as a heavy effect once combined with the
@@ -378,14 +338,14 @@ function DeskObjectButton({
   parallax: { x: number; y: number };
   spread: { t: number; stageWidth: number };
 }) {
-  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey, captionRemote, captionCondensed } = object;
+  const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey, captionBeside, captionAnchor, captionMaxWidth = 200, captionHeadlineSize = 26, captionEdgeInset = 0 } = object;
   const shouldReduceMotion = useReducedMotion();
   const isBelow = tooltipSide === 'below';
-  // Which side of the object the caption grows into - always toward the
-  // open desk space between this object and the laptop, never toward the
-  // scene's own outer edge (where there's nothing to grow into once the
-  // object itself has drifted outward on a wide screen).
-  const captionSide: 'left' | 'right' = spreadDirection === -1 ? 'right' : 'left';
+  // Which side of the object the caption grows into - toward the open desk
+  // space between this object and the laptop by default, except where a
+  // neighbor sits close enough on that side that an explicit captionAnchor
+  // override is needed instead (see headphones).
+  const captionSide: 'left' | 'right' = captionAnchor ?? (spreadDirection === -1 ? 'right' : 'left');
   const [active, setActive] = useState(false);
   const spreadOffsetPx = spreadDirection * (maxSpreadPercent / 100) * spread.stageWidth * spread.t;
 
@@ -461,20 +421,18 @@ function DeskObjectButton({
         <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
       </motion.div>
 
-      {/* Editorial caption - no card/box, just type, sitting in the open
-          desk space on whichever side (above/below) actually has room for
-          it. Text is always left-aligned/ragged-right (normal reading
-          flow) - only the block's own anchor edge (left vs right) changes
-          with which side of the stage the object is on, so it grows
-          toward the open space between the object and the laptop without
-          ever producing ragged-left text. A 1px leader line ties it back
-          to the object.
-          Notepad and sticky (captionRemote) skip this entirely - their
-          cluster of the scene has no open strip big enough for it, so
-          their caption is rendered once, elsewhere, by RemoteCaption at
-          the DeskScene level instead. */}
+      {/* Editorial caption - no card/box, just type, sitting next to the
+          object on whichever side actually has room for it. Every
+          object's caption uses the exact same type scale and layout
+          (number, headline, Open + shortcut row - no separate description
+          line, which is what let coffee/tablet's captions run noticeably
+          bigger than headphones/sticky's before) so they read as one
+          consistent system instead of a few different card sizes.
+          "Beside" (sticky) sits level with the object's own row and grows
+          sideways instead of above/below it - the one spot it's not
+          pinched between a neighbor in either vertical direction. */}
       <AnimatePresence>
-        {active && !captionRemote && (
+        {active && (
           <motion.div
             initial={{ opacity: 0, y: isBelow ? -8 : 8 }}
             animate={{ opacity: 1, y: 0 }}
@@ -482,30 +440,36 @@ function DeskObjectButton({
             transition={{ duration: shouldReduceMotion ? 0.15 : 0.4, ease: EASE_DESK }}
             className="pointer-events-none absolute z-30 text-left"
             style={{
-              ...(isBelow ? { top: '100%', marginTop: captionCondensed ? 12 : 20 } : { bottom: '100%', marginBottom: 20 }),
-              ...(captionSide === 'right' ? { left: 0 } : { right: 0 }),
+              // "Beside" is vertically centered on the object's own row via
+              // top:0 + bottom:0 + auto margins (the standard centering
+              // trick for an absolutely positioned, auto-height box) instead
+              // of top:0 alone, which let the headline's full height run
+              // past the row and dip onto the notepad sitting just below.
+              // Framer's own enter/exit slide still applies on top of this
+              // via `transform` (a paint-only offset that doesn't affect
+              // this layout-based centering), so the two don't conflict.
+              ...(captionBeside
+                ? { top: 0, bottom: 0, marginTop: 'auto', marginBottom: 'auto' }
+                : isBelow ? { top: '100%', marginTop: 16 } : { bottom: '100%', marginBottom: 16 }),
+              ...(captionBeside
+                ? (spreadDirection === -1 ? { right: '100%', marginRight: 16 } : { left: '100%', marginLeft: 16 })
+                : (captionSide === 'right' ? { left: 0 } : { right: 0, marginRight: captionEdgeInset })),
               width: 'max-content',
-              // Headphones' caption grows right into the same gap the
-              // sticky note now sits in (between it and the laptop) -
-              // narrower here so it stops short of the sticky note instead
-              // of running into it.
-              maxWidth: object.id === 'headphones' ? 140 : 200,
+              maxWidth: captionMaxWidth,
             }}
           >
             {/* Leader line - 1px, from the object's edge to the caption */}
             <span
               className="absolute bg-desk-line"
               style={{
-                width: 1,
-                height: isBelow ? (captionCondensed ? 12 : 20) : 20,
-                ...(isBelow ? { top: -(captionCondensed ? 12 : 20) } : { bottom: -20 }),
-                ...(captionSide === 'right' ? { left: 0 } : { right: 0 }),
+                ...(captionBeside
+                  ? { width: 16, height: 1, top: '50%', marginTop: -0.5, ...(spreadDirection === -1 ? { right: -16 } : { left: -16 }) }
+                  : { width: 1, height: 16, ...(isBelow ? { top: -16 } : { bottom: -16 }), ...(captionSide === 'right' ? { left: 0 } : { right: 0 }) }),
               }}
             />
             <div className="text-[13px] font-bold tracking-wide text-desk-amber">{number}</div>
-            <div className={`mt-1 font-extrabold text-desk-ink ${interTight.className} ${captionCondensed ? 'text-[22px] leading-[1.15]' : 'text-[32px] leading-[1.1]'}`}>{headline}</div>
-            {!captionCondensed && <p className="mt-1.5 text-[13px] leading-snug text-desk-muted">{description}</p>}
-            <div className={`${captionCondensed ? 'mt-1.5' : 'mt-2'} flex items-center gap-2`}>
+            <div className={`mt-1 font-extrabold leading-[1.2] text-desk-ink ${interTight.className}`} style={{ fontSize: captionHeadlineSize }}>{headline}</div>
+            <div className="mt-2 flex items-center gap-2">
               <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-desk-amber">
                 Open
                 <ArrowRight className="h-3 w-3" />
@@ -1282,20 +1246,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           <AnimatePresence>
             {hoveredObject && !shouldReduceMotion && spread.stageWidth > 0 && (
               <TraceLine key={hoveredObject.id} object={hoveredObject} stageWidth={spread.stageWidth} spreadT={spread.t} />
-            )}
-          </AnimatePresence>
-
-          {/* Remote caption - the single shared slot notepad and sticky's
-              captions land in (see captionRemote), plus the line crossing
-              the scene back to whichever of the two is actually hovered. */}
-          <AnimatePresence>
-            {hoveredObject?.captionRemote && spread.stageWidth > 0 && (
-              <RemoteCaptionLine key={`${hoveredObject.id}-line`} object={hoveredObject} stageWidth={spread.stageWidth} spreadT={spread.t} />
-            )}
-          </AnimatePresence>
-          <AnimatePresence>
-            {hoveredObject?.captionRemote && spread.stageWidth > 0 && (
-              <RemoteCaption key={`${hoveredObject.id}-caption`} object={hoveredObject} stageWidth={spread.stageWidth} />
             )}
           </AnimatePresence>
 

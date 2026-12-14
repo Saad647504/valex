@@ -23,6 +23,12 @@ import TeamMembersPopover from '@/components/team/teammemberspopover';
 interface DeskSceneProps {
   onNavigate: (view: string) => void;
   isLoggedIn?: boolean;
+  /* True while the scroll-driven dive (landing/realtimedive.tsx) is
+     mid-transition over this same hero - suspends the continuous
+     mousemove-parallax and idle float loops so they aren't competing with
+     the dive's own transforms for compositor time. Nothing about the
+     hero's rest-state look changes; it just stops moving on its own. */
+  paused?: boolean;
 }
 
 interface DeskObjectConfig {
@@ -351,6 +357,7 @@ function DeskObjectButton({
   parallax,
   spread,
   discoveryActive,
+  paused,
 }: {
   object: DeskObjectConfig;
   onNavigate: (view: string) => void;
@@ -359,6 +366,7 @@ function DeskObjectButton({
   parallax: { x: number; y: number };
   spread: { t: number; stageWidth: number };
   discoveryActive: boolean;
+  paused: boolean;
 }) {
   const { image, label, description, position, rotate = 0, hover, tap, floatDelay, tooltipSide, parallaxDepth, spreadDirection, maxSpreadPercent, number, headline, shortcutKey, captionBeside, captionAnchor, captionMaxWidth = 200, captionHeadlineSize = 26, captionEdgeInset = 0, captionGap = 16 } = object;
   const shouldReduceMotion = useReducedMotion();
@@ -408,7 +416,7 @@ function DeskObjectButton({
           // lift, then hands it back - the float loop restarting from its
           // own first frame on handoff reads as a natural settle, not a
           // glitch, since it's such a small/slow motion to begin with.
-          y: discoveryActive ? DISCOVERY_LIFT : (shouldReduceMotion ? 0 : [0, -2, 0]),
+          y: discoveryActive ? DISCOVERY_LIFT : (shouldReduceMotion || paused ? 0 : [0, -2, 0]),
           filter: isDimmed ? 'brightness(0.65) blur(1px)' : 'brightness(1) blur(0px)',
         }}
         transition={{
@@ -581,7 +589,7 @@ function DeskObjectCard({
   );
 }
 
-export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneProps) {
+export default function DeskScene({ onNavigate, isLoggedIn = false, paused = false }: DeskSceneProps) {
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showTeamPopover, setShowTeamPopover] = useState(false);
@@ -692,7 +700,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
   }, [onNavigate]);
 
   const handleSceneMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (shouldReduceMotion) return;
+    if (shouldReduceMotion || paused) return;
     const rect = e.currentTarget.getBoundingClientRect();
     setParallax({
       x: (e.clientX - rect.left) / rect.width - 0.5,
@@ -1222,6 +1230,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               source photo's pixels. The content inside maps onto its exact
               4 corners via a computed matrix3d. */}
           <div
+            data-laptop-screen-anchor
             className="absolute z-20"
             style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
           >
@@ -1317,6 +1326,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               parallax={parallax}
               spread={spread}
               discoveryActive={discoveryHighlightId === object.id}
+              paused={paused}
             />
           ))}
 

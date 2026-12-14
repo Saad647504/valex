@@ -1,277 +1,406 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { motion, useScroll, useTransform, useMotionValueEvent, useReducedMotion, MotionValue } from 'framer-motion';
-import { MousePointer2 } from 'lucide-react';
+import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
+import { motion, useScroll, useTransform, useSpring, useMotionValueEvent, useReducedMotion, MotionValue } from 'framer-motion';
+import { MousePointer2, MessageSquare } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
+const LOOP_SECONDS = 5;
 
-// Scroll-progress breakpoints for the whole pinned sequence (0 -> 1 across
-// the section's full scroll distance). Keeping them as named constants
-// instead of inline magic numbers so the three parts described in the brief
-// (dive / morph / realtime) stay traceable to one place.
-const DIVE_END = 0.45;
-const MORPH_END = 0.55;
+// ============================================================================
+// Section 01 content - fully time-based (not scroll-scrubbed). Rendered twice:
+// once (inactive, static) inside the dive's FLIP-grown preview, once (active,
+// looping) as the real section below. Being the exact same component for
+// both is what makes the handoff at the end of the dive read as continuous
+// instead of a cut between two different-looking things.
+// ============================================================================
 
-const BOARD_COLUMNS: { name: string; pastelBg: string; pastelInk: string }[] = [
-  { name: 'To Do', pastelBg: THEME.pastel.lavender, pastelInk: THEME.pastelInk.lavender },
-  { name: 'In Progress', pastelBg: THEME.pastel.yellow, pastelInk: THEME.pastelInk.yellow },
-  { name: 'Done', pastelBg: THEME.pastel.mint, pastelInk: THEME.pastelInk.mint },
-];
-
-const OTHER_CARDS: Record<string, string[]> = {
-  'To Do': ['Design onboarding flow', 'Write release notes'],
-  'In Progress': ['Refactor auth middleware'],
-  Done: ['Ship v1.2'],
+const PRIORITY_PASTEL_BG: Record<string, string> = { high: THEME.pastel.peach, medium: THEME.pastel.yellow, low: THEME.pastel.mint };
+const PRIORITY_PASTEL_INK: Record<string, string> = { high: THEME.pastelInk.peach, medium: THEME.pastelInk.yellow, low: THEME.pastelInk.mint };
+const LABEL_PASTEL: Record<string, { bg: string; ink: string }> = {
+  frontend: { bg: THEME.pastel.lavender, ink: THEME.pastelInk.lavender },
+  backend: { bg: THEME.pastel.mint, ink: THEME.pastelInk.mint },
+  design: { bg: THEME.pastel.peach, ink: THEME.pastelInk.peach },
 };
 
-const DRAGGED_CARD = 'Fix mobile nav overflow';
+function Avatar({ initials, size = 22 }: { initials: string; size?: number }) {
+  return (
+    <span
+      className="flex flex-shrink-0 items-center justify-center rounded-full font-bold text-white"
+      style={{ width: size, height: size, fontSize: size * 0.4, background: THEME.amber }}
+    >
+      {initials}
+    </span>
+  );
+}
 
-function MiniCard({ title, style }: { title: string; style?: React.CSSProperties }) {
+interface CardData {
+  id: string;
+  title: string;
+  priority: 'high' | 'medium' | 'low';
+  label: 'frontend' | 'backend' | 'design';
+  assignee: string;
+  due: string;
+  comments: number;
+}
+
+const MAYA_BOARD: Record<string, CardData[]> = {
+  'To Do': [
+    { id: 'c1', title: 'Design onboarding flow', priority: 'medium', label: 'design', assignee: 'AM', due: 'Oct 12', comments: 2 },
+  ],
+  'In Progress': [
+    { id: 'c2', title: 'Refactor auth middleware', priority: 'medium', label: 'backend', assignee: 'JD', due: 'Oct 11', comments: 1 },
+  ],
+  Done: [
+    { id: 'c3', title: 'Ship v1.2', priority: 'low', label: 'frontend', assignee: 'AM', due: 'Oct 8', comments: 4 },
+  ],
+};
+
+const DRAGGED_CARD: CardData = { id: 'drag', title: 'Fix mobile nav overflow', priority: 'high', label: 'frontend', assignee: 'SK', due: 'Oct 9', comments: 3 };
+
+function MiniCard({ card, style }: { card: CardData; style?: React.CSSProperties }) {
+  const label = LABEL_PASTEL[card.label];
   return (
     <div
-      className="rounded-[6px] px-2.5 py-2 text-[11px] font-medium"
-      style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, color: THEME.ink, boxShadow: '0 1px 3px rgba(26,26,26,0.05)', ...style }}
+      className="rounded-[8px] p-2.5"
+      style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, boxShadow: '0 1px 3px rgba(26,26,26,0.05)', ...style }}
     >
-      {title}
-    </div>
-  );
-}
-
-// One Maya/Jordan app window - a simplified, static board (not the real
-// KanbanBoard component, which carries its own live data/socket state).
-// `synced` reveals the dragged card already sitting in Done, used for the
-// right-hand window and for every reduced-motion/mobile fallback state.
-// The drag itself - rendered as a normal flow item inside the "In Progress"
-// column's own card list (not an absolutely-positioned overlay elsewhere),
-// so at rest (before DRAG_START) its transform is a no-op and it sits
-// exactly where a plain card would. The x/y it travels are relative to
-// that same resting slot, landing it in the Done column of this same
-// window - the cross-seam particle transfer is a separate, later effect.
-const DRAG_START = 0.78;
-const DRAG_END = 0.88;
-
-function DraggedCardTravel({ p }: { p: MotionValue<number> }) {
-  const x = useTransform(p, [DRAG_START, DRAG_END], [0, 172]);
-  const y = useTransform(p, [DRAG_START, DRAG_END], [0, 56]);
-  const scale = useTransform(p, [DRAG_START, DRAG_START + 0.02, DRAG_END - 0.03, DRAG_END], [1, 1.05, 1.03, 0.85]);
-  // Dissolves right at the end of the drag, just before the particle
-  // stream (which starts a touch later) carries it across the seam.
-  const opacity = useTransform(p, [DRAG_START, DRAG_END - 0.015, DRAG_END], [1, 1, 0]);
-  const cursorOpacity = useTransform(p, [DRAG_START - 0.04, DRAG_START, DRAG_END - 0.02, DRAG_END], [0, 1, 1, 0]);
-
-  return (
-    <motion.div className="relative" style={{ x, y, scale, opacity }}>
-      <MiniCard title={DRAGGED_CARD} style={{ boxShadow: '0 8px 18px rgba(26,26,26,0.14)' }} />
-      <motion.div
-        className="absolute -top-5 left-1/2 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap"
-        style={{ opacity: cursorOpacity }}
-      >
-        <MousePointer2 size={13} color={THEME.amber} fill={THEME.amber} />
-        <span className="rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white" style={{ background: THEME.amber }}>Maya</span>
-      </motion.div>
-    </motion.div>
-  );
-}
-
-function BoardWindow({
-  name,
-  synced,
-  showSyncFlash,
-  dragProgress,
-}: {
-  name: string;
-  synced: boolean;
-  showSyncFlash?: boolean;
-  /* Only Maya's window drives the drag itself - Jordan's side only ever
-     reacts to `synced`, once the particle transfer lands a copy there. */
-  dragProgress?: MotionValue<number>;
-}) {
-  return (
-    <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <div className="flex items-center justify-between px-5 py-3" style={{ borderBottom: `1px solid ${THEME.line}`, background: THEME.surfaceAlt }}>
-        <div className="flex items-center gap-2">
-          <span className="flex h-6 w-6 items-center justify-center rounded-full text-[10px] font-bold" style={{ background: THEME.amber, color: '#fff' }}>
-            {name[0]}
-          </span>
-          <span className="text-[13px] font-semibold" style={{ color: THEME.ink }}>{name}</span>
-        </div>
-        <span
-          className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-          style={{ background: THEME.amberSoft, color: THEME.amber }}
-        >
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: THEME.amber }} />
-          Synced
+      <div className="text-[12px] font-semibold leading-snug" style={{ color: THEME.ink }}>{card.title}</div>
+      <div className="mt-1.5 flex items-center gap-1">
+        <span className="rounded-full px-1.5 py-0.5 text-[9px] font-bold capitalize" style={{ background: PRIORITY_PASTEL_BG[card.priority], color: PRIORITY_PASTEL_INK[card.priority] }}>
+          {card.priority}
+        </span>
+        <span className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold capitalize" style={{ background: label.bg, color: label.ink }}>
+          {card.label}
         </span>
       </div>
-      <div className="grid flex-1 grid-cols-3 gap-3 p-4">
-        {BOARD_COLUMNS.map(col => (
-          <div key={col.name} className="flex flex-col gap-2 rounded-lg p-2" style={{ background: THEME.surfaceAlt, border: `1px solid ${THEME.line}` }}>
-            <div className="flex items-center gap-1.5 px-1 text-[11px] font-semibold" style={{ color: THEME.muted }}>
-              <span className="h-2 w-2 rounded-full" style={{ background: col.pastelBg }} />
-              {col.name}
-            </div>
-            <div className="flex flex-col gap-1.5">
-              {OTHER_CARDS[col.name].map(t => <MiniCard key={t} title={t} />)}
-              {/* The dragged card's resting slot - starts in "In Progress"
-                  (left window only), ends up here in "Done" for both,
-                  controlled entirely by the `synced` flag so the same
-                  markup serves the live scroll-scrubbed state AND the
-                  static reduced-motion/mobile fallback. */}
-              {col.name === 'In Progress' && !synced && (
-                dragProgress ? <DraggedCardTravel p={dragProgress} /> : <MiniCard title={DRAGGED_CARD} />
-              )}
-              {col.name === 'Done' && synced && (
-                <motion.div
-                  initial={showSyncFlash ? { opacity: 0, scale: 0.85 } : false}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: 0.4, ease: EASE }}
-                >
-                  <MiniCard title={DRAGGED_CARD} />
-                </motion.div>
-              )}
-            </div>
-          </div>
-        ))}
+      <div className="mt-1.5 flex items-center justify-between">
+        <span className="text-[10px]" style={{ color: THEME.muted }}>{card.due}</span>
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
+            <MessageSquare size={10} />
+            {card.comments}
+          </span>
+          <Avatar initials={card.assignee} size={16} />
+        </div>
       </div>
     </div>
   );
 }
 
-function Headline({ p }: { p: MotionValue<number> }) {
-  const line1X = useTransform(p, [0.58, 0.68], [40, 0]);
-  const line1Opacity = useTransform(p, [0.58, 0.68], [0, 1]);
-  const line2X = useTransform(p, [0.66, 0.76], [40, 0]);
-  const line2Opacity = useTransform(p, [0.66, 0.76], [0, 1]);
-  const subOpacity = useTransform(p, [0.76, 0.85], [0, 1]);
+const COLUMN_META: { name: string; dot: string }[] = [
+  { name: 'To Do', dot: THEME.pastel.lavender },
+  { name: 'In Progress', dot: THEME.pastel.yellow },
+  { name: 'Done', dot: THEME.pastel.mint },
+];
 
+function BrowserWindow({
+  name,
+  initials,
+  children,
+}: {
+  name: string;
+  initials: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="pointer-events-none px-8 pt-16 md:px-16 md:pt-20">
-      <h2 className="font-heading text-[2.6rem] font-extrabold leading-[1.15] tracking-tight md:text-[4.2rem]">
-        <motion.span className="block" style={{ color: THEME.ink, x: line1X, opacity: line1Opacity }}>Real-time.</motion.span>
-        <motion.span className="block" style={{ color: THEME.amber, x: line2X, opacity: line2Opacity }}>No refresh.</motion.span>
-      </h2>
-      <motion.p className="mt-4 max-w-md text-[15px]" style={{ color: THEME.muted, opacity: subOpacity }}>
-        Every change shows up for your whole team instantly.
-      </motion.p>
+    <div className="overflow-hidden rounded-xl" style={{ background: THEME.bg, border: `1px solid ${THEME.line}`, boxShadow: '0 20px 50px rgba(26,26,26,0.1)' }}>
+      <div className="flex items-center gap-2 px-3 py-2" style={{ background: THEME.surfaceAlt, borderBottom: `1px solid ${THEME.line}` }}>
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#ff5f57' }} />
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#febc2e' }} />
+        <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#28c840' }} />
+        <div className="ml-2 flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
+          <Avatar initials={initials} size={14} />
+          <span className="text-[11px] font-medium" style={{ color: THEME.muted }}>{name}&apos;s board</span>
+        </div>
+      </div>
+      <div className="p-3" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+        {children}
+      </div>
     </div>
   );
 }
 
-// The warm light-particle stream carrying the card's data across the seam
-// once it's dropped - purely decorative, opacity + transform only.
-const PARTICLE_START = 0.89;
-const PARTICLE_END = 0.96;
-const PARTICLE_COUNT = 7;
-
-// Its own component (not an inline .map() callback) specifically so each
-// particle's useTransform calls are made from a real component body - call
-// them from inside a .map() callback instead and the hook-call order per
-// render is no longer guaranteed stable, which is exactly what the Rules of
-// Hooks exist to prevent.
-function Particle({ p, index }: { p: MotionValue<number>; index: number }) {
-  const delay = index * 0.006;
-  const start = PARTICLE_START + delay;
-  const end = Math.min(PARTICLE_END, start + 0.045);
-  const x = useTransform(p, [start, end], ['0%', '100%']);
-  const arcY = useTransform(p, [start, (start + end) / 2, end], [0, -28, 0]);
-  const opacity = useTransform(p, [start - 0.005, start, end - 0.01, end], [0, 1, 1, 0]);
-
+function BoardColumns({
+  board,
+  extra,
+}: {
+  board: Record<string, CardData[]>;
+  /* Animated card rendered as a normal flow item appended to a specific
+     column's own card list (not a separately absolutely-positioned overlay
+     with guessed coordinates) - guarantees it always sits exactly where a
+     real card in that column would, at any viewport width. */
+  extra?: Partial<Record<string, React.ReactNode>>;
+}) {
   return (
-    <motion.span
-      className="absolute left-1/2 top-1/2 h-1.5 w-1.5 rounded-full"
-      style={{
-        background: THEME.amber,
-        boxShadow: '0 0 8px 2px rgba(217,140,63,0.6)',
-        x,
-        y: arcY,
-        opacity,
-        translateX: '-50%',
-        translateY: `calc(-50% + ${index % 2 === 0 ? -6 : 6}px)`,
-      }}
-    />
-  );
-}
-
-function ParticleStream({ p }: { p: MotionValue<number> }) {
-  return (
-    <>
-      {Array.from({ length: PARTICLE_COUNT }).map((_, i) => (
-        <Particle key={i} p={p} index={i} />
+    <div className="grid grid-cols-3 gap-2.5">
+      {COLUMN_META.map(col => (
+        <div key={col.name} className="flex flex-col gap-1.5 rounded-lg p-2" style={{ background: THEME.surfaceAlt, border: `1px solid ${THEME.line}` }}>
+          <div className="flex items-center gap-1.5 px-1 text-[10px] font-semibold" style={{ color: THEME.muted }}>
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: col.dot }} />
+            {col.name}
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {board[col.name]?.map(card => <MiniCard key={card.id} card={card} />)}
+            {extra?.[col.name]}
+          </div>
+        </div>
       ))}
-    </>
+    </div>
   );
 }
 
-function LatencyCounter({ p }: { p: MotionValue<number> }) {
-  const [ms, setMs] = useState(0);
-  const opacity = useTransform(p, [0.86, 0.9, 0.98, 1], [0, 1, 1, 1]);
+// ---- Live activity feed (right of the headline) ----
 
-  useMotionValueEvent(p, 'change', latest => {
-    const t = Math.max(0, Math.min(1, (latest - 0.9) / 0.07));
-    setMs(Math.round(t * 38));
-  });
+const ACTIVITY_ENTRIES = [
+  "Maya moved ‘Ship v1.2’ to Done",
+  'Jordan is typing…',
+  '3 people online',
+];
 
+function LiveActivityCard({ active }: { active: boolean }) {
+  const [visibleCount, setVisibleCount] = useState(active ? ACTIVITY_ENTRIES.length : 1);
+
+  useEffect(() => {
+    if (!active) { setVisibleCount(1); return; }
+    setVisibleCount(1);
+    const timers = ACTIVITY_ENTRIES.map((_, i) => setTimeout(() => setVisibleCount(i + 2), 700 + i * 900));
+    return () => timers.forEach(clearTimeout);
+  }, [active]);
+
+  return (
+    <div className="w-full max-w-[280px] rounded-xl p-4" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, boxShadow: '0 10px 30px rgba(26,26,26,0.08)' }}>
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Live activity</span>
+        <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: THEME.amberSoft, color: THEME.amber }}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: THEME.amber }} />
+          Live
+        </span>
+      </div>
+      <div className="mt-3 flex flex-col gap-2">
+        {ACTIVITY_ENTRIES.slice(0, visibleCount).map((text, i) => (
+          <motion.div
+            key={text}
+            initial={active ? { opacity: 0, y: 6 } : false}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35, ease: EASE }}
+            className="text-[12px]"
+            style={{ color: i === visibleCount - 1 ? THEME.ink : THEME.muted }}
+          >
+            {text}
+          </motion.div>
+        ))}
+      </div>
+      <div className="mt-3 flex items-center -space-x-1.5 border-t pt-3" style={{ borderColor: THEME.line }}>
+        {['M', 'J', 'S'].map(i => <Avatar key={i} initials={i} size={20} />)}
+        <span className="pl-2.5 text-[11px]" style={{ color: THEME.muted }}>3 people online</span>
+      </div>
+    </div>
+  );
+}
+
+// ---- Ambient cursor + drag/sync choreography (time-based loop) ----
+
+function AmbientCursor({ name, color, path, offset = 0 }: { name: string; color: string; path: { x: number; y: number }[]; offset?: number }) {
   return (
     <motion.div
-      className="absolute left-1/2 top-[18%] z-30 -translate-x-1/2 rounded-full px-3 py-1.5 text-[12px] font-bold"
-      style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, color: THEME.amber, opacity, boxShadow: '0 4px 12px rgba(26,26,26,0.1)' }}
+      className="pointer-events-none absolute left-8 top-10 z-20 flex items-center gap-1"
+      animate={{ x: path.map(p => p.x), y: path.map(p => p.y) }}
+      transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: offset }}
     >
-      {ms} ms
+      <MousePointer2 size={14} color={color} fill={color} />
+      <span className="whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white" style={{ background: color }}>{name}</span>
     </motion.div>
   );
 }
 
-function RealtimeStage({ p }: { p: MotionValue<number> }) {
-  const splitGap = useTransform(p, [0.55, 0.62], [0, 1]);
-  const leftX = useTransform(splitGap, [0, 1], [24, 0]);
-  const rightX = useTransform(splitGap, [0, 1], [-24, 0]);
-  const panesOpacity = useTransform(p, [0.5, 0.58], [0, 1]);
-  const seamOpacity = useTransform(p, [0.55, 0.62], [0, 1]);
-  // Maya's own column completes the drag at DRAG_END; Jordan's copy only
-  // lands once the particle stream (which starts a touch later) finishes
-  // crossing the seam - two distinct moments, not one shared flag.
-  const leftSynced = useTransform(p, [DRAG_END - 0.01, DRAG_END + 0.01], [0, 1]);
-  const rightSynced = useTransform(p, [0.94, 0.96], [0, 1]);
-  const [leftIsSynced, setLeftIsSynced] = useState(false);
-  const [rightIsSynced, setRightIsSynced] = useState(false);
+// A single SVG stroke animation carries the "synced" light across the seam -
+// one element instead of a handful of separately-animated particles. Uses a
+// 0-100 viewBox so the path's own coordinates behave like percentages
+// without needing % units in `d`, which SVG path data doesn't support.
+function SyncStream({ active }: { active: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+      style={{ zIndex: 15 }}
+    >
+      <defs>
+        <linearGradient id="syncStreamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor={THEME.amber} stopOpacity="0" />
+          <stop offset="50%" stopColor={THEME.amber} stopOpacity="1" />
+          <stop offset="100%" stopColor={THEME.amber} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <motion.path
+        d="M 46 54 Q 50 46 54 54"
+        fill="none"
+        stroke="url(#syncStreamGrad)"
+        strokeWidth={0.6}
+        strokeLinecap="round"
+        strokeDasharray="8 80"
+        vectorEffect="non-scaling-stroke"
+        animate={active ? { strokeDashoffset: [8, -88], opacity: [0, 1, 1, 0] } : { opacity: 0 }}
+        transition={active ? { duration: LOOP_SECONDS, repeat: Infinity, ease: 'linear', times: [0, 0.54, 0.6, 0.66] } : { duration: 0.3 }}
+      />
+    </svg>
+  );
+}
 
-  useMotionValueEvent(leftSynced, 'change', v => setLeftIsSynced(v > 0.5));
-  useMotionValueEvent(rightSynced, 'change', v => setRightIsSynced(v > 0.5));
+function Section01Content({ active }: { active: boolean }) {
+  // Maya's card: sits in "In Progress" at rest, drags down into "Done"
+  // across the loop, then resets for the next cycle.
+  const dragX = active ? [0, 0, 150, 150, 150, 0] : 0;
+  const dragY = active ? [0, 0, 54, 54, 54, 0] : 0;
+  const dragOpacity = active ? [1, 1, 1, 0, 0, 1] : 1;
+  const dragScale = active ? [1, 1.04, 1.02, 0.9, 0.9, 1] : 1;
+  const dragTimes = [0, 0.2, 0.42, 0.48, 0.92, 1];
+
+  const jordanCardOpacity = active ? [0, 0, 0, 0, 1, 1] : 1;
+  const jordanCardScale = active ? [0.85, 0.85, 0.85, 0.85, 1, 1] : 1;
+  const jordanTimes = [0, 0.48, 0.5, 0.56, 0.62, 1];
+
+  const flashOpacity = active ? [0, 0, 0, 1, 0, 0] : 0;
+  const flashTimes = [0, 0.56, 0.6, 0.66, 0.78, 1];
 
   return (
-    <div className="absolute inset-0 flex flex-col" style={{ background: THEME.bg }}>
-      <Headline p={p} />
-      <motion.div className="relative mx-8 mt-8 flex flex-1 overflow-hidden rounded-2xl md:mx-16" style={{ opacity: panesOpacity, boxShadow: '0 30px 80px rgba(26,26,26,0.12)' }}>
-        <motion.div className="relative w-1/2 overflow-hidden" style={{ x: leftX }}>
-          <BoardWindow name="Maya" synced={leftIsSynced} dragProgress={p} />
-        </motion.div>
-        <motion.div className="relative w-px flex-shrink-0" style={{ background: THEME.amber, opacity: seamOpacity }} />
-        <motion.div className="relative w-1/2 overflow-hidden" style={{ x: rightX }}>
-          <BoardWindow name="Jordan" synced={rightIsSynced} showSyncFlash />
-        </motion.div>
-        <ParticleStream p={p} />
-      </motion.div>
-      <LatencyCounter p={p} />
+    <div className="flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: THEME.bg }}>
+      <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
+        <div>
+          <h2 className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]">
+            <span className="block" style={{ color: THEME.ink }}>Real-time.</span>
+            <span className="block" style={{ color: THEME.amber }}>No refresh.</span>
+          </h2>
+          <p className="mt-3 max-w-md text-[15px]" style={{ color: THEME.muted }}>
+            Every change shows up for your whole team instantly.
+          </p>
+        </div>
+        <LiveActivityCard active={active} />
+      </div>
+
+      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
+        <div className="relative">
+          <BrowserWindow name="Maya" initials="M">
+            <BoardColumns
+              board={MAYA_BOARD}
+              extra={{
+                'In Progress': (
+                  <motion.div
+                    animate={{ x: dragX, y: dragY, opacity: dragOpacity, scale: dragScale }}
+                    transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: EASE, times: dragTimes }}
+                  >
+                    <MiniCard card={DRAGGED_CARD} style={{ boxShadow: '0 10px 22px rgba(26,26,26,0.16)' }} />
+                  </motion.div>
+                ),
+              }}
+            />
+          </BrowserWindow>
+          <AmbientCursor name="Maya" color={THEME.amber} path={[
+            { x: 0, y: 0 }, { x: 8, y: -4 }, { x: 40, y: 30 }, { x: 40, y: 30 }, { x: 10, y: 6 }, { x: 0, y: 0 },
+          ]} />
+        </div>
+
+        <div className="relative">
+          <BrowserWindow name="Jordan" initials="J">
+            <BoardColumns
+              board={MAYA_BOARD}
+              extra={{
+                Done: (
+                  <motion.div
+                    className="relative"
+                    animate={{ opacity: jordanCardOpacity, scale: jordanCardScale }}
+                    transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: EASE, times: jordanTimes }}
+                  >
+                    <motion.div
+                      className="absolute -inset-1 rounded-[10px]"
+                      animate={{ opacity: flashOpacity }}
+                      transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: EASE, times: flashTimes }}
+                      style={{ background: THEME.amberSoft }}
+                    />
+                    <MiniCard card={DRAGGED_CARD} />
+                  </motion.div>
+                ),
+              }}
+            />
+          </BrowserWindow>
+          <AmbientCursor name="Jordan" color="#6b8f9e" offset={0.6} path={[
+            { x: 0, y: 0 }, { x: -10, y: 8 }, { x: 10, y: -6 }, { x: 0, y: 10 }, { x: -6, y: 0 }, { x: 0, y: 0 },
+          ]} />
+        </div>
+
+        <SyncStream active={active} />
+      </div>
+
+      <div className="mt-6 flex justify-center">
+        <span className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold" style={{ background: THEME.amberSoft, color: THEME.amber }}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: THEME.amber }} />
+          Synced instantly
+        </span>
+      </div>
     </div>
   );
 }
 
-// A single element that reads as the laptop's own macOS menu bar early on
-// and the site's real nav by the end - two absolutely-stacked variants
-// crossfaded and grown in height together, rather than trying to
-// interpolate non-animatable CSS (justify-content, etc.) on one node.
+function Section01Real() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => setActive(entry.isIntersecting), { threshold: 0.3 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div ref={ref} id="features">
+      <Section01Content active={active} />
+    </div>
+  );
+}
+
+// ============================================================================
+// The dive itself - desk photo barely scales (max 1.6x) and fades while the
+// real app content (same Section01Content component, inactive/static) FLIPs
+// from the laptop screen's measured on-screen rect to full size. CSS sticky's
+// own natural un-pin (not a JS position swap) hands off to the real,
+// separately-mounted Section01Real sitting immediately below in normal flow.
+// ============================================================================
+
+interface Rect { left: number; top: number; width: number; height: number }
+
+function useLaptopAndViewportRects() {
+  const [startRect, setStartRect] = useState<Rect | null>(null);
+  const [viewport, setViewport] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const measure = () => {
+      const el = document.querySelector('[data-laptop-screen-anchor]');
+      if (el) {
+        const r = el.getBoundingClientRect();
+        setStartRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+      }
+      setViewport({ w: window.innerWidth, h: window.innerHeight });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
+  return { startRect, viewport };
+}
+
 function MorphingNav({ p }: { p: MotionValue<number> }) {
-  const height = useTransform(p, [DIVE_END, MORPH_END], [22, 69]);
-  const compactOpacity = useTransform(p, [DIVE_END, MORPH_END], [1, 0]);
-  const realOpacity = useTransform(p, [DIVE_END, MORPH_END], [0, 1]);
-  const bg = useTransform(p, [DIVE_END, MORPH_END], ['rgba(255,250,240,0.6)', 'rgba(248,244,234,0.97)']);
-  // Invisible until the bezel wash (see DesktopDive) has already covered the
-  // real, zoomed-in laptop screen - that screen has its own real macOS menu
-  // bar baked into its content, and showing this layer any earlier doubles
-  // it up visibly next to the real one instead of reading as one bar.
-  const layerOpacity = useTransform(p, [0.39, 0.43], [0, 1]);
+  const height = useTransform(p, [0.45, 0.65], [22, 69]);
+  const compactOpacity = useTransform(p, [0.45, 0.65], [1, 0]);
+  const realOpacity = useTransform(p, [0.45, 0.65], [0, 1]);
+  const bg = useTransform(p, [0.45, 0.65], ['rgba(255,250,240,0.6)', 'rgba(248,244,234,0.97)']);
+  // Invisible until the wash (see DesktopDive) has covered the real laptop
+  // screen's own menu bar - showing this any earlier doubles the two up.
+  const layerOpacity = useTransform(p, [0.38, 0.44], [0, 1]);
 
   return (
     <motion.div className="absolute left-0 top-0 z-40 w-full overflow-hidden" style={{ height, background: bg, opacity: layerOpacity, borderBottom: `1px solid ${THEME.line}` }}>
@@ -291,36 +420,79 @@ function MorphingNav({ p }: { p: MotionValue<number> }) {
   );
 }
 
-function DesktopDive({ children }: { children: React.ReactNode }) {
+function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
   const sectionRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] });
+  useMotionValueEvent(scrollYProgress, 'change', v => { (window as any).__rawProgress = v; });
+  // Soft spring so the whole dive glides rather than tracking the raw wheel
+  // delta 1:1 - a gentle stiffness/damping pair reads as "floaty", not laggy.
+  const p = useSpring(scrollYProgress, { stiffness: 90, damping: 20, mass: 0.5 });
+  useMotionValueEvent(p, 'change', v => { (window as any).__smoothProgress = v; });
 
-  const heroScale = useTransform(scrollYProgress, [0, 0.3, DIVE_END], [1, 2.6, 5.2]);
-  const heroOpacity = useTransform(scrollYProgress, [0.36, DIVE_END], [1, 0]);
-  const dimOpacity = useTransform(scrollYProgress, [0, 0.12, 0.3], [0, 0.45, 0.45]);
-  const glareOpacity = useTransform(scrollYProgress, [0.22, 0.4], [0, 0.9]);
-  const glareX = useTransform(scrollYProgress, [0.22, 0.4], ['-20%', '120%']);
-  const bezelFadeOpacity = useTransform(scrollYProgress, [0.28, DIVE_END], [0, 1]);
+  const { startRect, viewport } = useLaptopAndViewportRects();
+  useEffect(() => { (window as any).__startRect = startRect; (window as any).__viewport = viewport; }, [startRect, viewport]);
 
-  // Finishes fading in slightly before heroOpacity finishes fading out
-  // (both reaching full opacity within [0.4, DIVE_END]) so there's always
-  // a fully-opaque layer on top - no gap where the sticky container's own
-  // background would otherwise show through and read as a muddy flash.
-  const flatAppOpacity = useTransform(scrollYProgress, [0.35, 0.42], [0, 1]);
+  const [diveActive, setDiveActive] = useState(false);
+  const [willChangeOn, setWillChangeOn] = useState(false);
+  useMotionValueEvent(scrollYProgress, 'change', v => {
+    const mid = v > 0.015 && v < 0.985;
+    setDiveActive(mid);
+    setWillChangeOn(v > 0.005 && v < 0.995);
+  });
+
+  // Snap to the nearer end if the visitor stops scrolling mid-dive - only
+  // while actual scroll position is still within this section's own range,
+  // so it never fights normal scrolling once past it.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const onScroll = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const raw = scrollYProgress.get();
+        const diveHeight = window.innerHeight;
+        if (window.scrollY > diveHeight + 4) return;
+        if (raw > 0.04 && raw < 0.96) {
+          const target = raw < 0.5 ? 0 : diveHeight;
+          window.scrollTo({ top: target, behavior: 'smooth' });
+        }
+      }, 160);
+    };
+    if ((window as any).__disableSnapForTesting) return;
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => { window.removeEventListener('scroll', onScroll); clearTimeout(timer); };
+  }, [scrollYProgress]);
+
+  const heroScale = useTransform(p, [0, 1], [1, 1.6]);
+  const heroOpacity = useTransform(p, [0.45, 0.75], [1, 0]);
+  const dimOpacity = useTransform(p, [0, 0.25], [0, 0.4]);
+  const glareOpacity = useTransform(p, [0.3, 0.55], [0, 0.9]);
+  const glareX = useTransform(p, [0.3, 0.55], ['-20%', '120%']);
+  const bezelFadeOpacity = useTransform(p, [0.35, 0.65], [0, 1]);
+  const previewOpacity = useTransform(p, [0.2, 0.45], [0, 1]);
+
+  const flipTransform = useTransform(p, latest => {
+    if (!startRect || viewport.w === 0) return 'none';
+    const finalRect: Rect = { left: 0, top: 0, width: viewport.w, height: viewport.h };
+    const scaleX = startRect.width / finalRect.width;
+    const scaleY = startRect.height / finalRect.height;
+    const translateX = (startRect.left + startRect.width / 2) - (finalRect.left + finalRect.width / 2);
+    const translateY = (startRect.top + startRect.height / 2) - (finalRect.top + finalRect.height / 2);
+    const t = Math.max(0, Math.min(1, latest));
+    const sx = scaleX + (1 - scaleX) * t;
+    const sy = scaleY + (1 - scaleY) * t;
+    const tx = translateX * (1 - t);
+    const ty = translateY * (1 - t);
+    return `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`;
+  });
 
   return (
-    <section ref={sectionRef} className="relative" style={{ height: '400vh' }}>
+    <section ref={sectionRef} className="relative" style={{ height: '200vh' }}>
       <div className="sticky top-0 h-screen w-full overflow-hidden" style={{ background: THEME.bg }}>
-        {/* Layer A: the hero itself, pushed in toward the laptop screen.
-            Nothing about DeskScene's own markup/styles changes - only this
-            wrapper's transform does. */}
         <motion.div
           className="absolute inset-0"
-          style={{ scale: heroScale, opacity: heroOpacity, transformOrigin: '50% 42%', willChange: 'transform, opacity' }}
+          style={{ scale: heroScale, opacity: heroOpacity, transformOrigin: '50% 42%', willChange: willChangeOn ? 'transform, opacity' : 'auto' }}
         >
-          {children}
-          {/* Lights dim slightly - desk only, never the laptop screen area
-              (same hole-mask trick the hover spotlight already uses). */}
+          {cloneElement(childElement, { paused: diveActive })}
           <motion.div
             className="pointer-events-none absolute inset-0"
             style={{
@@ -330,7 +502,6 @@ function DesktopDive({ children }: { children: React.ReactNode }) {
               WebkitMaskImage: 'radial-gradient(ellipse 20% 30% at 49% 38%, transparent 0%, transparent 55%, black 100%)',
             }}
           />
-          {/* Glass glare sliding off diagonally as we push past the bezel */}
           <motion.div
             className="pointer-events-none absolute"
             style={{
@@ -341,83 +512,43 @@ function DesktopDive({ children }: { children: React.ReactNode }) {
               transform: 'skewX(-18deg)',
             }}
           />
-          {/* Bezel fade - a soft white wash that grows to fully obscure the
-              photo right as we crossfade into the flat app layer below. */}
           <motion.div className="pointer-events-none absolute inset-0" style={{ opacity: bezelFadeOpacity, background: THEME.bg }} />
         </motion.div>
 
-        {/* Layer B/C: the flat, always-sharp app content + realtime stage -
-            crossfades in as the hero crossfades out. */}
-        <motion.div className="absolute inset-0" style={{ opacity: flatAppOpacity, willChange: 'opacity' }}>
-          <RealtimeStage p={scrollYProgress} />
+        <motion.div
+          className="absolute inset-0 overflow-hidden rounded-xl"
+          style={{
+            opacity: previewOpacity,
+            transform: flipTransform,
+            transformOrigin: '50% 50%',
+            willChange: willChangeOn ? 'transform, opacity' : 'auto',
+            boxShadow: '0 40px 100px rgba(26,26,26,0.2)',
+          }}
+        >
+          <Section01Content active={false} />
         </motion.div>
 
-        <MorphingNav p={scrollYProgress} />
+        <MorphingNav p={p} />
       </div>
     </section>
   );
 }
 
-function MobileDive({ children }: { children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [played, setPlayed] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      ([entry]) => { if (entry.isIntersecting) setPlayed(true); },
-      { threshold: 0.3 }
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
+function MobileDive({ childElement }: { childElement: React.ReactElement }) {
   return (
     <>
-      {children}
-      <div ref={ref} className="px-5 py-14" style={{ background: THEME.bg }}>
-        <h2 className="font-heading text-[2.2rem] font-extrabold leading-[1.05] tracking-tight" style={{ color: THEME.ink }}>
-          Real-time.<br />
-          <span style={{ color: THEME.amber }}>No refresh.</span>
-        </h2>
-        <p className="mt-3 text-[14px]" style={{ color: THEME.muted }}>
-          Every change shows up for your whole team instantly.
-        </p>
-
-        <div className="mt-6 flex flex-col gap-5">
-          <div className="h-[260px] overflow-hidden rounded-xl" style={{ boxShadow: '0 16px 40px rgba(26,26,26,0.12)' }}>
-            <BoardWindow name="Maya" synced={played} />
-          </div>
-          <div className="h-[260px] overflow-hidden rounded-xl" style={{ boxShadow: '0 16px 40px rgba(26,26,26,0.12)' }}>
-            <BoardWindow name="Jordan" synced={played} showSyncFlash={played} />
-          </div>
-        </div>
-      </div>
+      {cloneElement(childElement, { paused: false })}
+      <Section01Real />
     </>
   );
 }
 
-function ReducedMotionFallback({ children }: { children: React.ReactNode }) {
+function ReducedMotionFallback({ childElement }: { childElement: React.ReactElement }) {
   return (
     <>
-      {children}
-      <div className="px-8 py-16 md:px-16 md:py-24" style={{ background: THEME.bg }}>
-        <h2 className="font-heading text-[2.4rem] font-extrabold leading-[1.05] tracking-tight md:text-[3.4rem]" style={{ color: THEME.ink }}>
-          Real-time.<br />
-          <span style={{ color: THEME.amber }}>No refresh.</span>
-        </h2>
-        <p className="mt-3 max-w-md text-[15px]" style={{ color: THEME.muted }}>
-          Every change shows up for your whole team instantly.
-        </p>
-        <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
-          <div className="h-[320px] overflow-hidden rounded-xl" style={{ boxShadow: '0 16px 40px rgba(26,26,26,0.12)' }}>
-            <BoardWindow name="Maya" synced />
-          </div>
-          <div className="h-[320px] overflow-hidden rounded-xl" style={{ boxShadow: '0 16px 40px rgba(26,26,26,0.12)' }}>
-            <BoardWindow name="Jordan" synced />
-          </div>
-        </div>
+      {cloneElement(childElement, { paused: false })}
+      <div id="features">
+        <Section01Content active={false} />
       </div>
     </>
   );
@@ -425,12 +556,6 @@ function ReducedMotionFallback({ children }: { children: React.ReactNode }) {
 
 export default function RealtimeDive({ children }: { children: React.ReactNode }) {
   const shouldReduceMotion = useReducedMotion();
-  // `children` is DeskScene - a single, stateful, effect-heavy component
-  // (timers, listeners, localStorage). It must only ever be mounted once,
-  // so which variant wraps it is a single JS branch (matchMedia-gated), not
-  // a CSS hidden/md:hidden dual-render - that pattern works for DeskScene's
-  // own internal markup swaps, but would mount two full DeskScene instances
-  // here if used at this level.
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -441,15 +566,19 @@ export default function RealtimeDive({ children }: { children: React.ReactNode }
     return () => mql.removeEventListener('change', handler);
   }, []);
 
+  if (!isValidElement(children)) return <>{children}</>;
+
   if (shouldReduceMotion) {
-    return <div id="features"><ReducedMotionFallback>{children}</ReducedMotionFallback></div>;
+    return <ReducedMotionFallback childElement={children} />;
   }
 
-  // Defaults to the non-pinned mobile flow until width is confirmed - an
-  // extra 400vh of pinned scroll space briefly shown to an actual mobile
-  // visitor is a worse flash than the reverse.
   if (isDesktop) {
-    return <div id="features"><DesktopDive>{children}</DesktopDive></div>;
+    return (
+      <>
+        <DesktopDive childElement={children} />
+        <Section01Real />
+      </>
+    );
   }
-  return <div id="features"><MobileDive>{children}</MobileDive></div>;
+  return <MobileDive childElement={children} />;
 }

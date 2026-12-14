@@ -15,6 +15,7 @@ import GlobalSearch from '@/components/search/globalsearch';
 import NotificationsPage from '@/components/notifications/notificationspage';
 import Colleagues from '@/components/team/colleagues';
 import LandingSections from '@/components/landing/landingsections';
+import RealtimeDive from '@/components/landing/realtimedive';
 import PendingInvitations from '@/components/team/pendinginvitations';
 import ProjectsDashboard from '@/components/projects/projectsdashboard';
 
@@ -223,7 +224,9 @@ function MainPage() {
     // Show landing page for non-logged in users
     return (
       <div className="relative">
-        <DeskScene onNavigate={handleNavigation} isLoggedIn={false} />
+        <RealtimeDive>
+          <DeskScene onNavigate={handleNavigation} isLoggedIn={false} />
+        </RealtimeDive>
         <LandingSections onNavigate={handleNavigation} />
       </div>
     );

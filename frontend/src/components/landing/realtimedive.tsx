@@ -249,7 +249,21 @@ function SyncStream({ active }: { active: boolean }) {
   );
 }
 
-function Section01Content({ active }: { active: boolean }) {
+interface StaggerGroup { opacity: MotionValue<number> | number; y: MotionValue<number> | number }
+const NO_STAGGER: StaggerGroup = { opacity: 1, y: 0 };
+
+function Section01Content({
+  active,
+  headlineMotion = NO_STAGGER,
+  restMotion = NO_STAGGER,
+}: {
+  active: boolean;
+  /* Only set by the transition's preview instance, to stagger the headline
+     in first and the boards/live-activity card in after it. Section01Real's
+     normal (always-visible) instance leaves these at the no-op default. */
+  headlineMotion?: StaggerGroup;
+  restMotion?: StaggerGroup;
+}) {
   // Column pitch (In Progress -> Done) measured live from the real grid,
   // not a hardcoded px guess - the grid is percentage-based, so the pitch
   // changes with viewport width and a fixed number drifts off target.
@@ -295,7 +309,7 @@ function Section01Content({ active }: { active: boolean }) {
   return (
     <div className="flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: THEME.bg }}>
       <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
-        <div>
+        <motion.div style={{ opacity: headlineMotion.opacity, y: headlineMotion.y }}>
           <h2 className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]">
             <span className="block" style={{ color: THEME.ink }}>Real-time.</span>
             <span className="block" style={{ color: THEME.amber }}>No refresh.</span>
@@ -303,11 +317,13 @@ function Section01Content({ active }: { active: boolean }) {
           <p className="mt-3 max-w-md text-[15px]" style={{ color: THEME.muted }}>
             Every change shows up for your whole team instantly.
           </p>
-        </div>
-        <LiveActivityCard active={active} />
+        </motion.div>
+        <motion.div style={{ opacity: restMotion.opacity, y: restMotion.y }}>
+          <LiveActivityCard active={active} />
+        </motion.div>
       </div>
 
-      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
+      <motion.div style={{ opacity: restMotion.opacity, y: restMotion.y }} className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
         <div className="relative" ref={mayaBoardRef}>
           <BrowserWindow name="Maya" initials="M">
             <BoardColumns
@@ -358,14 +374,14 @@ function Section01Content({ active }: { active: boolean }) {
         </div>
 
         <SyncStream active={active} />
-      </div>
+      </motion.div>
 
-      <div className="mt-6 flex justify-center">
+      <motion.div style={{ opacity: restMotion.opacity, y: restMotion.y }} className="mt-6 flex justify-center">
         <span className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold" style={{ background: THEME.amberSoft, color: THEME.amber }}>
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: THEME.amber }} />
           Synced instantly
         </span>
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -390,17 +406,21 @@ function Section01Real() {
 }
 
 // ============================================================================
-// The dive itself - desk photo barely scales (max 1.6x) and fades while the
-// real app content (same Section01Content component, inactive/static) FLIPs
-// from the laptop screen's measured on-screen rect to full size. CSS sticky's
-// own natural un-pin (not a JS position swap) hands off to the real,
-// separately-mounted Section01Real sitting immediately below in normal flow.
+// "Lights out, screen opens" - the room goes dark (opacity-only overlay,
+// static mask hole over the laptop screen so only the screen's own glow
+// stays lit), then a plain circle grows from the screen's position to cover
+// the viewport (transform:scale only), then section 01's content fades in
+// on top of it. The desk itself never scales or moves. Only `scale` and
+// `opacity` are animated here - every value is a MotionValue derived from
+// the spring-smoothed scroll progress, so scrolling through this section
+// never triggers a React re-render (the one thing that made the previous
+// version of this transition laggy: a setState fired on every scroll frame).
 // ============================================================================
 
 interface Rect { left: number; top: number; width: number; height: number }
 
-function useLaptopAndViewportRects() {
-  const [startRect, setStartRect] = useState<Rect | null>(null);
+function useLaptopScreenRect() {
+  const [rect, setRect] = useState<Rect | null>(null);
   const [viewport, setViewport] = useState({ w: 0, h: 0 });
 
   useEffect(() => {
@@ -408,7 +428,7 @@ function useLaptopAndViewportRects() {
       const el = document.querySelector('[data-laptop-screen-anchor]');
       if (el) {
         const r = el.getBoundingClientRect();
-        setStartRect({ left: r.left, top: r.top, width: r.width, height: r.height });
+        setRect({ left: r.left, top: r.top, width: r.width, height: r.height });
       }
       setViewport({ w: window.innerWidth, h: window.innerHeight });
     };
@@ -417,56 +437,39 @@ function useLaptopAndViewportRects() {
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  return { startRect, viewport };
-}
-
-function MorphingNav({ p }: { p: MotionValue<number> }) {
-  const height = useTransform(p, [0.45, 0.65], [22, 69]);
-  const compactOpacity = useTransform(p, [0.45, 0.65], [1, 0]);
-  const realOpacity = useTransform(p, [0.45, 0.65], [0, 1]);
-  const bg = useTransform(p, [0.45, 0.65], ['rgba(255,250,240,0.6)', 'rgba(248,244,234,0.97)']);
-  // Invisible until the wash (see DesktopDive) has covered the real laptop
-  // screen's own menu bar - showing this any earlier doubles the two up.
-  const layerOpacity = useTransform(p, [0.38, 0.44], [0, 1]);
-
-  return (
-    <motion.div className="absolute left-0 top-0 z-40 w-full overflow-hidden" style={{ height, background: bg, opacity: layerOpacity, borderBottom: `1px solid ${THEME.line}` }}>
-      <motion.div className="absolute inset-0 flex items-center justify-between px-3" style={{ opacity: compactOpacity }}>
-        <div className="flex items-center gap-3 text-[11px] font-semibold" style={{ color: 'rgba(26,26,26,0.85)' }}>
-          <span className="font-extrabold">Valex</span>
-          {['File', 'Edit', 'View', 'Window', 'Help'].map(m => (
-            <span key={m} className="font-medium" style={{ color: 'rgba(26,26,26,0.5)' }}>{m}</span>
-          ))}
-        </div>
-      </motion.div>
-      <motion.div className="absolute inset-0 flex items-center justify-between px-4 sm:px-8" style={{ opacity: realOpacity }}>
-        <span className="text-xl font-extrabold uppercase tracking-tight" style={{ color: THEME.ink }}>VALEX</span>
-        <span className="text-sm font-medium" style={{ color: THEME.muted }}>Features</span>
-      </motion.div>
-    </motion.div>
-  );
+  return { rect, viewport };
 }
 
 function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
   const sectionRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] });
-  // Soft spring so the whole dive glides rather than tracking the raw wheel
-  // delta 1:1 - a gentle stiffness/damping pair reads as "floaty", not laggy.
+  // Soft spring so the whole transition glides rather than tracking the raw
+  // wheel delta 1:1 - a gentle stiffness/damping pair reads as "floaty", not
+  // laggy, and rewinds symmetrically on scroll up for free (it's just a
+  // function of the current scroll position, no direction-dependent state).
   const p = useSpring(scrollYProgress, { stiffness: 90, damping: 20, mass: 0.5 });
 
-  const { startRect, viewport } = useLaptopAndViewportRects();
+  const { rect, viewport } = useLaptopScreenRect();
 
-  const [diveActive, setDiveActive] = useState(false);
-  const [willChangeOn, setWillChangeOn] = useState(false);
+  // The hero's own idle float/parallax/laptop-cycle pause flag - this is the
+  // ONLY state in this whole component, and it's edge-triggered: the
+  // `change` listener fires every scroll frame (that's inherent to
+  // subscribing to a motion value), but the ref check below means
+  // setTransitionActive only actually runs on the two real crossings
+  // (entering/leaving the active range), not 60 times a second.
+  const [transitionActive, setTransitionActive] = useState(false);
+  const transitionActiveRef = useRef(false);
   useMotionValueEvent(scrollYProgress, 'change', v => {
-    const mid = v > 0.015 && v < 0.985;
-    setDiveActive(mid);
-    setWillChangeOn(v > 0.005 && v < 0.995);
+    const next = v > 0.001 && v < 0.999;
+    if (next !== transitionActiveRef.current) {
+      transitionActiveRef.current = next;
+      setTransitionActive(next);
+    }
   });
 
-  // Snap to the nearer end if the visitor stops scrolling mid-dive - only
-  // while actual scroll position is still within this section's own range,
-  // so it never fights normal scrolling once past it.
+  // Snap to the nearer end if the visitor stops scrolling mid-transition -
+  // only while actual scroll position is still within this section's own
+  // range, so it never fights normal scrolling once past it.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const onScroll = () => {
@@ -485,75 +488,115 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
     return () => { window.removeEventListener('scroll', onScroll); clearTimeout(timer); };
   }, [scrollYProgress]);
 
-  const heroScale = useTransform(p, [0, 1], [1, 1.6]);
-  const heroOpacity = useTransform(p, [0.45, 0.75], [1, 0]);
-  const dimOpacity = useTransform(p, [0, 0.25], [0, 0.4]);
-  const glareOpacity = useTransform(p, [0.3, 0.55], [0, 0.9]);
-  const glareX = useTransform(p, [0.3, 0.55], ['-20%', '120%']);
-  const bezelFadeOpacity = useTransform(p, [0.35, 0.65], [0, 1]);
-  const previewOpacity = useTransform(p, [0.2, 0.45], [0, 1]);
+  // will-change only while the transition is actually mid-progress, bound
+  // directly into style as a MotionValue - framer writes it straight to the
+  // DOM on change, not through React, so this never causes a re-render.
+  const willChange = useTransform(p, v => (v > 0.001 && v < 0.999 ? 'transform, opacity' : 'auto'));
 
-  const flipTransform = useTransform(p, latest => {
-    if (!startRect || viewport.w === 0) return 'none';
-    const finalRect: Rect = { left: 0, top: 0, width: viewport.w, height: viewport.h };
-    const scaleX = startRect.width / finalRect.width;
-    const scaleY = startRect.height / finalRect.height;
-    const translateX = (startRect.left + startRect.width / 2) - (finalRect.left + finalRect.width / 2);
-    const translateY = (startRect.top + startRect.height / 2) - (finalRect.top + finalRect.height / 2);
-    const t = Math.max(0, Math.min(1, latest));
-    const sx = scaleX + (1 - scaleX) * t;
-    const sy = scaleY + (1 - scaleY) * t;
-    const tx = translateX * (1 - t);
-    const ty = translateY * (1 - t);
-    return `translate(${tx}px, ${ty}px) scale(${sx}, ${sy})`;
-  });
+  // Phase 1 (0 -> 0.4): the room goes dark. Opacity only; the mask hole
+  // itself is a static property (computed once per measurement, not
+  // animated frame-to-frame), so it doesn't cost anything extra per frame.
+  const darkOpacity = useTransform(p, [0, 0.4], [0, 0.96]);
+  const maskStyle = rect && viewport.w > 0 && viewport.h > 0
+    ? (() => {
+        const cx = ((rect.left + rect.width / 2) / viewport.w) * 100;
+        const cy = ((rect.top + rect.height / 2) / viewport.h) * 100;
+        const rx = (rect.width / 2 / viewport.w) * 100 * 1.25;
+        const ry = (rect.height / 2 / viewport.h) * 100 * 1.25;
+        const mask = `radial-gradient(ellipse ${rx}% ${ry}% at ${cx}% ${cy}%, transparent 0%, transparent 55%, black 100%)`;
+        return { maskImage: mask, WebkitMaskImage: mask };
+      })()
+    : {};
+
+  // Phase 2 (0.4 -> 0.85): the glow opens. A circle sized to the screen's
+  // own diagonal (so it fully covers the rectangular screen hole at
+  // scale 1, not just its width or height) scales up via transform only
+  // until its diagonal covers the viewport's. Width/height/border-radius
+  // are fixed once measured, never animated.
+  const circleBase = rect ? Math.sqrt(rect.width ** 2 + rect.height ** 2) : 0;
+  const viewportDiagonal = viewport.w > 0 ? Math.sqrt(viewport.w ** 2 + viewport.h ** 2) : 0;
+  const circleTargetScale = circleBase > 0 ? viewportDiagonal / circleBase : 1;
+  const circleScale = useTransform(p, [0.4, 0.85], [1, circleTargetScale]);
+  const circleCenterX = rect ? rect.left + rect.width / 2 : 0;
+  const circleCenterY = rect ? rect.top + rect.height / 2 : 0;
+
+  // Phase 3 (0.85 -> 1): section 01's content fades in on top of the
+  // circle - headline first, then the boards/live-activity card.
+  const headlineOpacity = useTransform(p, [0.85, 0.93], [0, 1]);
+  const headlineY = useTransform(p, [0.85, 0.93], [12, 0]);
+  const restOpacity = useTransform(p, [0.9, 1], [0, 1]);
+  const restY = useTransform(p, [0.9, 1], [12, 0]);
 
   return (
     <section ref={sectionRef} className="relative" style={{ height: '200vh' }}>
       <div className="sticky top-0 h-screen w-full overflow-hidden" style={{ background: THEME.bg }}>
+        {/* The desk itself - stays completely still, no scaling. Only its
+            own internal idle-float/parallax/laptop-cycle animations pause
+            while this transition is mid-progress (via the existing
+            `paused` prop), so they aren't competing with the circle/overlay
+            for compositor time. */}
+        {cloneElement(childElement, { paused: transitionActive })}
+
+        {/* Phase 1 - lights out */}
         <motion.div
-          className="absolute inset-0"
-          style={{ scale: heroScale, opacity: heroOpacity, transformOrigin: '50% 42%', willChange: willChangeOn ? 'transform, opacity' : 'auto' }}
-        >
-          {cloneElement(childElement, { paused: diveActive })}
+          className="pointer-events-none absolute inset-0"
+          style={{ opacity: darkOpacity, background: '#000', willChange, ...maskStyle }}
+        />
+
+        {/* Phase 2 - the glow opens */}
+        {circleBase > 0 && (
           <motion.div
-            className="pointer-events-none absolute inset-0"
+            className="pointer-events-none absolute rounded-full"
             style={{
-              opacity: dimOpacity,
-              background: 'rgba(8,6,4,1)',
-              maskImage: 'radial-gradient(ellipse 20% 30% at 49% 38%, transparent 0%, transparent 55%, black 100%)',
-              WebkitMaskImage: 'radial-gradient(ellipse 20% 30% at 49% 38%, transparent 0%, transparent 55%, black 100%)',
+              left: circleCenterX - circleBase / 2,
+              top: circleCenterY - circleBase / 2,
+              width: circleBase,
+              height: circleBase,
+              background: '#f4f0e8',
+              scale: circleScale,
+              willChange,
             }}
           />
-          <motion.div
-            className="pointer-events-none absolute"
-            style={{
-              left: 0, top: 0, width: '60%', height: '140%',
-              opacity: glareOpacity,
-              x: glareX,
-              background: 'linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.35) 48%, transparent 66%)',
-              transform: 'skewX(-18deg)',
-            }}
+        )}
+
+        {/* Phase 3 - section 01 content, mounted from the start (just
+            invisible until 0.85) so there's no mount pop mid-transition. */}
+        <div className="pointer-events-none absolute inset-0 overflow-hidden">
+          <Section01Content
+            active={false}
+            headlineMotion={{ opacity: headlineOpacity, y: headlineY }}
+            restMotion={{ opacity: restOpacity, y: restY }}
           />
-          <motion.div className="pointer-events-none absolute inset-0" style={{ opacity: bezelFadeOpacity, background: THEME.bg }} />
-        </motion.div>
-
-        <motion.div
-          className="absolute inset-0 overflow-hidden rounded-xl"
-          style={{
-            opacity: previewOpacity,
-            transform: flipTransform,
-            transformOrigin: '50% 50%',
-            willChange: willChangeOn ? 'transform, opacity' : 'auto',
-            boxShadow: '0 40px 100px rgba(26,26,26,0.2)',
-          }}
-        >
-          <Section01Content active={false} />
-        </motion.div>
-
-        <MorphingNav p={p} />
+        </div>
       </div>
     </section>
+  );
+}
+
+// Phones: no pin, no scroll-linked transition - just the hero, then section
+// 01 fading up into view as it's scrolled to (a plain IntersectionObserver
+// reveal, not tied to scroll position per frame).
+function MobilePreview() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(([entry]) => { if (entry.isIntersecting) setVisible(true); }, { threshold: 0.15 });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <motion.div
+      ref={ref}
+      initial={{ opacity: 0, y: 16 }}
+      animate={visible ? { opacity: 1, y: 0 } : undefined}
+      transition={{ duration: 0.5, ease: EASE }}
+    >
+      <Section01Real />
+    </motion.div>
   );
 }
 
@@ -561,18 +604,17 @@ function MobileDive({ childElement }: { childElement: React.ReactElement }) {
   return (
     <>
       {cloneElement(childElement, { paused: false })}
-      <Section01Real />
+      <MobilePreview />
     </>
   );
 }
 
+// Reduced motion: instant crossfade, no pin, no movement.
 function ReducedMotionFallback({ childElement }: { childElement: React.ReactElement }) {
   return (
     <>
       {cloneElement(childElement, { paused: false })}
-      <div id="features">
-        <Section01Content active={false} />
-      </div>
+      <Section01Real />
     </>
   );
 }

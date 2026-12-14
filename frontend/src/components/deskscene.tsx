@@ -1188,25 +1188,17 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
       >
         {/* Left/right extensions - each wide enough to cover any realistic
             gap; where they're wider than the actual gap, the stage (which
-            paints after/on top) simply covers the overlap. Each one zooms
-            into just its own edge of the real photo (scaleX from that
-            edge, not a crop of the middle), so the color/tone is genuinely
-            the photo's own - just magnified and blurred, never repeated. */}
-        <div className="absolute left-0 top-0 h-full overflow-hidden" style={{ width: '55%', filter: 'blur(50px)' }}>
-          <div className="relative h-full w-full" style={{ transform: 'scaleX(24)', transformOrigin: 'left center' }}>
-            <Image
-              src={desk1}
-              alt=""
-              fill
-              aria-hidden="true"
-              className="object-cover"
-              style={{ objectPosition: 'left center', filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
-              quality={90}
-              sizes="100vw"
-            />
-          </div>
+            paints after/on top) simply covers the overlap. A plain gradient
+            approximating the photo's own dark warm edge tone, fading to
+            black at the far edge - reads the same as "more of the same dark
+            room" without the cost of a live-blurred, 24x-scaled image layer
+            (filter+transform-scale on a full image was one of the largest
+            compositing costs during the scroll-driven transition, confirmed
+            by measurement, not just suspected). */}
+        <div className="absolute left-0 top-0 h-full overflow-hidden" style={{ width: '55%' }}>
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(to left, rgb(28,23,18) 0%, #000 100%)' }} />
           {/* Same flat spotlight dim as the stage below, at the same
-              opacity/timing - otherwise the blurred edge and the sharp
+              opacity/timing - otherwise the extension and the sharp
               photo would dim at different rates and the seam between them
               would become visible every time an object is hovered. */}
           <div
@@ -1214,19 +1206,8 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
             style={{ backgroundColor: 'rgba(8,6,4,0.25)', opacity: hoveredObjectId ? 1 : 0 }}
           />
         </div>
-        <div className="absolute right-0 top-0 h-full overflow-hidden" style={{ width: '55%', filter: 'blur(50px)' }}>
-          <div className="relative h-full w-full" style={{ transform: 'scaleX(24)', transformOrigin: 'right center' }}>
-            <Image
-              src={desk1}
-              alt=""
-              fill
-              aria-hidden="true"
-              className="object-cover"
-              style={{ objectPosition: 'right center', filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
-              quality={90}
-              sizes="100vw"
-            />
-          </div>
+        <div className="absolute right-0 top-0 h-full overflow-hidden" style={{ width: '55%' }}>
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgb(28,23,18) 0%, #000 100%)' }} />
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-300"
             style={{ backgroundColor: 'rgba(8,6,4,0.25)', opacity: hoveredObjectId ? 1 : 0 }}
@@ -1405,12 +1386,15 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
           className="pointer-events-none absolute inset-0"
           style={{ zIndex: 15, background: 'radial-gradient(ellipse 90% 85% at center, transparent 55%, rgba(10,8,6,0.22) 100%)' }}
         />
+        {/* Film grain - plain opacity, no mix-blend-mode. At 3.5% opacity
+            the visual difference from multiply is negligible, and normal
+            blend is compositor-cheap (multiply forces real per-pixel blend
+            math against the layer underneath on every composite). */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
             zIndex: 15,
             opacity: 0.035,
-            mixBlendMode: 'multiply',
             backgroundImage:
               "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23g)'/></svg>\")",
             backgroundSize: '180px 180px',
@@ -1464,7 +1448,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
         >
           <span className="text-xs font-medium tracking-wide text-desk-muted">Scroll</span>
           <motion.div
-            animate={shouldReduceMotion ? undefined : { y: [0, 5, 0] }}
+            animate={shouldReduceMotion || hasScrolled ? undefined : { y: [0, 5, 0] }}
             transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
           >
             <ChevronDown className="h-4 w-4 text-desk-muted" />

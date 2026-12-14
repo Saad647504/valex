@@ -13,6 +13,9 @@ const SUBTASKS = [
   { title: 'Build checklist UI', estimate: '2h', priority: 'medium' },
 ] as const;
 
+const PRIORITY_PASTEL_BG: Record<string, string> = { high: THEME.pastel.peach, medium: THEME.pastel.yellow, low: THEME.pastel.mint };
+const PRIORITY_PASTEL_INK: Record<string, string> = { high: THEME.pastelInk.peach, medium: THEME.pastelInk.yellow, low: THEME.pastelInk.mint };
+
 export default function AiScreen({ active }: { active: boolean }) {
   const [charIndex, setCharIndex] = useState(0);
   const [showCards, setShowCards] = useState(false);
@@ -37,11 +40,11 @@ export default function AiScreen({ active }: { active: boolean }) {
   return (
     <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
       <div className="flex flex-1 flex-col gap-4 overflow-hidden px-8 py-6">
-        <div className="flex items-center gap-2">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ background: THEME.amberSoft }}>
-            <Sparkles size={14} color={THEME.amber} />
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg" style={{ background: THEME.amberSoft }}>
+            <Sparkles size={16} color={THEME.amber} />
           </div>
-          <div className="text-[18px] font-bold" style={{ color: THEME.ink }}>AI Assistant</div>
+          <div className="text-[21px] font-bold" style={{ color: THEME.ink }}>AI Assistant</div>
         </div>
 
         {/* User prompt bubble */}
@@ -71,31 +74,31 @@ export default function AiScreen({ active }: { active: boolean }) {
           <AnimatePresence>
             {showCards && (
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                <div className="mb-2.5 flex items-center gap-2">
+                <div className="mb-3 flex items-center gap-2">
                   <span className="h-2.5 w-2.5 rounded-sm" style={{ background: THEME.amber }} />
-                  <span className="text-[13px] font-semibold" style={{ color: THEME.muted }}>Generated 3 tasks</span>
+                  <span className="text-[14px] font-semibold" style={{ color: THEME.muted }}>Generated 3 tasks</span>
                 </div>
-                <div className="flex gap-3">
+                <div className="flex gap-3.5">
                   {SUBTASKS.map((task, i) => (
                     <motion.div
                       key={task.title}
                       initial={{ opacity: 0, y: 18, scale: 0.92 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
                       transition={{ delay: i * 0.18, type: 'spring', stiffness: 300, damping: 22 }}
-                      className="flex-1 rounded-lg px-3 py-3"
-                      style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}
+                      className="flex-1 px-3.5 py-3.5"
+                      style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, borderRadius: 8, boxShadow: '0 2px 6px rgba(26,26,26,0.06)' }}
                     >
-                      <div className="text-[15px] font-medium leading-snug" style={{ color: THEME.ink }}>{task.title}</div>
-                      <div className="mt-2.5 flex items-center gap-1.5">
+                      <div className="text-[16px] font-semibold leading-snug" style={{ color: THEME.ink }}>{task.title}</div>
+                      <div className="mt-3 flex items-center gap-1.5">
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                          className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
                           style={{ background: THEME.pastel.gray, color: THEME.muted }}
                         >
                           {task.estimate}
                         </span>
                         <span
-                          className="rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize"
-                          style={{ background: `${THEME.priority[task.priority]}26`, color: THEME.priority[task.priority] }}
+                          className="rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize"
+                          style={{ background: PRIORITY_PASTEL_BG[task.priority], color: PRIORITY_PASTEL_INK[task.priority] }}
                         >
                           {task.priority}
                         </span>
@@ -109,10 +112,10 @@ export default function AiScreen({ active }: { active: boolean }) {
                       initial={{ opacity: 0, y: 8 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ duration: 0.3 }}
-                      className="mt-3.5 inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-[13px] font-bold"
+                      className="mt-4 inline-flex items-center gap-1.5 rounded-lg px-4 py-2.5 text-[14px] font-bold"
                       style={{ background: THEME.amber, color: '#fff' }}
                     >
-                      <Plus size={13} />
+                      <Plus size={14} />
                       Add to board
                     </motion.button>
                   )}

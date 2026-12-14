@@ -7,7 +7,7 @@ import { THEME } from './theme';
 
 const BARS = [0.4, 0.65, 0.5, 0.8, 0.6, 0.9, 0.75];
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const BAR_MAX_HEIGHT = 96;
+const BAR_MAX_HEIGHT = 34;
 
 const KPIS = [
   { label: 'Completion rate', target: 72, suffix: '%', delta: '+4% this week' },
@@ -43,12 +43,12 @@ function KpiCard({ active, label, target, suffix, delta, divideBy, unitSuffix }:
   const raw = useCountUp(active, target);
   const display = divideBy ? (raw / divideBy).toFixed(1) : raw;
   return (
-    <div className="rounded-xl p-4" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
+    <div className="p-3" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, borderRadius: 8, boxShadow: '0 2px 6px rgba(26,26,26,0.06)' }}>
       <div className="text-[13px]" style={{ color: THEME.muted }}>{label}</div>
-      <div className="mt-1.5 text-[28px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>
+      <div className="mt-0.5 text-[25px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>
         {display}{unitSuffix ?? suffix}
       </div>
-      <div className="mt-1 text-[12px] font-medium" style={{ color: THEME.amber }}>{delta}</div>
+      <div className="mt-0.5 text-[12px] font-medium" style={{ color: THEME.amber }}>{delta}</div>
     </div>
   );
 }
@@ -56,20 +56,20 @@ function KpiCard({ active, label, target, suffix, delta, divideBy, unitSuffix }:
 export default function AnalyticsScreen({ active }: { active: boolean }) {
   return (
     <div className="flex h-full w-full flex-col" style={{ background: THEME.bg, fontFamily: 'Inter, system-ui, sans-serif' }}>
-      <div className="flex flex-1 flex-col gap-4 px-8 py-5">
+      <div className="flex flex-1 flex-col gap-2 px-8 py-3.5">
         <div className="flex items-center justify-between">
-          <div className="text-[20px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>Analytics</div>
+          <div className="text-[22px] font-extrabold tracking-tight" style={{ color: THEME.ink }}>Analytics</div>
           <span className="rounded-full px-3 py-1 text-[12px] font-medium" style={{ border: `1px solid ${THEME.line}`, color: THEME.muted }}>Example data</span>
         </div>
 
-        <div className="grid grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-4 gap-3">
           {KPIS.map(kpi => (
             <KpiCard key={kpi.label} active={active} {...kpi} />
           ))}
         </div>
 
-        <div className="rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-          <div className="mb-3 text-[13px]" style={{ color: THEME.muted }}>Tasks completed this week</div>
+        <div className="p-2.5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, borderRadius: 8, boxShadow: '0 2px 6px rgba(26,26,26,0.06)' }}>
+          <div className="mb-1 text-[13px]" style={{ color: THEME.muted }}>Tasks completed this week</div>
           {/* Each bar needs its OWN fixed (non-percentage) height to scale
               from - a flex column with no explicit height has zero natural
               size, so an earlier version's scaleY had nothing to scale and
@@ -86,16 +86,16 @@ export default function AnalyticsScreen({ active }: { active: boolean }) {
               />
             ))}
           </div>
-          <div className="mt-2 flex gap-3">
+          <div className="mt-1 flex gap-3">
             {DAYS.map(d => (
               <span key={d} className="flex-1 text-center text-[12px]" style={{ color: THEME.muted }}>{d}</span>
             ))}
           </div>
         </div>
 
-        <div className="flex-1 rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-          <div className="mb-2.5 text-[13px]" style={{ color: THEME.muted }}>Recent activity</div>
-          <div className="space-y-2.5">
+        <div className="flex-1 p-2.5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, borderRadius: 8, boxShadow: '0 2px 6px rgba(26,26,26,0.06)' }}>
+          <div className="mb-1 text-[13px]" style={{ color: THEME.muted }}>Recent activity</div>
+          <div className="space-y-1">
             {ACTIVITY.map(item => (
               <div key={item.text} className="flex items-center gap-2.5">
                 <item.icon size={15} style={{ color: THEME.amber }} />

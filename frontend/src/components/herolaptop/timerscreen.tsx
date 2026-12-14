@@ -61,26 +61,26 @@ export default function TimerScreen({ active }: { active: boolean }) {
               />
             </svg>
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-              <div className="font-mono text-[42px] font-bold tabular-nums tracking-tight" style={{ color: THEME.ink }}>
+              <div className="font-mono text-[46px] font-bold tabular-nums tracking-tight" style={{ color: THEME.ink }}>
                 {formatTime(secondsLeft)}
               </div>
-              <div className="text-[14px]" style={{ color: THEME.muted }}>Focus session</div>
+              <div className="text-[16px]" style={{ color: THEME.muted }}>Focus session</div>
             </div>
           </div>
 
-          <div className="mt-5 text-center">
-            <div className="text-[19px] font-semibold" style={{ color: THEME.ink }}>Fix mobile nav overflow</div>
-            <div className="mt-1.5 inline-flex items-center rounded-full px-2.5 py-1 text-[13px] font-medium" style={{ background: THEME.amberSoft, color: THEME.amber }}>
+          <div className="mt-6 text-center">
+            <div className="text-[21px] font-semibold" style={{ color: THEME.ink }}>Fix mobile nav overflow</div>
+            <div className="mt-2 inline-flex items-center rounded-full px-3 py-1 text-[14px] font-medium" style={{ background: THEME.amberSoft, color: THEME.amber }}>
               Product Launch
             </div>
           </div>
 
-          <div className="mt-5 flex items-center gap-3">
-            <div className="flex items-center gap-2 rounded-full px-5 py-2.5 text-[15px] font-bold" style={{ background: THEME.amber, color: '#fff' }}>
-              <Pause size={16} className="fill-current" /> Pause
+          <div className="mt-6 flex items-center gap-3">
+            <div className="flex items-center gap-2 rounded-full px-5 py-2.5 text-[16px] font-bold" style={{ background: THEME.amber, color: '#fff' }}>
+              <Pause size={17} className="fill-current" /> Pause
             </div>
-            <div className="flex items-center gap-2 rounded-full border px-5 py-2.5 text-[15px] font-semibold" style={{ borderColor: THEME.line, color: THEME.muted }}>
-              <SkipForward size={16} /> Skip
+            <div className="flex items-center gap-2 rounded-full border px-5 py-2.5 text-[16px] font-semibold" style={{ borderColor: THEME.line, color: THEME.muted }}>
+              <SkipForward size={17} /> Skip
             </div>
           </div>
 
@@ -96,31 +96,31 @@ export default function TimerScreen({ active }: { active: boolean }) {
         </div>
 
         {/* Today + Up next */}
-        <div className="flex h-full w-[300px] flex-shrink-0 flex-col gap-4 py-2">
-          <div className="rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-            <div className="text-[13px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Today</div>
-            <div className="mt-3 space-y-2.5">
+        <div className="flex h-full w-[310px] flex-shrink-0 flex-col gap-5 py-2">
+          <div className="p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, borderRadius: 8, boxShadow: '0 2px 6px rgba(26,26,26,0.06)' }}>
+            <div className="text-[14px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Today</div>
+            <div className="mt-3.5 space-y-3">
               {[
                 ['Focus time', '2h 15m'],
                 ['Sessions', '3'],
                 ['Streak', '5 days'],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between">
-                  <span className="text-[15px]" style={{ color: THEME.muted }}>{label}</span>
-                  <span className="text-[17px] font-bold" style={{ color: THEME.ink }}>{value}</span>
+                  <span className="text-[16px]" style={{ color: THEME.muted }}>{label}</span>
+                  <span className="text-[19px] font-bold" style={{ color: THEME.ink }}>{value}</span>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="flex-1 rounded-xl p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-            <div className="text-[13px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Up next</div>
-            <div className="mt-3 space-y-3">
+          <div className="flex-1 p-5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, borderRadius: 8, boxShadow: '0 2px 6px rgba(26,26,26,0.06)' }}>
+            <div className="text-[14px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Up next</div>
+            <div className="mt-3.5 space-y-3.5">
               {UP_NEXT.map(task => (
                 <div key={task.title} className="flex items-center gap-2.5">
                   <span className="h-2 w-2 flex-shrink-0 rounded-full" style={{ background: THEME.priority[task.priority] }} />
-                  <span className="flex-1 truncate text-[15px]" style={{ color: THEME.ink }}>{task.title}</span>
-                  <span className="flex-shrink-0 text-[13px]" style={{ color: THEME.muted }}>{task.est}</span>
+                  <span className="flex-1 truncate text-[16px]" style={{ color: THEME.ink }}>{task.title}</span>
+                  <span className="flex-shrink-0 text-[14px]" style={{ color: THEME.muted }}>{task.est}</span>
                 </div>
               ))}
             </div>

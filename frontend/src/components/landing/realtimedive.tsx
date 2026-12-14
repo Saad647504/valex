@@ -205,7 +205,7 @@ function LiveActivityCard({ active }: { active: boolean }) {
 function AmbientCursor({ name, color, path, offset = 0 }: { name: string; color: string; path: { x: number; y: number }[]; offset?: number }) {
   return (
     <motion.div
-      className="pointer-events-none absolute left-8 top-10 z-20 flex items-center gap-1"
+      className="pointer-events-none absolute left-8 top-16 z-20 flex items-center gap-1"
       animate={{ x: path.map(p => p.x), y: path.map(p => p.y) }}
       transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: offset }}
     >
@@ -250,13 +250,40 @@ function SyncStream({ active }: { active: boolean }) {
 }
 
 function Section01Content({ active }: { active: boolean }) {
+  // Column pitch (In Progress -> Done) measured live from the real grid,
+  // not a hardcoded px guess - the grid is percentage-based, so the pitch
+  // changes with viewport width and a fixed number drifts off target.
+  const mayaBoardRef = useRef<HTMLDivElement>(null);
+  const [travelX, setTravelX] = useState(150);
+
+  useEffect(() => {
+    const measure = () => {
+      const cols = mayaBoardRef.current?.querySelectorAll(':scope .grid > div');
+      if (!cols || cols.length < 3) return;
+      const inProgress = cols[1].getBoundingClientRect();
+      const done = cols[2].getBoundingClientRect();
+      setTravelX(done.left - inProgress.left);
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, []);
+
   // Maya's card: sits in "In Progress" at rest, drags down into "Done"
   // across the loop, then resets for the next cycle.
-  const dragX = active ? [0, 0, 150, 150, 150, 0] : 0;
-  const dragY = active ? [0, 0, 54, 54, 54, 0] : 0;
-  const dragOpacity = active ? [1, 1, 1, 0, 0, 1] : 1;
-  const dragScale = active ? [1, 1.04, 1.02, 0.9, 0.9, 1] : 1;
-  const dragTimes = [0, 0.2, 0.42, 0.48, 0.92, 1];
+  // The card must return home before the loop repeats. Returning while still
+  // invisible (0.90->0.94) keeps that reset masked the same way the initial
+  // drag-to-Done is masked - otherwise it reads as the card un-dragging itself.
+  const dragX = active ? [0, 0, travelX, travelX, travelX, 0, 0] : 0;
+  const dragY = active ? [0, 0, 54, 54, 54, 0, 0] : 0;
+  const dragOpacity = active ? [1, 1, 1, 0, 0, 0, 1] : 1;
+  const dragScale = active ? [1, 1.04, 1.02, 0.9, 0.9, 0.9, 1] : 1;
+  const dragTimes = [0, 0.2, 0.42, 0.48, 0.90, 0.94, 1];
+  // A single shared `ease` warps overall progress before sampling the
+  // keyframe table, which desyncs x/y from opacity across segments. An
+  // array (one ease per segment) keeps each segment's interpolation
+  // independent so position and opacity move in lockstep within a segment.
+  const DRAG_EASE: (typeof EASE | 'linear')[] = [EASE, EASE, EASE, 'linear', EASE, EASE];
 
   const jordanCardOpacity = active ? [0, 0, 0, 0, 1, 1] : 1;
   const jordanCardScale = active ? [0.85, 0.85, 0.85, 0.85, 1, 1] : 1;
@@ -281,7 +308,7 @@ function Section01Content({ active }: { active: boolean }) {
       </div>
 
       <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
-        <div className="relative">
+        <div className="relative" ref={mayaBoardRef}>
           <BrowserWindow name="Maya" initials="M">
             <BoardColumns
               board={MAYA_BOARD}
@@ -289,7 +316,7 @@ function Section01Content({ active }: { active: boolean }) {
                 'In Progress': (
                   <motion.div
                     animate={{ x: dragX, y: dragY, opacity: dragOpacity, scale: dragScale }}
-                    transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: EASE, times: dragTimes }}
+                    transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: DRAG_EASE, times: dragTimes }}
                   >
                     <MiniCard card={DRAGGED_CARD} style={{ boxShadow: '0 10px 22px rgba(26,26,26,0.16)' }} />
                   </motion.div>
@@ -423,14 +450,11 @@ function MorphingNav({ p }: { p: MotionValue<number> }) {
 function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
   const sectionRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] });
-  useMotionValueEvent(scrollYProgress, 'change', v => { (window as any).__rawProgress = v; });
   // Soft spring so the whole dive glides rather than tracking the raw wheel
   // delta 1:1 - a gentle stiffness/damping pair reads as "floaty", not laggy.
   const p = useSpring(scrollYProgress, { stiffness: 90, damping: 20, mass: 0.5 });
-  useMotionValueEvent(p, 'change', v => { (window as any).__smoothProgress = v; });
 
   const { startRect, viewport } = useLaptopAndViewportRects();
-  useEffect(() => { (window as any).__startRect = startRect; (window as any).__viewport = viewport; }, [startRect, viewport]);
 
   const [diveActive, setDiveActive] = useState(false);
   const [willChangeOn, setWillChangeOn] = useState(false);
@@ -457,7 +481,6 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
         }
       }, 160);
     };
-    if ((window as any).__disableSnapForTesting) return;
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => { window.removeEventListener('scroll', onScroll); clearTimeout(timer); };
   }, [scrollYProgress]);

@@ -34,7 +34,10 @@
      across the entire logged-in app, not just the landing page below the
      hero - repurposing them would retheme the whole app). Same RGB-triplet
      format as desk-* for the same reason (opacity-slash utilities). */
-  --page1-bg: 15 13 11;
+  /* Sampled directly (not guessed) from the darkest pixels along the
+     bottom edge of the hero's desk photo, post CSS-filter - see
+     frontend's realtimedive.tsx PAGE1.bg comment. Came back pure black. */
+  --page1-bg: 0 0 0;
   --page1-surface: 23 20 15;
   --page1-line: 42 37 31;
   --page1-ink: 239 230 214;

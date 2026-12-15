@@ -39,31 +39,31 @@ function Reveal({ children }: { children: React.ReactNode }) {
 }
 
 function SectionNumber({ n }: { n: string }) {
-  return <div className="text-xs font-semibold tracking-widest text-muted uppercase mb-3">{n}</div>;
+  return <div className="text-xs font-semibold tracking-widest text-page1-muted uppercase mb-3">{n}</div>;
 }
 
 export default function LandingSections({ onNavigate }: LandingSectionsProps) {
   return (
-    <main className="bg-bg">
+    <main className="bg-page1-bg">
       {/* c. Focus timer + Notes */}
       <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>
           <SectionNumber n="02" />
-          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-8">Stay focused, capture ideas</h2>
+          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-page1-ink tracking-tight mb-8">Stay focused, capture ideas</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div className="rounded-card border border-line bg-surface p-6">
-              <div className="w-10 h-10 rounded-card bg-pastel-yellow flex items-center justify-center mb-4">
-                <Clock className="w-5 h-5 text-ink" />
+            <div className="rounded-card border border-page1-line bg-page1-surface p-6">
+              <div className="w-10 h-10 rounded-card bg-page1-amber/10 flex items-center justify-center mb-4">
+                <Clock className="w-5 h-5 text-page1-amber" />
               </div>
-              <h3 className="font-heading font-bold text-ink mb-1.5">Focus timer</h3>
-              <p className="text-muted text-sm">Pomodoro sessions tied to a specific task, with a history you can look back on.</p>
+              <h3 className="font-heading font-bold text-page1-ink mb-1.5">Focus timer</h3>
+              <p className="text-page1-muted text-sm">Pomodoro sessions tied to a specific task, with a history you can look back on.</p>
             </div>
-            <div className="rounded-card border border-line bg-surface p-6">
-              <div className="w-10 h-10 rounded-card bg-pastel-peach flex items-center justify-center mb-4">
-                <StickyNote className="w-5 h-5 text-ink" />
+            <div className="rounded-card border border-page1-line bg-page1-surface p-6">
+              <div className="w-10 h-10 rounded-card bg-page1-amber/10 flex items-center justify-center mb-4">
+                <StickyNote className="w-5 h-5 text-page1-amber" />
               </div>
-              <h3 className="font-heading font-bold text-ink mb-1.5">Quick notes</h3>
-              <p className="text-muted text-sm">A place for the half-formed idea that isn't a task yet.</p>
+              <h3 className="font-heading font-bold text-page1-ink mb-1.5">Quick notes</h3>
+              <p className="text-page1-muted text-sm">A place for the half-formed idea that isn&apos;t a task yet.</p>
             </div>
           </div>
         </Reveal>
@@ -73,19 +73,19 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
       <section className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>
           <SectionNumber n="03" />
-          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-8">What gets tracked</h2>
+          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-page1-ink tracking-tight mb-8">What gets tracked</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
             {[
               { icon: CheckCircle2, title: 'Completion rate', body: 'How many of your tasks are actually getting done.' },
               { icon: Clock, title: 'Focus time', body: 'Time spent per task and per session, over the last week.' },
               { icon: Zap, title: 'AI estimates', body: 'An hours estimate for new tasks, from a real model call.' },
             ].map(item => (
-              <div key={item.title} className="rounded-card border border-line bg-surface p-6">
-                <div className="w-10 h-10 rounded-card bg-pastel-mint flex items-center justify-center mb-4">
-                  <item.icon className="w-5 h-5 text-ink" />
+              <div key={item.title} className="rounded-card border border-page1-line bg-page1-surface p-6">
+                <div className="w-10 h-10 rounded-card bg-page1-amber/10 flex items-center justify-center mb-4">
+                  <item.icon className="w-5 h-5 text-page1-amber" />
                 </div>
-                <h3 className="font-heading font-bold text-ink mb-1.5">{item.title}</h3>
-                <p className="text-muted text-sm">{item.body}</p>
+                <h3 className="font-heading font-bold text-page1-ink mb-1.5">{item.title}</h3>
+                <p className="text-page1-muted text-sm">{item.body}</p>
               </div>
             ))}
           </div>
@@ -96,14 +96,13 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
       <section id="how-it-works" className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>
           <SectionNumber n="04" />
-          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-3">Invite your team</h2>
-          <p className="text-muted mb-6 max-w-xl">Invite by email, assign a role, done. Owners, admins, members and viewers each see what they need to.</p>
+          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-page1-ink tracking-tight mb-3">Invite your team</h2>
+          <p className="text-page1-muted mb-6 max-w-xl">Invite by email, assign a role, done. Owners, admins, members and viewers each see what they need to.</p>
           <div className="flex items-center -space-x-2">
-            {['#e4defa', '#fdf0c4', '#d9f2e3', '#fde2d4'].map((bg, i) => (
+            {[0, 1, 2, 3].map(i => (
               <div
                 key={i}
-                className="w-10 h-10 rounded-full border-2 border-bg flex items-center justify-center text-xs font-bold text-ink"
-                style={{ backgroundColor: bg }}
+                className="w-10 h-10 rounded-full border-2 border-page1-bg bg-page1-amber/15 flex items-center justify-center text-xs font-bold text-page1-amber"
               >
                 <Users className="w-4 h-4" />
               </div>
@@ -116,10 +115,10 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
       <section id="built-with" className="max-w-6xl mx-auto px-6 py-16 md:py-24">
         <Reveal>
           <SectionNumber n="05" />
-          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-8">Built with</h2>
+          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-page1-ink tracking-tight mb-8">Built with</h2>
           <div className="flex flex-wrap gap-2.5">
             {['Next.js', 'TypeScript', 'Node / Express', 'Socket.IO', 'PostgreSQL', 'Prisma'].map(tech => (
-              <span key={tech} className="rounded-full border border-line bg-surface px-4 py-2 text-sm font-medium text-ink">
+              <span key={tech} className="rounded-full border border-page1-line bg-page1-surface px-4 py-2 text-sm font-medium text-page1-ink">
                 {tech}
               </span>
             ))}
@@ -130,10 +129,10 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
       {/* g. Final CTA + footer */}
       <section className="max-w-6xl mx-auto px-6 py-16 md:py-32 text-center">
         <Reveal>
-          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-ink tracking-tight mb-6">Get started</h2>
+          <h2 className="font-heading font-extrabold text-2xl md:text-4xl text-page1-ink tracking-tight mb-6">Get started</h2>
           <button
             onClick={() => onNavigate('login')}
-            className="inline-flex items-center gap-2 rounded-btn bg-ink px-6 py-3 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="inline-flex items-center gap-2 rounded-btn bg-page1-amber px-6 py-3 text-sm font-semibold text-page1-bg duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-page1-amber"
           >
             Create an account
             <ArrowRight className="w-4 h-4" />
@@ -141,14 +140,14 @@ export default function LandingSections({ onNavigate }: LandingSectionsProps) {
         </Reveal>
       </section>
 
-      <footer className="border-t border-line">
-        <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-muted">
+      <footer className="border-t border-page1-line">
+        <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-page1-muted">
           <span>Built by Saad Bachaoui</span>
           <a
             href="https://github.com/Saad647504/valex"
             target="_blank"
             rel="noopener noreferrer"
-            className="flex items-center gap-2 text-ink hover:text-muted duration transition-colors ease-smooth"
+            className="flex items-center gap-2 text-page1-ink hover:text-page1-muted duration transition-colors ease-smooth"
           >
             <Github className="w-4 h-4" />
             GitHub

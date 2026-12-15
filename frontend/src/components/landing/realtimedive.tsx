@@ -1,7 +1,7 @@
 'use client';
 
 import { isValidElement, useEffect, useRef, useState } from 'react';
-import { motion, useScroll, useTransform, useSpring, useReducedMotion } from 'framer-motion';
+import { motion, useScroll, useTransform, useSpring, useReducedMotion, useMotionValueEvent } from 'framer-motion';
 import { MousePointer2, MessageSquare } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
 
@@ -12,8 +12,12 @@ const LOOP_SECONDS = 5;
 // from THEME below. THEME stays light and is used ONLY by the app windows
 // (BrowserWindow/MiniCard/BoardColumns) - they read as real screens glowing
 // in a dark room, not as part of the dark page around them.
+// `bg` is sampled directly from the darkest pixels along the bottom edge of
+// the hero's own desk photo (post CSS-filter, since that's the color that
+// actually reaches the screen) - see scratchpad/sample_seam.py. It came
+// back pure black, which is why the gradient/backdrop below fade to #000.
 const PAGE1 = {
-  bg: '#0f0d0b',
+  bg: '#000000',
   surface: '#17140f',
   line: '#2a251f',
   ink: '#efe6d6',
@@ -65,37 +69,15 @@ const MAYA_BOARD: Record<string, CardData[]> = {
 
 const DRAGGED_CARD: CardData = { id: 'drag', title: 'Fix mobile nav overflow', priority: 'high', label: 'frontend', assignee: 'SK', due: 'Oct 9', comments: 3 };
 
-// Spring drop-in once booted (0.85 -> 1 scale, 12px y, staggered per card
-// by the caller via `transition.delay`); avatar pops in slightly after via
-// its own nested delay. Before boot, renders a shimmering skeleton instead
-// so there's never an empty card-shaped hole.
-function MiniCard({ card, style, booted = true, delay = 0 }: { card: CardData; style?: React.CSSProperties; booted?: boolean; delay?: number }) {
+// Plain presentation only - entrance motion (the cascade-in) lives on the
+// wrapping motion.div in BoardColumns, not here, so this component can also
+// be reused undecorated for the always-running drag/sync-loop card copies.
+function MiniCard({ card, style }: { card: CardData; style?: React.CSSProperties }) {
   const label = LABEL_PASTEL[card.label];
-  if (!booted) {
-    return (
-      <div className="rounded-[8px] p-2.5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, ...style }}>
-        <div className="relative h-3 w-4/5 overflow-hidden rounded" style={{ background: THEME.surfaceAlt }}>
-          <motion.div
-            className="absolute inset-y-0 w-1/3"
-            style={{ background: 'linear-gradient(90deg, transparent, rgba(26,26,26,0.06), transparent)' }}
-            animate={{ x: ['-100%', '250%'] }}
-            transition={{ duration: 0.9, repeat: Infinity, ease: 'linear' }}
-          />
-        </div>
-        <div className="mt-2 flex gap-1">
-          <div className="h-3 w-10 rounded-full" style={{ background: THEME.surfaceAlt }} />
-          <div className="h-3 w-12 rounded-full" style={{ background: THEME.surfaceAlt }} />
-        </div>
-      </div>
-    );
-  }
   return (
-    <motion.div
+    <div
       className="rounded-[8px] p-2.5"
       style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, boxShadow: '0 1px 3px rgba(26,26,26,0.05)', ...style }}
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: 'spring', stiffness: 420, damping: 26, delay }}
     >
       <div className="text-[12px] font-semibold leading-snug" style={{ color: THEME.ink }}>{card.title}</div>
       <div className="mt-1.5 flex items-center gap-1">
@@ -113,12 +95,10 @@ function MiniCard({ card, style, booted = true, delay = 0 }: { card: CardData; s
             <MessageSquare size={10} />
             {card.comments}
           </span>
-          <motion.div initial={{ scale: 0.85 }} animate={{ scale: 1 }} transition={{ duration: 0.25, delay: delay + 0.15 }}>
-            <Avatar initials={card.assignee} size={16} />
-          </motion.div>
+          <Avatar initials={card.assignee} size={16} />
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 }
 
@@ -128,31 +108,20 @@ const COLUMN_META: { name: string; dot: string }[] = [
   { name: 'Done', dot: THEME.pastel.mint },
 ];
 
-interface WakeState {
-  /* 0->1 reveal delay/duration for the light-sweep + cover, desktop only -
-     undefined on mobile/reduced-motion, which just fade the whole window. */
-  reveal?: { delay: number };
-}
-
 function BrowserWindow({
   name,
   initials,
-  wake,
+  standUp,
   children,
 }: {
   name: string;
   initials: string;
-  wake: WakeState;
+  /* undefined (mobile/reduced-motion) -> whole window just fades up as one
+     block; set -> the window performs the 3D stand-up spring on its own. */
+  standUp?: { delay: number; started: boolean; instant: boolean };
   children: React.ReactNode;
 }) {
-  const sweeping = wake.reveal !== undefined;
-  return (
-    // Light theme, deliberately - reads as a real screen glowing in a dark
-    // room, not part of the dark page around it. The glow is a static
-    // box-shadow (not animated), so it costs nothing per frame. Chrome
-    // (traffic lights, title) is always visible; only the content area gets
-    // covered pre-reveal, and all the real content is in the DOM from the
-    // start underneath that cover - never an empty window filling in later.
+  const content = (
     <div
       className="overflow-hidden rounded-xl"
       style={{
@@ -172,39 +141,37 @@ function BrowserWindow({
       </div>
       <div className="relative p-3" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
         {children}
-        {sweeping && (
-          <>
-            <motion.div
-              className="pointer-events-none absolute inset-x-0 top-0"
-              style={{ background: PAGE1.bg, transformOrigin: 'bottom' }}
-              initial={{ scaleY: 1 }}
-              animate={{ scaleY: 0 }}
-              transition={{ duration: 0.5, ease: EASE, delay: wake.reveal!.delay }}
-            />
-            <motion.div
-              className="pointer-events-none absolute inset-x-0 h-12"
-              style={{ background: 'linear-gradient(180deg, transparent, rgba(239,230,214,0.5), transparent)', top: 0 }}
-              initial={{ y: 0, opacity: 0 }}
-              animate={{ y: ['0%', '900%'], opacity: [0, 0.8, 0] }}
-              transition={{ duration: 0.5, ease: 'linear', delay: wake.reveal!.delay }}
-            />
-          </>
-        )}
       </div>
     </div>
+  );
+
+  if (!standUp) return <>{content}</>;
+
+  const { delay, started, instant } = standUp;
+  return (
+    <motion.div
+      style={{ transformOrigin: 'bottom center' }}
+      initial={instant ? false : { rotateX: 70, y: 40, opacity: 0 }}
+      animate={instant || started ? { rotateX: 0, y: 0, opacity: 1 } : undefined}
+      transition={{ type: 'spring', stiffness: 120, damping: 14, delay }}
+    >
+      {content}
+    </motion.div>
   );
 }
 
 function BoardColumns({
   board,
   extra,
-  booted = true,
-  cardDelay = 0,
+  cascade,
+  cascadeDelay = 0,
+  instant,
 }: {
   board: Record<string, CardData[]>;
   extra?: Partial<Record<string, React.ReactNode>>;
-  booted?: boolean;
-  cardDelay?: number;
+  cascade?: boolean;
+  cascadeDelay?: number;
+  instant?: boolean;
 }) {
   let cardIndex = 0;
   return (
@@ -217,9 +184,18 @@ function BoardColumns({
           </div>
           <div className="flex flex-col gap-1.5">
             {board[col.name]?.map(card => {
-              const delay = cardDelay + cardIndex * 0.05;
+              const delay = cascadeDelay + cardIndex * 0.06;
               cardIndex += 1;
-              return <MiniCard key={card.id} card={card} booted={booted} delay={delay} />;
+              return (
+                <motion.div
+                  key={card.id}
+                  initial={instant ? false : { y: -16, opacity: 0 }}
+                  animate={instant || cascade ? { y: 0, opacity: 1 } : undefined}
+                  transition={{ type: 'spring', stiffness: 380, damping: 24, delay }}
+                >
+                  <MiniCard card={card} />
+                </motion.div>
+              );
             })}
             {extra?.[col.name]}
           </div>
@@ -241,7 +217,7 @@ const ACTIVITY_ENTRIES = [
 // starting at that delay (the entrance's own choreography) instead of the
 // plain staggered-line reveal used everywhere else (mobile, reduced
 // motion, or if this card is ever reused outside the entrance).
-function LiveActivityCard({ active, typeFirstDelay }: { active: boolean; typeFirstDelay?: number }) {
+function LiveActivityCard({ active, typeFirstDelay, slideInDelay, instant }: { active: boolean; typeFirstDelay?: number; slideInDelay?: number; instant?: boolean }) {
   const [visibleCount, setVisibleCount] = useState(active && typeFirstDelay === undefined ? ACTIVITY_ENTRIES.length : 1);
   const [typed, setTyped] = useState(typeFirstDelay === undefined ? ACTIVITY_ENTRIES[0] : '');
 
@@ -270,13 +246,13 @@ function LiveActivityCard({ active, typeFirstDelay }: { active: boolean; typeFir
               timeouts.push(setTimeout(() => setVisibleCount(j + 3), 350 + j * 650));
             });
           }
-        }, 28);
+        }, 25);
       }, typeFirstDelay));
     }
     return () => { timeouts.forEach(clearTimeout); if (charInterval) clearInterval(charInterval); };
   }, [active, typeFirstDelay]);
 
-  return (
+  const card = (
     <div className="w-full max-w-[280px] rounded-xl p-4" style={{ background: PAGE1.surface, border: `1px solid ${PAGE1.line}` }}>
       <div className="flex items-center justify-between">
         <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: PAGE1.muted }}>Live activity</span>
@@ -305,27 +281,39 @@ function LiveActivityCard({ active, typeFirstDelay }: { active: boolean; typeFir
       </div>
     </div>
   );
+
+  if (slideInDelay === undefined) return card;
+  return (
+    <motion.div
+      initial={instant ? false : { opacity: 0, x: 20 }}
+      animate={instant || active ? { opacity: 1, x: 0 } : undefined}
+      transition={{ duration: 0.4, ease: EASE, delay: slideInDelay }}
+    >
+      {card}
+    </motion.div>
+  );
 }
 
 // ---- Ambient cursor + drag/sync choreography (time-based loop) ----
 
-// `entranceDelay` flies the cursor in from off-screen left once (opacity +
-// x/y), then the normal repeating ambient path takes over from wherever it
-// lands - two nested motion.divs so the one-time entrance and the
-// repeat:Infinity loop don't fight over the same `animate` target.
+// `entranceDelay` flies the cursor in from 200px off-screen left along a
+// shallow curve (an intermediate keyframe bends the path instead of a
+// straight line) once, then the normal repeating ambient path takes over
+// from wherever it lands - two nested motion.divs so the one-time entrance
+// and the repeat:Infinity loop don't fight over the same `animate` target.
 function AmbientCursor({ name, color, path, offset = 0, entranceDelay }: { name: string; color: string; path: { x: number; y: number }[]; offset?: number; entranceDelay?: number }) {
   const flying = entranceDelay !== undefined;
   return (
     <motion.div
       className="pointer-events-none absolute left-8 top-16 z-20"
-      initial={flying ? { opacity: 0, x: -140, y: 14 } : undefined}
-      animate={flying ? { opacity: 1, x: 0, y: 0 } : undefined}
-      transition={flying ? { duration: 0.4, ease: EASE, delay: entranceDelay } : undefined}
+      initial={flying ? { opacity: 0, x: -200, y: 30 } : undefined}
+      animate={flying ? { opacity: [0, 1, 1], x: [-200, -30, 0], y: [30, -8, 0] } : undefined}
+      transition={flying ? { duration: 0.7, ease: EASE, delay: entranceDelay, times: [0, 0.6, 1] } : undefined}
     >
       <motion.div
         className="flex items-center gap-1"
         animate={{ x: path.map(p => p.x), y: path.map(p => p.y) }}
-        transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: flying ? entranceDelay! + 0.4 + offset : offset }}
+        transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: flying ? entranceDelay! + 0.7 + offset : offset }}
       >
         <MousePointer2 size={14} color={color} fill={color} />
         <span className="whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white" style={{ background: color }}>{name}</span>
@@ -366,40 +354,45 @@ function SyncStream({ active }: { active: boolean }) {
   );
 }
 
-// Headline word slide-up: each line sits in its own overflow-hidden mask;
-// words are direct motion children (translateY only) so the reveal is
-// masked within the line's own box instead of spilling above it.
-const HEADLINE_WORDS: { text: string; color: string; block?: boolean }[] = [
-  { text: 'Real-time.', color: PAGE1.ink, block: true },
-  { text: 'No', color: PAGE1.amber },
-  { text: 'refresh.', color: PAGE1.amber },
-];
-
-function HeadlineWord({ word, index, started, instant }: { word: typeof HEADLINE_WORDS[number]; index: number; started: boolean; instant: boolean }) {
+// Headline character-condense: each character is its own span, starting
+// offset horizontally by its distance from its own word's center (14px per
+// character-index unit) with opacity 0, converging to its natural position
+// while fading in. All characters of a line share one delay (the line-level
+// stagger between "Real-time." and "No refresh." is the only stagger named
+// in the spec - there is no additional per-character delay beyond the
+// shared convergence).
+function HeadlineWord({ text, color, delay, started, instant }: { text: string; color: string; delay: number; started: boolean; instant: boolean }) {
+  const chars = text.split('');
+  const centerIndex = (chars.length - 1) / 2;
   return (
-    <span className="overflow-hidden" style={{ display: word.block ? 'block' : 'inline-block' }}>
-      <motion.span
-        style={{ display: 'inline-block', color: word.color }}
-        initial={instant ? false : { y: '100%' }}
-        animate={instant || started ? { y: 0 } : undefined}
-        transition={{ duration: 0.6, ease: EASE, delay: instant ? 0 : index * 0.07 }}
-      >
-        {word.text}
-      </motion.span>
+    <span style={{ display: 'inline-block', color }}>
+      {chars.map((ch, i) => {
+        const offset = (i - centerIndex) * 14;
+        return (
+          <motion.span
+            key={i}
+            style={{ display: 'inline-block', whiteSpace: 'pre' }}
+            initial={instant ? false : { x: offset, opacity: 0 }}
+            animate={instant || started ? { x: 0, opacity: 1 } : undefined}
+            transition={{ duration: 0.55, ease: EASE, delay }}
+          >
+            {ch}
+          </motion.span>
+        );
+      })}
     </span>
   );
 }
 
 interface Entrance {
   started: boolean;
-  booted: boolean;
   loopActive: boolean;
   desktop: boolean;
   instant: boolean;
 }
 
 function Section01Content({ entrance }: { entrance: Entrance }) {
-  const { started, booted, loopActive, desktop, instant } = entrance;
+  const { started, loopActive, desktop, instant } = entrance;
   const active = loopActive;
 
   // Column pitch (In Progress -> Done) measured live from the real grid,
@@ -435,20 +428,28 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   const flashOpacity = active ? [0, 0, 0, 1, 0, 0] : 0;
   const flashTimes = [0, 0.56, 0.6, 0.66, 0.78, 1];
 
-  const subDelay = instant ? 0 : (HEADLINE_WORDS.length - 1) * 0.07 + 0.6 + 0.05;
-  const bootDelay = instant ? 0 : 1.1;
-  const windowFade = (delay: number) => (instant
+  const subDelay = instant ? 0 : 0.7;
+  const pillDelay = instant ? 0 : (desktop ? 2.5 : 1.0);
+
+  // Mobile/reduced-motion fallback: windows (+ their cursor) just fade up
+  // as one block, no 3D stand-up, no card cascade, no cursor fly-in curve.
+  const windowFadeUp = (delay: number) => (instant
     ? undefined
-    : { initial: { opacity: 0 }, animate: started ? { opacity: 1 } : undefined, transition: { duration: 0.4, ease: EASE, delay } });
+    : { initial: { opacity: 0, y: 16 }, animate: started ? { opacity: 1, y: 0 } : undefined, transition: { duration: 0.45, ease: EASE, delay } });
 
   return (
-    <div className="flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: PAGE1.bg }}>
+    <div className="relative flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: PAGE1.bg, zIndex: 33 }}>
       <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
         <div>
-          <h2 className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]">
-            {HEADLINE_WORDS.map((word, i) => (
-              <HeadlineWord key={word.text} word={word} index={i} started={started} instant={instant} />
-            ))}
+          <h2 data-headline-anchor className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]">
+            <span style={{ display: 'block' }}>
+              <HeadlineWord text="Real-time." color={PAGE1.ink} delay={0} started={started} instant={instant} />
+            </span>
+            <span style={{ display: 'block' }}>
+              <HeadlineWord text="No" color={PAGE1.amber} delay={0.15} started={started} instant={instant} />
+              {' '}
+              <HeadlineWord text="refresh." color={PAGE1.amber} delay={0.15} started={started} instant={instant} />
+            </span>
           </h2>
           <motion.p
             className="mt-3 max-w-md text-[15px]"
@@ -460,16 +461,22 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
             Every change shows up for your whole team instantly.
           </motion.p>
         </div>
-        <LiveActivityCard active={active} typeFirstDelay={instant ? undefined : 1900} />
+        <LiveActivityCard
+          active={active}
+          typeFirstDelay={desktop && !instant ? 1.9 * 1000 : undefined}
+          slideInDelay={desktop && !instant ? 1.85 : undefined}
+          instant={instant}
+        />
       </div>
 
-      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
-        <motion.div className="relative" ref={mayaBoardRef} {...(desktop ? {} : windowFade(0.2))}>
-          <BrowserWindow name="Maya" initials="M" wake={{ reveal: desktop && !instant ? { delay: 0.5 } : undefined }}>
+      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" style={{ perspective: desktop ? 1200 : undefined }}>
+        <motion.div className="relative" ref={mayaBoardRef} {...(desktop ? {} : windowFadeUp(0.2))}>
+          <BrowserWindow name="Maya" initials="M" standUp={desktop ? { delay: 0.5, started, instant } : undefined}>
             <BoardColumns
               board={MAYA_BOARD}
-              booted={desktop ? booted : true}
-              cardDelay={bootDelay}
+              cascade={desktop ? started : true}
+              cascadeDelay={1.2}
+              instant={!desktop || instant}
               extra={{
                 'In Progress': (
                   <motion.div
@@ -482,17 +489,18 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               }}
             />
           </BrowserWindow>
-          <AmbientCursor name="Maya" color={PAGE1.amber} entranceDelay={instant ? undefined : 1.9} path={[
+          <AmbientCursor name="Maya" color={PAGE1.amber} entranceDelay={desktop && !instant ? 1.8 : undefined} path={[
             { x: 0, y: 0 }, { x: 8, y: -4 }, { x: 40, y: 30 }, { x: 40, y: 30 }, { x: 10, y: 6 }, { x: 0, y: 0 },
           ]} />
         </motion.div>
 
-        <motion.div className="relative" {...(desktop ? {} : windowFade(0.35))}>
-          <BrowserWindow name="Jordan" initials="J" wake={{ reveal: desktop && !instant ? { delay: 0.65 } : undefined }}>
+        <motion.div className="relative" {...(desktop ? {} : windowFadeUp(0.35))}>
+          <BrowserWindow name="Jordan" initials="J" standUp={desktop ? { delay: 0.65, started, instant } : undefined}>
             <BoardColumns
               board={MAYA_BOARD}
-              booted={desktop ? booted : true}
-              cardDelay={bootDelay}
+              cascade={desktop ? started : true}
+              cascadeDelay={1.35}
+              instant={!desktop || instant}
               extra={{
                 Done: (
                   <motion.div
@@ -512,7 +520,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               }}
             />
           </BrowserWindow>
-          <AmbientCursor name="Jordan" color="#6b8f9e" offset={0.6} entranceDelay={instant ? undefined : 2.0} path={[
+          <AmbientCursor name="Jordan" color="#6b8f9e" offset={0.6} entranceDelay={desktop && !instant ? 2.0 : undefined} path={[
             { x: 0, y: 0 }, { x: -10, y: 8 }, { x: 10, y: -6 }, { x: 0, y: 10 }, { x: -6, y: 0 }, { x: 0, y: 0 },
           ]} />
         </motion.div>
@@ -525,8 +533,8 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
           className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold"
           style={{ background: PAGE1.amberSoft, color: PAGE1.amber }}
           initial={instant ? false : { opacity: 0 }}
-          animate={instant ? undefined : (started ? { opacity: 1, scale: [1, 1, 1.06, 1] } : undefined)}
-          transition={{ opacity: { duration: 0.3, delay: 2.4 }, scale: { duration: 0.4, delay: 2.4, times: [0, 0.3, 0.65, 1] } }}
+          animate={instant || started ? { opacity: 1 } : undefined}
+          transition={{ duration: 0.4, ease: EASE, delay: pillDelay }}
         >
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: PAGE1.amber }} />
           Synced instantly
@@ -536,19 +544,32 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   );
 }
 
-// Plays once, ~2.5s, when section 01 is ~35% in view - ref-guarded so it
-// never replays on scroll back up. Reduced motion (or the observer never
-// firing, e.g. a tool that skips intersection events) shows the final
-// state instantly - all content is already in the DOM either way, nothing
-// mounts mid-animation.
+// Scroll position (document Y) at which the headline's top edge reaches
+// 40% of the viewport height - the single shared trigger point for both
+// the glow's landing and the page-1 entrance. Computed fresh each call
+// (cheap: one getBoundingClientRect), not cached, so resizes/zoom never
+// go stale.
+function headlineTriggerScrollY(headline: HTMLElement): number {
+  const rect = headline.getBoundingClientRect();
+  const vh = window.innerHeight;
+  const docTop = rect.top + window.scrollY;
+  return docTop - 0.4 * vh;
+}
+
+// Plays once, when the page-1 headline reaches 40% of the viewport height
+// (the same moment the glow lands, below) - ref-guarded so it never replays
+// on scroll back up. Reduced motion (or the observer never firing, e.g. a
+// tool that skips scroll events) shows the final state instantly - all
+// content is already in the DOM either way, nothing mounts mid-animation.
 function Section01Real() {
   const ref = useRef<HTMLDivElement>(null);
   const shouldReduceMotion = useReducedMotion();
   const [started, setStarted] = useState(false);
-  const [booted, setBooted] = useState(false);
   const [loopActive, setLoopActive] = useState(false);
   const [desktop, setDesktop] = useState(true);
   const firedRef = useRef(false);
+  const { scrollY } = useScroll();
+  const loopTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
     const mql = window.matchMedia('(min-width: 768px)');
@@ -559,26 +580,34 @@ function Section01Real() {
   }, []);
 
   useEffect(() => {
-    if (shouldReduceMotion) { setStarted(true); setBooted(true); setLoopActive(true); return; }
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && !firedRef.current) {
-        firedRef.current = true;
-        observer.disconnect();
-        setStarted(true);
-        const timers = [
-          setTimeout(() => setBooted(true), 1100),
-          setTimeout(() => setLoopActive(true), 2300),
-        ];
-        return () => timers.forEach(clearTimeout);
-      }
-    }, { threshold: 0.35 });
-    observer.observe(el);
-    return () => observer.disconnect();
+    if (!shouldReduceMotion) return;
+    setStarted(true);
+    setLoopActive(true);
   }, [shouldReduceMotion]);
 
-  const entrance: Entrance = { started, booted, loopActive, desktop, instant: !!shouldReduceMotion };
+  const fire = () => {
+    if (firedRef.current) return;
+    firedRef.current = true;
+    setStarted(true);
+    const w = window as unknown as { __entranceLog?: { phase: string; t: number }[] };
+    w.__entranceLog = w.__entranceLog || [];
+    w.__entranceLog.push({ phase: 'started', t: performance.now() });
+    loopTimerRef.current = setTimeout(() => {
+      setLoopActive(true);
+      w.__entranceLog!.push({ phase: 'loopActive', t: performance.now() });
+    }, 2500);
+  };
+
+  useMotionValueEvent(scrollY, 'change', (latest) => {
+    if (shouldReduceMotion || firedRef.current) return;
+    const headline = ref.current?.querySelector('[data-headline-anchor]') as HTMLElement | null;
+    if (!headline) return;
+    if (latest >= headlineTriggerScrollY(headline)) fire();
+  });
+
+  useEffect(() => () => { if (loopTimerRef.current) clearTimeout(loopTimerRef.current); }, []);
+
+  const entrance: Entrance = { started, loopActive, desktop, instant: !!shouldReduceMotion };
 
   return (
     <div ref={ref} id="features">
@@ -604,8 +633,16 @@ function HeroLightsOut({ children }: { children: React.ReactElement }) {
   const overlayOpacity = useTransform(shouldReduceMotion ? scrollYProgress : smoothed, [0, 1], [0, 0.9]);
 
   return (
-    <div ref={heroRef} className="relative">
+    <div ref={heroRef} data-hero-root className="relative">
       {children}
+      {/* Kill-the-seam: a static (non-animated) fade of the hero's own
+          bottom ~30% into the exact sampled seam color, so the hard edge
+          between the photo and page 1's background never shows regardless
+          of scroll position. */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0"
+        style={{ zIndex: 22, height: '30%', background: `linear-gradient(to bottom, transparent, ${PAGE1.bg})` }}
+      />
       {/* Below the header's z-40 (explicit, not relying on stacking-order
           defaults) so the nav always stays fully visible regardless of how
           dark this gets. */}
@@ -617,12 +654,155 @@ function HeroLightsOut({ children }: { children: React.ReactElement }) {
   );
 }
 
+// ============================================================================
+// "The Last Light" - a single soft amber glow that starts centered on the
+// laptop screen, travels down (translateY only, spring-smoothed) as the
+// hero dims, and lands centered behind page 1's headline, then holds as a
+// steady backlight before fading out as page 1 scrolls past. No filter/
+// blur anywhere - the softness is entirely the radial-gradient's own
+// transparent falloff. Desktop only; phones get no glow at all (the
+// explicit "no-glow-travel" fallback). Reduced motion renders the landed/
+// backlight state directly, with no scroll-linked travel.
+// ============================================================================
+
+interface GlowGeo {
+  scrollA: number;
+  scrollB: number;
+  startY: number;
+  endY: number;
+  laptopX: number;
+  headlineX: number;
+}
+
+function measureGlowGeo(): GlowGeo | null {
+  const heroEl = document.querySelector('[data-hero-root]') as HTMLElement | null;
+  const laptopEl = document.querySelector('[data-laptop-anchor]') as HTMLElement | null;
+  const headlineEl = document.querySelector('[data-headline-anchor]') as HTMLElement | null;
+  if (!heroEl || !laptopEl || !headlineEl) return null;
+
+  const scrollY = window.scrollY;
+  const vh = window.innerHeight;
+  const heroRect = heroEl.getBoundingClientRect();
+  const laptopRect = laptopEl.getBoundingClientRect();
+
+  const heroDocTop = heroRect.top + scrollY;
+  const scrollA = heroDocTop + 0.3 * heroRect.height;
+  const scrollB = headlineTriggerScrollY(headlineEl);
+
+  const laptopDocCenterY = laptopRect.top + scrollY + laptopRect.height / 2;
+  const startY = laptopDocCenterY - scrollA;
+  const endY = 0.4 * vh;
+
+  const laptopX = laptopRect.left + laptopRect.width / 2;
+  const headlineRect = headlineEl.getBoundingClientRect();
+  const headlineX = headlineRect.left + headlineRect.width / 2;
+
+  return { scrollA, scrollB, startY, endY, laptopX, headlineX };
+}
+
+function LastLightGlow() {
+  const shouldReduceMotion = useReducedMotion();
+  const [desktop, setDesktop] = useState(true);
+  const [geo, setGeo] = useState<GlowGeo | null>(null);
+  const { scrollY } = useScroll();
+  const smoothScrollY = useSpring(scrollY, { stiffness: 90, damping: 20, mass: 0.5 });
+
+  useEffect(() => {
+    const mql = window.matchMedia('(min-width: 768px)');
+    setDesktop(mql.matches);
+    const handler = (e: MediaQueryListEvent) => setDesktop(e.matches);
+    mql.addEventListener('change', handler);
+    return () => mql.removeEventListener('change', handler);
+  }, []);
+
+  useEffect(() => {
+    const measure = () => setGeo(measureGlowGeo());
+    measure();
+    const late = setTimeout(measure, 350); // catches late web-font layout shifts
+    window.addEventListener('resize', measure);
+    return () => { window.removeEventListener('resize', measure); clearTimeout(late); };
+  }, []);
+
+  // Beyond landing (scrollB): a short settle from full brightness down to a
+  // steady 0.6 backlight, held for the stretch while page 1 is onscreen,
+  // then faded out over the next 400px as page 1 scrolls past. These two
+  // extra distances aren't given exact numbers in the brief - 300px/400px
+  // are a reasonable default, called out in the report.
+  const settleEnd = geo ? geo.scrollB + 300 : 1;
+  const leaveStart = geo ? geo.scrollB + 900 : 2;
+  const leaveEnd = geo ? geo.scrollB + 1300 : 3;
+
+  const yDomain = geo ? [geo.scrollA, geo.scrollB] : [0, 1];
+  const xDomain = geo ? [geo.scrollA, geo.scrollB] : [0, 1];
+  const opacityDomain = geo ? [geo.scrollA, geo.scrollB, settleEnd, leaveStart, leaveEnd] : [0, 1, 2, 3, 4];
+
+  const y = useTransform(smoothScrollY, yDomain, geo ? [geo.startY, geo.endY] : [0, 0], { clamp: true });
+  const x = useTransform(smoothScrollY, xDomain, geo ? [geo.laptopX, geo.headlineX] : [0, 0], { clamp: true });
+  const scale = useTransform(smoothScrollY, yDomain, [1, 1.6], { clamp: true });
+  const opacity = useTransform(smoothScrollY, opacityDomain, [0, 1, 0.6, 0.6, 0], { clamp: true });
+
+  if (!desktop || !geo) return null;
+
+  if (shouldReduceMotion) {
+    // Final (landed, backlit) state only - no travel.
+    return (
+      <div
+        className="pointer-events-none fixed"
+        style={{
+          zIndex: 32,
+          left: geo.headlineX - 190,
+          top: geo.endY - 190,
+          width: 380,
+          height: 380,
+          transform: 'scale(1.6)',
+          opacity: 0.6,
+          borderRadius: '50%',
+          background: 'radial-gradient(circle, rgba(217,165,91,0.5) 0%, transparent 70%)',
+        }}
+      />
+    );
+  }
+
+  return (
+    <motion.div
+      className="pointer-events-none fixed"
+      style={{
+        zIndex: 32,
+        left: -190,
+        top: -190,
+        width: 380,
+        height: 380,
+        borderRadius: '50%',
+        background: 'radial-gradient(circle, rgba(217,165,91,0.5) 0%, transparent 70%)',
+        x,
+        y,
+        scale,
+        opacity,
+      }}
+    />
+  );
+}
+
 export default function RealtimeDive({ children }: { children: React.ReactNode }) {
   if (!isValidElement(children)) return <>{children}</>;
   return (
     <>
       <HeroLightsOut>{children}</HeroLightsOut>
+      <LastLightGlow />
       <Section01Real />
+      {/* One shared, static, low-opacity grain layer over the whole page
+          (fixed - covers the hero and page 1 alike, not per-section) -
+          no mix-blend-mode, just plain low opacity. */}
+      <div
+        className="pointer-events-none fixed inset-0"
+        style={{
+          zIndex: 38,
+          opacity: 0.05,
+          backgroundImage:
+            "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23g)'/></svg>\")",
+          backgroundSize: '180px 180px',
+        }}
+      />
     </>
   );
 }

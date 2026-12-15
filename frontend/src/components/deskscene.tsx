@@ -1236,6 +1236,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               source photo's pixels. The content inside maps onto its exact
               4 corners via a computed matrix3d. */}
           <div
+            data-laptop-anchor
             className="absolute z-20"
             style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
           >
@@ -1364,24 +1365,15 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           )}
         </div>
 
-        {/* One vignette and one grain layer over the WHOLE hero (photo,
-            extensions and everything else together) - not per-layer - so
-            the sharp photo and the blurred extension read as one single
-            image instead of two different textures sitting side by side. */}
+        {/* Vignette over the WHOLE hero (photo, extensions and everything
+            else together) - not per-layer - so the sharp photo and the
+            blurred extension read as one single image instead of two
+            different textures sitting side by side. Grain is a single
+            shared layer (fixed, page-wide) rendered once in RealtimeDive
+            instead of being duplicated per-section. */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{ zIndex: 15, background: 'radial-gradient(ellipse 90% 85% at center, transparent 55%, rgba(10,8,6,0.22) 100%)' }}
-        />
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{
-            zIndex: 15,
-            opacity: 0.035,
-            mixBlendMode: 'multiply',
-            backgroundImage:
-              "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23g)'/></svg>\")",
-            backgroundSize: '180px 180px',
-          }}
         />
 
         {/* Lights-on intro - the scene starts dark and lights up over ~1s,

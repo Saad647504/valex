@@ -5,7 +5,7 @@ const interTight = Inter_Tight({ subsets: ['latin'], weight: ['700', '800'] });
 
 import Image, { type StaticImageData } from 'next/image';
 import { useState, useEffect, useRef, useLayoutEffect } from 'react';
-import { motion, AnimatePresence, useReducedMotion, useMotionValue, useTransform, type MotionValue } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
@@ -23,12 +23,6 @@ import TeamMembersPopover from '@/components/team/teammemberspopover';
 interface DeskSceneProps {
   onNavigate: (view: string) => void;
   isLoggedIn?: boolean;
-  /* True while the scroll-driven dive (landing/realtimedive.tsx) is
-     mid-transition over this same hero - suspends the continuous
-     mousemove-parallax and idle float loops so they aren't competing with
-     the dive's own transforms for compositor time. Nothing about the
-     hero's rest-state look changes; it just stops moving on its own. */
-  paused?: boolean;
 }
 
 interface DeskObjectConfig {
@@ -363,7 +357,7 @@ function DeskObjectButton({
   onNavigate: (view: string) => void;
   isDimmed: boolean;
   onHoverChange: (hovering: boolean) => void;
-  parallax: { x: MotionValue<number>; y: MotionValue<number> };
+  parallax: { x: number; y: number };
   spread: { t: number; stageWidth: number };
   discoveryActive: boolean;
   paused: boolean;
@@ -378,14 +372,6 @@ function DeskObjectButton({
   const captionSide: 'left' | 'right' = captionAnchor ?? (spreadDirection === -1 ? 'right' : 'left');
   const [active, setActive] = useState(false);
   const spreadOffsetPx = spreadDirection * (maxSpreadPercent / 100) * spread.stageWidth * spread.t;
-
-  // Derived directly from the shared parallax motion values - updates write
-  // straight to the DOM (framer's style binding), never through React state,
-  // so moving the mouse over the hero never re-renders this component (or
-  // its siblings). shouldReduceMotion zeroes the parallax term but the
-  // spread offset (resize-driven, not mouse-driven) still applies.
-  const x = useTransform(parallax.x, v => (shouldReduceMotion ? 0 : v * parallaxDepth) + spreadOffsetPx);
-  const y = useTransform(parallax.y, v => (shouldReduceMotion ? 0 : v * parallaxDepth));
 
   const activate = () => { setActive(true); onHoverChange(true); };
   const deactivate = () => { setActive(false); onHoverChange(false); };
@@ -406,8 +392,8 @@ function DeskObjectButton({
         right: position.right,
         width: position.width,
         height: position.height,
-        x,
-        y,
+        transform: shouldReduceMotion ? `translate3d(${spreadOffsetPx}px, 0, 0)` : `translate3d(${parallax.x * parallaxDepth + spreadOffsetPx}px, ${parallax.y * parallaxDepth}px, 0)`,
+        transition: 'transform 0.3s ease-out',
       }}
     >
       {/* Rotation/lift/scale live on this inner wrapper, not the button
@@ -425,11 +411,13 @@ function DeskObjectButton({
           // own first frame on handoff reads as a natural settle, not a
           // glitch, since it's such a small/slow motion to begin with.
           y: discoveryActive ? DISCOVERY_LIFT : (shouldReduceMotion || paused ? 0 : [0, -2, 0]),
+          filter: isDimmed ? 'brightness(0.65) blur(1px)' : 'brightness(1) blur(0px)',
         }}
         transition={{
           y: discoveryActive
             ? { duration: DISCOVERY_STEP_MS / 1000, ease: EASE_DESK }
             : (shouldReduceMotion ? undefined : { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay }),
+          filter: { duration: 0.3 },
         }}
         whileHover={{
           y: OBJECT_HOVER_LIFT,
@@ -457,19 +445,9 @@ function DeskObjectButton({
           src={image}
           alt=""
           fill
-          className="object-contain drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)] group-focus-visible:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)]"
+          className="object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)] group-focus-visible:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)]"
           quality={90}
           sizes="(max-width: 1400px) 20vw, 280px"
-        />
-        {/* Dim the non-hovered objects with a plain opacity overlay instead
-            of an animated filter (brightness+blur) - filter forces the
-            object's layer to be rasterized every frame it's transitioning;
-            opacity alone is compositor-only. */}
-        <motion.div
-          className="pointer-events-none absolute inset-0"
-          style={{ background: '#000' }}
-          animate={{ opacity: isDimmed ? 0.35 : 0 }}
-          transition={{ duration: 0.3 }}
         />
         <span className="pointer-events-none absolute -inset-2 rounded-card ring-2 ring-desk-amber opacity-0 group-focus-visible:opacity-100 transition-opacity duration-150" />
       </motion.div>
@@ -605,7 +583,7 @@ function DeskObjectCard({
   );
 }
 
-export default function DeskScene({ onNavigate, isLoggedIn = false, paused = false }: DeskSceneProps) {
+export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneProps) {
   const [showProfileDropdown, setShowProfileDropdown] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);
   const [showTeamPopover, setShowTeamPopover] = useState(false);
@@ -625,25 +603,15 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
   // Normalized -0.5..0.5 cursor offset from the scene's own center, used for
   // the subtle mouse-parallax on desk objects. Never set on touch devices
   // (they don't dispatch mousemove), and ignored entirely when the viewer
-  // prefers reduced motion. Motion values, not React state - mousemove over
-  // the hero used to setState per event, re-rendering all 5 objects + the
-  // header on every pointer move; these write straight to the DOM instead.
-  const parallaxX = useMotionValue(0);
-  const parallaxY = useMotionValue(0);
-  const sceneRectRef = useRef<DOMRect | null>(null);
+  // prefers reduced motion.
+  const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [hasScrolled, setHasScrolled] = useState(false);
   const shouldReduceMotion = useReducedMotion();
   const sceneRef = useRef<HTMLDivElement>(null);
-  // Scrolled fully out of view (not "a transition is running" - that's the
-  // `paused` prop from the parent) - stops the laptop's cycling screens and
-  // the coffee steam loop from burning frames once nobody can see them.
-  // IntersectionObserver callbacks only fire on real visibility crossings,
-  // not per scroll frame, so this setState is nothing like the per-frame
-  // scroll-state anti-pattern this round is about removing.
-  const [inView, setInView] = useState(true);
-  const effectivePaused = paused || !inView;
+  // Pauses idle float / mousemove-parallax / the laptop's own cycling once
+  // the hero scrolls out of view, so it's not animating for no one.
   const heroRootRef = useRef<HTMLDivElement>(null);
-
+  const [inView, setInView] = useState(true);
   useEffect(() => {
     const el = heroRootRef.current;
     if (!el) return;
@@ -651,6 +619,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
+  const paused = !inView;
   // 0 at the photo's native 1.5:1 ratio (no extra width to spread into), 1
   // at 2.2:1+ (full spread). stageWidth is the photo's own rendered pixel
   // width - it always equals the container's height * 1.5, never the
@@ -712,12 +681,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
       const ratio = el.offsetWidth / el.offsetHeight;
       const t = Math.max(0, Math.min(1, (ratio - 1.5) / (2.2 - 1.5)));
       setSpread({ t, stageWidth: el.offsetHeight * 1.5 });
-      // Cached for the mousemove handler below - it used to call
-      // getBoundingClientRect() per mousemove (a forced layout read on every
-      // pointer event); the scene is either sticky-pinned (constant rect) or
-      // not under the cursor at all once scrolled away, so a size-change-
-      // driven cache is all the parallax math actually needs.
-      sceneRectRef.current = el.getBoundingClientRect();
     };
     update();
     const observer = new ResizeObserver(update);
@@ -743,11 +706,12 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
   }, [onNavigate]);
 
   const handleSceneMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (shouldReduceMotion || effectivePaused) return;
-    const rect = sceneRectRef.current;
-    if (!rect) return;
-    parallaxX.set((e.clientX - rect.left) / rect.width - 0.5);
-    parallaxY.set((e.clientY - rect.top) / rect.height - 0.5);
+    if (shouldReduceMotion || paused) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    setParallax({
+      x: (e.clientX - rect.left) / rect.width - 0.5,
+      y: (e.clientY - rect.top) / rect.height - 0.5,
+    });
   };
 
   useEffect(() => {
@@ -854,7 +818,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
   return (
     <div ref={heroRootRef} className={interTight.className}>
       {/* Header - always a dedicated bar, never overlaying the scene, so it never collides at any width */}
-      <header ref={headerRef} className="sticky top-0 z-40 border-b border-desk-line bg-desk-bg">
+      <header ref={headerRef} className="sticky top-0 z-40 border-b border-desk-line bg-desk-bg/95 backdrop-blur">
         <div className="grid grid-cols-[auto_1fr_auto] items-center gap-4 px-4 sm:px-8 py-4">
           <h1 className="col-start-1 text-xl font-extrabold uppercase tracking-tight text-desk-ink">VALEX</h1>
 
@@ -1188,17 +1152,25 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
       >
         {/* Left/right extensions - each wide enough to cover any realistic
             gap; where they're wider than the actual gap, the stage (which
-            paints after/on top) simply covers the overlap. A plain gradient
-            approximating the photo's own dark warm edge tone, fading to
-            black at the far edge - reads the same as "more of the same dark
-            room" without the cost of a live-blurred, 24x-scaled image layer
-            (filter+transform-scale on a full image was one of the largest
-            compositing costs during the scroll-driven transition, confirmed
-            by measurement, not just suspected). */}
-        <div className="absolute left-0 top-0 h-full overflow-hidden" style={{ width: '55%' }}>
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to left, rgb(28,23,18) 0%, #000 100%)' }} />
+            paints after/on top) simply covers the overlap. Each one zooms
+            into just its own edge of the real photo (scaleX from that
+            edge, not a crop of the middle), so the color/tone is genuinely
+            the photo's own - just magnified and blurred, never repeated. */}
+        <div className="absolute left-0 top-0 h-full overflow-hidden" style={{ width: '55%', filter: 'blur(50px)' }}>
+          <div className="relative h-full w-full" style={{ transform: 'scaleX(24)', transformOrigin: 'left center' }}>
+            <Image
+              src={desk1}
+              alt=""
+              fill
+              aria-hidden="true"
+              className="object-cover"
+              style={{ objectPosition: 'left center', filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
+              quality={90}
+              sizes="100vw"
+            />
+          </div>
           {/* Same flat spotlight dim as the stage below, at the same
-              opacity/timing - otherwise the extension and the sharp
+              opacity/timing - otherwise the blurred edge and the sharp
               photo would dim at different rates and the seam between them
               would become visible every time an object is hovered. */}
           <div
@@ -1206,8 +1178,19 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
             style={{ backgroundColor: 'rgba(8,6,4,0.25)', opacity: hoveredObjectId ? 1 : 0 }}
           />
         </div>
-        <div className="absolute right-0 top-0 h-full overflow-hidden" style={{ width: '55%' }}>
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgb(28,23,18) 0%, #000 100%)' }} />
+        <div className="absolute right-0 top-0 h-full overflow-hidden" style={{ width: '55%', filter: 'blur(50px)' }}>
+          <div className="relative h-full w-full" style={{ transform: 'scaleX(24)', transformOrigin: 'right center' }}>
+            <Image
+              src={desk1}
+              alt=""
+              fill
+              aria-hidden="true"
+              className="object-cover"
+              style={{ objectPosition: 'right center', filter: 'sepia(0.65) saturate(0.65) hue-rotate(-25deg) brightness(0.95)' }}
+              quality={90}
+              sizes="100vw"
+            />
+          </div>
           <div
             className="pointer-events-none absolute inset-0 transition-opacity duration-300"
             style={{ backgroundColor: 'rgba(8,6,4,0.25)', opacity: hoveredObjectId ? 1 : 0 }}
@@ -1253,20 +1236,19 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
               source photo's pixels. The content inside maps onto its exact
               4 corners via a computed matrix3d. */}
           <div
-            data-laptop-screen-anchor
             className="absolute z-20"
             style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
           >
-            <LaptopScreen onPhaseChange={setLaptopPhase} forcedPhase={hoveredObject?.phase ?? null} paused={effectivePaused} />
+            <LaptopScreen onPhaseChange={setLaptopPhase} forcedPhase={hoveredObject?.phase ?? null} paused={paused} />
           </div>
 
           {/* Light spill from the screen - falls FORWARD only, onto the
               keyboard and the desk in front of the laptop, starting right
               at the lid's own bottom edge (44.8%) - never behind/around the
               lid itself, which would read as the lid glowing rather than
-              the screen lighting what's in front of it. Plain opacity radial
-              gradient, no mix-blend-mode/blur - those forced this (large,
-              always-present) layer out of simple GPU compositing. */}
+              the screen lighting what's in front of it. mix-blend-mode
+              screen so it genuinely brightens the (desaturated) photo
+              underneath instead of just painting a flat tint over it. */}
           <div
             className="absolute pointer-events-none motion-safe:transition-opacity"
             style={{
@@ -1276,7 +1258,9 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
               height: '26%',
               transitionDuration: '700ms',
               opacity: laptopPhase === 'boot' ? 0.4 : 0.75,
-              background: 'radial-gradient(ellipse 55% 50% at center, rgba(245,200,140,0.4) 0%, rgba(232,168,85,0.16) 45%, transparent 85%)',
+              background: 'radial-gradient(ellipse 60% 55% at center, rgba(245,200,140,0.32) 0%, rgba(232,168,85,0.14) 55%, transparent 100%)',
+              mixBlendMode: 'screen',
+              filter: 'blur(18px)',
             }}
           />
           <div
@@ -1288,7 +1272,9 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
               height: '34%',
               transitionDuration: '700ms',
               opacity: laptopPhase === 'boot' ? 0.3 : 0.6,
-              background: 'radial-gradient(ellipse 55% 60% at center, rgba(232,168,85,0.2) 0%, rgba(232,168,85,0.06) 45%, transparent 85%)',
+              background: 'radial-gradient(ellipse 60% 65% at center, rgba(232,168,85,0.16) 0%, rgba(232,168,85,0.06) 55%, transparent 100%)',
+              mixBlendMode: 'screen',
+              filter: 'blur(22px)',
             }}
           />
 
@@ -1342,10 +1328,10 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
                 setHoveredObjectId(hovering ? object.id : null);
                 if (hovering) dismissDiscovery();
               }}
-              parallax={{ x: parallaxX, y: parallaxY }}
+              parallax={parallax}
               spread={spread}
               discoveryActive={discoveryHighlightId === object.id}
-              paused={effectivePaused}
+              paused={paused}
             />
           ))}
 
@@ -1363,7 +1349,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
           {/* Coffee steam - gentle looping wisps above the cup, independent
               of the object's own button/hover motion. Positioned in the
               same % coordinate space as the desk objects. */}
-          {!shouldReduceMotion && !effectivePaused && (
+          {!shouldReduceMotion && (
             <div className="pointer-events-none absolute" style={{ top: '7%', right: '19.5%', width: '4%', height: '12%' }}>
               {[0, 1, 2].map(i => (
                 <motion.div
@@ -1386,15 +1372,12 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
           className="pointer-events-none absolute inset-0"
           style={{ zIndex: 15, background: 'radial-gradient(ellipse 90% 85% at center, transparent 55%, rgba(10,8,6,0.22) 100%)' }}
         />
-        {/* Film grain - plain opacity, no mix-blend-mode. At 3.5% opacity
-            the visual difference from multiply is negligible, and normal
-            blend is compositor-cheap (multiply forces real per-pixel blend
-            math against the layer underneath on every composite). */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{
             zIndex: 15,
             opacity: 0.035,
+            mixBlendMode: 'multiply',
             backgroundImage:
               "url(\"data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23g)'/></svg>\")",
             backgroundSize: '180px 180px',
@@ -1429,8 +1412,9 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
                 className="flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium"
                 style={{
                   color: '#f3ead9',
-                  background: 'rgba(14,11,8,0.92)',
+                  background: 'rgba(10,8,6,0.55)',
                   border: '1px solid rgba(243,234,217,0.18)',
+                  backdropFilter: 'blur(6px)',
                 }}
               >
                 <Mouse className="h-3.5 w-3.5" />
@@ -1448,7 +1432,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
         >
           <span className="text-xs font-medium tracking-wide text-desk-muted">Scroll</span>
           <motion.div
-            animate={shouldReduceMotion || hasScrolled ? undefined : { y: [0, 5, 0] }}
+            animate={shouldReduceMotion ? undefined : { y: [0, 5, 0] }}
             transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}
           >
             <ChevronDown className="h-4 w-4 text-desk-muted" />
@@ -1497,7 +1481,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
           <LaptopScreen
             onPhaseChange={setLaptopPhase}
             forcedPhase={DESK_OBJECTS.find(o => o.id === expandedMobileId)?.phase ?? null}
-            paused={effectivePaused}
+            paused={paused}
           />
         </div>
 
@@ -1517,8 +1501,9 @@ export default function DeskScene({ onNavigate, isLoggedIn = false, paused = fal
                 className="flex items-center gap-2 rounded-full px-4 py-2 text-[13px] font-medium"
                 style={{
                   color: '#f3ead9',
-                  background: 'rgba(14,11,8,0.92)',
+                  background: 'rgba(10,8,6,0.55)',
                   border: '1px solid rgba(243,234,217,0.18)',
+                  backdropFilter: 'blur(6px)',
                 }}
               >
                 <Mouse className="h-3.5 w-3.5" />

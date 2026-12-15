@@ -1,7 +1,7 @@
 'use client';
 
 import { cloneElement, isValidElement, useEffect, useRef, useState } from 'react';
-import { motion, useScroll, useTransform, useSpring, useMotionValueEvent, useReducedMotion, MotionValue } from 'framer-motion';
+import { motion, useScroll, useTransform, useSpring, useMotionValueEvent, useReducedMotion } from 'framer-motion';
 import { MousePointer2, MessageSquare } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
 
@@ -249,21 +249,7 @@ function SyncStream({ active }: { active: boolean }) {
   );
 }
 
-interface StaggerGroup { opacity: MotionValue<number> | number; y: MotionValue<number> | number }
-const NO_STAGGER: StaggerGroup = { opacity: 1, y: 0 };
-
-function Section01Content({
-  active,
-  headlineMotion = NO_STAGGER,
-  restMotion = NO_STAGGER,
-}: {
-  active: boolean;
-  /* Only set by the transition's preview instance, to stagger the headline
-     in first and the boards/live-activity card in after it. Section01Real's
-     normal (always-visible) instance leaves these at the no-op default. */
-  headlineMotion?: StaggerGroup;
-  restMotion?: StaggerGroup;
-}) {
+function Section01Content({ active }: { active: boolean }) {
   // Column pitch (In Progress -> Done) measured live from the real grid,
   // not a hardcoded px guess - the grid is percentage-based, so the pitch
   // changes with viewport width and a fixed number drifts off target.
@@ -309,7 +295,7 @@ function Section01Content({
   return (
     <div className="flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: THEME.bg }}>
       <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
-        <motion.div style={{ opacity: headlineMotion.opacity, y: headlineMotion.y }}>
+        <div>
           <h2 className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]">
             <span className="block" style={{ color: THEME.ink }}>Real-time.</span>
             <span className="block" style={{ color: THEME.amber }}>No refresh.</span>
@@ -317,13 +303,11 @@ function Section01Content({
           <p className="mt-3 max-w-md text-[15px]" style={{ color: THEME.muted }}>
             Every change shows up for your whole team instantly.
           </p>
-        </motion.div>
-        <motion.div style={{ opacity: restMotion.opacity, y: restMotion.y }}>
-          <LiveActivityCard active={active} />
-        </motion.div>
+        </div>
+        <LiveActivityCard active={active} />
       </div>
 
-      <motion.div style={{ opacity: restMotion.opacity, y: restMotion.y }} className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
+      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
         <div className="relative" ref={mayaBoardRef}>
           <BrowserWindow name="Maya" initials="M">
             <BoardColumns
@@ -374,14 +358,14 @@ function Section01Content({
         </div>
 
         <SyncStream active={active} />
-      </motion.div>
+      </div>
 
-      <motion.div style={{ opacity: restMotion.opacity, y: restMotion.y }} className="mt-6 flex justify-center">
+      <div className="mt-6 flex justify-center">
         <span className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold" style={{ background: THEME.amberSoft, color: THEME.amber }}>
           <span className="h-1.5 w-1.5 rounded-full" style={{ background: THEME.amber }} />
           Synced instantly
         </span>
-      </motion.div>
+      </div>
     </div>
   );
 }
@@ -490,13 +474,12 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
 
   // will-change scoped per-layer to its own active phase (plus a small
   // buffer), not one blanket value spanning the whole 0-1 range - each of
-  // these three layers was otherwise holding its own dedicated GPU
-  // compositing layer for the ENTIRE transition, including the ~60% of it
-  // where that specific layer isn't even changing. Still bound directly
-  // into style as a MotionValue, so none of this causes a React re-render.
+  // these layers was otherwise holding its own dedicated GPU compositing
+  // layer for the ENTIRE transition, including the stretches where that
+  // specific layer isn't even changing. Still bound directly into style as
+  // a MotionValue, so none of this causes a React re-render.
   const darkWillChange = useTransform(p, v => (v > 0.001 && v < 0.42 ? 'opacity' : 'auto'));
-  const circleWillChange = useTransform(p, v => (v > 0.38 && v < 0.87 ? 'transform, opacity' : 'auto'));
-  const contentWillChange = useTransform(p, v => (v > 0.83 && v < 0.999 ? 'transform, opacity' : 'auto'));
+  const circleWillChange = useTransform(p, v => (v > 0.38 && v < 0.999 ? 'transform, opacity' : 'auto'));
 
   // Phase 1 (0 -> 0.4): the room goes dark. Opacity only; the mask hole
   // itself is a static property (computed once per measurement, not
@@ -513,31 +496,40 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
       })()
     : {};
 
-  // Phase 2 (0.4 -> 0.85): the glow opens. A circle sized to the screen's
-  // own diagonal (so it fully covers the rectangular screen hole at
-  // scale 1, not just its width or height) scales up via transform only
-  // until its diagonal covers the viewport's. Width/height/border-radius
-  // are fixed once measured, never animated.
+  // Phase 2 (0.4 -> 1): the glow opens, then stays fully open through the
+  // handoff below - a circle sized to the screen's own diagonal (so it
+  // fully covers the rectangular screen hole at scale 1) scales up via
+  // transform only. The target scale is sized to the FARTHEST viewport
+  // corner from the circle's own center (the laptop screen's position,
+  // which sits off-center), not simply half the viewport's diagonal - the
+  // circle is centered on the screen, not on the viewport, so sizing it to
+  // only the viewport's own diagonal left the corners farthest from the
+  // screen uncovered (visible as black triangles at the two bottom
+  // corners, since the screen sits in the upper half of the scene).
   const circleBase = rect ? Math.sqrt(rect.width ** 2 + rect.height ** 2) : 0;
-  const viewportDiagonal = viewport.w > 0 ? Math.sqrt(viewport.w ** 2 + viewport.h ** 2) : 0;
-  const circleTargetScale = circleBase > 0 ? viewportDiagonal / circleBase : 1;
+  const circleCenterX = rect ? rect.left + rect.width / 2 : 0;
+  const circleCenterY = rect ? rect.top + rect.height / 2 : 0;
+  const maxCornerDistance = viewport.w > 0 && viewport.h > 0
+    ? Math.max(
+        Math.hypot(0 - circleCenterX, 0 - circleCenterY),
+        Math.hypot(viewport.w - circleCenterX, 0 - circleCenterY),
+        Math.hypot(0 - circleCenterX, viewport.h - circleCenterY),
+        Math.hypot(viewport.w - circleCenterX, viewport.h - circleCenterY),
+      )
+    : 0;
+  // *2 (max corner distance is the radius the circle needs; circleBase is
+  // a diameter) and a small safety margin against sub-pixel rounding.
+  const circleTargetScale = circleBase > 0 ? (maxCornerDistance * 2 * 1.02) / circleBase : 1;
   const circleScale = useTransform(p, [0.4, 0.85], [1, circleTargetScale]);
   // Hard gate, not just a clamped scale: `scale` at p<=0.4 is 1 (screen
   // size), not 0, so without this the circle would sit fully opaque and
   // screen-sized at rest - correct in isolation, but a measurement race
   // (rect briefly wrong before/during hydration) could size it very
   // differently. Opacity 0 below 0.4 means nothing is visible regardless
-  // of what `scale`/`circleBase` happen to read before that point.
+  // of what `scale`/`circleBase` happen to read before that point. Stays
+  // at full opacity (not fading out) through 1 - it hands off directly to
+  // Section01Real's own identical background color below, not to a fade.
   const circleOpacity = useTransform(p, latest => (latest > 0.4 ? 1 : 0));
-  const circleCenterX = rect ? rect.left + rect.width / 2 : 0;
-  const circleCenterY = rect ? rect.top + rect.height / 2 : 0;
-
-  // Phase 3 (0.85 -> 1): section 01's content fades in on top of the
-  // circle - headline first, then the boards/live-activity card.
-  const headlineOpacity = useTransform(p, [0.85, 0.93], [0, 1]);
-  const headlineY = useTransform(p, [0.85, 0.93], [12, 0]);
-  const restOpacity = useTransform(p, [0.9, 1], [0, 1]);
-  const restY = useTransform(p, [0.9, 1], [12, 0]);
 
   return (
     <section ref={sectionRef} className="relative" style={{ height: '200vh' }}>
@@ -558,8 +550,15 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
           style={{ zIndex: 20, opacity: darkOpacity, background: '#000', willChange: darkWillChange, ...maskStyle }}
         />
 
-        {/* Phase 2 - the glow opens. Invisible (opacity 0) until the
-            circle's own gate fires past 0.4 - see circleOpacity above. */}
+        {/* Phase 2 - the glow opens, covering the full viewport (corner to
+            corner) by the time it hands off to Section01Real below, which
+            starts at exactly this point in the scroll with zero gap (see
+            the -100vh margin on Section01Real) and shares this exact
+            background color - there is no separate "section 01 preview"
+            here anymore (that was a second, duplicate mount of section 01,
+            with its own always-opaque background showing at rest - this
+            circle is the ONLY section-01-colored thing rendered while
+            pinned; the real content only ever exists once, below). */}
         {circleBase > 0 && (
           <motion.div
             className="pointer-events-none absolute rounded-full"
@@ -569,23 +568,13 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
               top: circleCenterY - circleBase / 2,
               width: circleBase,
               height: circleBase,
-              background: '#f4f0e8',
+              background: THEME.bg,
               opacity: circleOpacity,
               scale: circleScale,
               willChange: circleWillChange,
             }}
           />
         )}
-
-        {/* Phase 3 - section 01 content, mounted from the start (just
-            invisible until 0.85) so there's no mount pop mid-transition. */}
-        <motion.div className="pointer-events-none absolute inset-0 overflow-hidden" style={{ zIndex: 22, willChange: contentWillChange }}>
-          <Section01Content
-            active={false}
-            headlineMotion={{ opacity: headlineOpacity, y: headlineY }}
-            restMotion={{ opacity: restOpacity, y: restY }}
-          />
-        </motion.div>
       </div>
     </section>
   );
@@ -659,7 +648,21 @@ export default function RealtimeDive({ children }: { children: React.ReactNode }
     return (
       <>
         <DesktopDive childElement={children} />
-        <Section01Real />
+        {/* -100vh pulls this up to start exactly where the pinned section's
+            sticky child releases (a 200vh section with a 100vh sticky
+            child always leaves a trailing gap equal to the sticky child's
+            own height - the pin releases at scroll = sectionHeight -
+            viewportHeight, but the next sibling in normal flow doesn't
+            start until sectionHeight, a full extra viewport later). Without
+            this, scrolling through that gap revealed the hero's own
+            scrolled-away photo corners and empty space before section 01
+            arrived - this closes that gap to exactly zero, so the circle
+            hands off directly to section 01's own (same-colored)
+            background with nothing from the hero ever visible between
+            them. */}
+        <div style={{ marginTop: '-100vh' }}>
+          <Section01Real />
+        </div>
       </>
     );
   }

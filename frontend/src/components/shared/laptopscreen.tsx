@@ -54,8 +54,7 @@ interface LaptopScreenProps {
      left off. */
   forcedPhase?: Phase | null;
   /* Stops the auto-cycle timer and the current screen's own internal loop
-     while the hero is scrolled out of view or a transition is running over
-     it - otherwise this keeps animating forever, off-screen, for no one. */
+     while the hero is scrolled out of view. */
   paused?: boolean;
 }
 

@@ -39,6 +39,14 @@ const config: Config = {
   				line: 'rgb(var(--desk-line) / <alpha-value>)',
   				amber: 'rgb(var(--desk-amber) / <alpha-value>)'
   			},
+  			page1: {
+  				bg: 'rgb(var(--page1-bg) / <alpha-value>)',
+  				surface: 'rgb(var(--page1-surface) / <alpha-value>)',
+  				line: 'rgb(var(--page1-line) / <alpha-value>)',
+  				ink: 'rgb(var(--page1-ink) / <alpha-value>)',
+  				muted: 'rgb(var(--page1-muted) / <alpha-value>)',
+  				amber: 'rgb(var(--page1-amber) / <alpha-value>)'
+  			},
   			card: {
   				DEFAULT: 'hsl(var(--card))',
   				foreground: 'hsl(var(--card-foreground))'

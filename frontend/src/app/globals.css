@@ -29,6 +29,18 @@
   --desk-line: 61 52 42;
   --desk-amber: 232 168 85;
 
+  /* Page-1-and-below dark theme - scoped to its own `page1-*` namespace, NOT
+     the shared bg/surface/ink/muted/line/accent tokens above (those are used
+     across the entire logged-in app, not just the landing page below the
+     hero - repurposing them would retheme the whole app). Same RGB-triplet
+     format as desk-* for the same reason (opacity-slash utilities). */
+  --page1-bg: 15 13 11;
+  --page1-surface: 23 20 15;
+  --page1-line: 42 37 31;
+  --page1-ink: 239 230 214;
+  --page1-muted: 168 154 134;
+  --page1-amber: 217 165 91;
+
   /* One timing system, used everywhere instead of ad-hoc durations per component */
   --dur-fast: 140ms;
   --dur: 200ms;

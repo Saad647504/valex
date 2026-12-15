@@ -8,12 +8,25 @@ import { THEME } from '@/components/herolaptop/theme';
 const EASE = [0.22, 1, 0.36, 1] as const;
 const LOOP_SECONDS = 5;
 
+// Page 1 (and everything below it) is dark now - this is its own palette,
+// separate from THEME below. THEME stays light and is used ONLY by the app
+// windows (BrowserWindow/MiniCard/BoardColumns) - they read as real screens
+// glowing in a dark room, not as part of the dark page around them.
+const PAGE1 = {
+  bg: '#0f0d0b',
+  surface: '#17140f',
+  line: '#2a251f',
+  ink: '#efe6d6',
+  muted: '#a89a86',
+  amber: '#d9a55b',
+  amberSoft: 'rgba(217,165,91,0.14)',
+};
+
 // ============================================================================
-// Section 01 content - fully time-based (not scroll-scrubbed). Rendered twice:
-// once (inactive, static) inside the dive's FLIP-grown preview, once (active,
-// looping) as the real section below. Being the exact same component for
-// both is what makes the handoff at the end of the dive read as continuous
-// instead of a cut between two different-looking things.
+// Section 01 content - fully time-based (not scroll-scrubbed) once active.
+// Rendered exactly once (as Section01Real, in normal document flow) - the
+// scroll-linked transition above it is a separate overlay, never a second
+// copy of this content.
 // ============================================================================
 
 const PRIORITY_PASTEL_BG: Record<string, string> = { high: THEME.pastel.peach, medium: THEME.pastel.yellow, low: THEME.pastel.mint };
@@ -59,10 +72,21 @@ const MAYA_BOARD: Record<string, CardData[]> = {
 
 const DRAGGED_CARD: CardData = { id: 'drag', title: 'Fix mobile nav overflow', priority: 'high', label: 'frontend', assignee: 'SK', due: 'Oct 9', comments: 3 };
 
+// `cardVariants` only matters while a card is participating in the power-on
+// stagger (its parent has `initial="hidden" animate="visible"` with
+// staggerChildren) - everywhere else (no variants context above it) a plain
+// motion.div with no explicit initial/animate just renders at rest, so this
+// is free to apply unconditionally.
+const cardVariants = {
+  hidden: { opacity: 0, y: -14, scale: 0.96 },
+  visible: { opacity: 1, y: 0, scale: 1, transition: { type: 'spring' as const, stiffness: 420, damping: 28 } },
+};
+
 function MiniCard({ card, style }: { card: CardData; style?: React.CSSProperties }) {
   const label = LABEL_PASTEL[card.label];
   return (
-    <div
+    <motion.div
+      variants={cardVariants}
       className="rounded-[8px] p-2.5"
       style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, boxShadow: '0 1px 3px rgba(26,26,26,0.05)', ...style }}
     >
@@ -85,7 +109,7 @@ function MiniCard({ card, style }: { card: CardData; style?: React.CSSProperties
           <Avatar initials={card.assignee} size={16} />
         </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -95,17 +119,33 @@ const COLUMN_META: { name: string; dot: string }[] = [
   { name: 'Done', dot: THEME.pastel.mint },
 ];
 
+// Flash + content-fade on power-on ("turning on like a monitor") - only
+// animated when `powerOn` is explicitly a boolean (the dive's orchestrated
+// entrance); left undefined everywhere else (mobile, reduced motion,
+// already-settled state) so those paths render at rest with zero extra cost.
 function BrowserWindow({
   name,
   initials,
   children,
+  powerOn,
 }: {
   name: string;
   initials: string;
   children: React.ReactNode;
+  powerOn?: boolean;
 }) {
   return (
-    <div className="overflow-hidden rounded-xl" style={{ background: THEME.bg, border: `1px solid ${THEME.line}`, boxShadow: '0 20px 50px rgba(26,26,26,0.1)' }}>
+    // Light theme, deliberately - this reads as a real screen glowing in a
+    // dark room, not part of the dark page around it. The glow is a static
+    // box-shadow (not animated), so it costs nothing per frame.
+    <div
+      className="relative overflow-hidden rounded-xl"
+      style={{
+        background: THEME.bg,
+        border: `1px solid ${PAGE1.amber}40`,
+        boxShadow: '0 20px 50px rgba(0,0,0,0.45), 0 0 60px rgba(217,165,91,0.18)',
+      }}
+    >
       <div className="flex items-center gap-2 px-3 py-2" style={{ background: THEME.surfaceAlt, borderBottom: `1px solid ${THEME.line}` }}>
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#ff5f57' }} />
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#febc2e' }} />
@@ -115,8 +155,23 @@ function BrowserWindow({
           <span className="text-[11px] font-medium" style={{ color: THEME.muted }}>{name}&apos;s board</span>
         </div>
       </div>
-      <div className="p-3" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
-        {children}
+      <div className="relative p-3" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+        <motion.div
+          initial={powerOn === undefined ? false : { opacity: 0 }}
+          animate={{ opacity: powerOn === false ? 0 : 1 }}
+          transition={{ duration: 0.3, delay: powerOn ? 0.15 : 0 }}
+        >
+          {children}
+        </motion.div>
+        {powerOn !== undefined && (
+          <motion.div
+            className="pointer-events-none absolute inset-0"
+            style={{ background: '#fff' }}
+            initial={{ opacity: 0 }}
+            animate={powerOn ? { opacity: [0, 0.85, 0] } : { opacity: 0 }}
+            transition={powerOn ? { duration: 0.2, times: [0, 0.2, 1] } : { duration: 0.15 }}
+          />
+        )}
       </div>
     </div>
   );
@@ -159,6 +214,11 @@ const ACTIVITY_ENTRIES = [
   '3 people online',
 ];
 
+const fadeUpVariants = {
+  hidden: { opacity: 0, y: 12 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE } },
+};
+
 function LiveActivityCard({ active }: { active: boolean }) {
   const [visibleCount, setVisibleCount] = useState(active ? ACTIVITY_ENTRIES.length : 1);
 
@@ -170,11 +230,11 @@ function LiveActivityCard({ active }: { active: boolean }) {
   }, [active]);
 
   return (
-    <div className="w-full max-w-[280px] rounded-xl p-4" style={{ background: THEME.surface, border: `1px solid ${THEME.line}`, boxShadow: '0 10px 30px rgba(26,26,26,0.08)' }}>
+    <motion.div variants={fadeUpVariants} className="w-full max-w-[280px] rounded-xl p-4" style={{ background: PAGE1.surface, border: `1px solid ${PAGE1.line}` }}>
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Live activity</span>
-        <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: THEME.amberSoft, color: THEME.amber }}>
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: THEME.amber }} />
+        <span className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: PAGE1.muted }}>Live activity</span>
+        <span className="flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style={{ background: PAGE1.amberSoft, color: PAGE1.amber }}>
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: PAGE1.amber }} />
           Live
         </span>
       </div>
@@ -186,31 +246,45 @@ function LiveActivityCard({ active }: { active: boolean }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.35, ease: EASE }}
             className="text-[12px]"
-            style={{ color: i === visibleCount - 1 ? THEME.ink : THEME.muted }}
+            style={{ color: i === visibleCount - 1 ? PAGE1.ink : PAGE1.muted }}
           >
             {text}
           </motion.div>
         ))}
       </div>
-      <div className="mt-3 flex items-center -space-x-1.5 border-t pt-3" style={{ borderColor: THEME.line }}>
+      <div className="mt-3 flex items-center -space-x-1.5 border-t pt-3" style={{ borderColor: PAGE1.line }}>
         {['M', 'J', 'S'].map(i => <Avatar key={i} initials={i} size={20} />)}
-        <span className="pl-2.5 text-[11px]" style={{ color: THEME.muted }}>3 people online</span>
+        <span className="pl-2.5 text-[11px]" style={{ color: PAGE1.muted }}>3 people online</span>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
 // ---- Ambient cursor + drag/sync choreography (time-based loop) ----
 
+// Appears last in the power-on sequence (via variants, when nested under a
+// staggering parent) - everywhere else (no variants context) it just
+// renders at rest, so normal Section01Real usage is unaffected.
+const cursorVariants = {
+  hidden: { opacity: 0 },
+  visible: { opacity: 1, transition: { duration: 0.3, ease: EASE } },
+};
+
 function AmbientCursor({ name, color, path, offset = 0 }: { name: string; color: string; path: { x: number; y: number }[]; offset?: number }) {
+  // Two layers: the outer one owns entrance opacity (inherited from the
+  // power-on variants context above), the inner one owns the position
+  // loop (its own explicit `animate` target, which would otherwise block
+  // variant inheritance on the same node).
   return (
-    <motion.div
-      className="pointer-events-none absolute left-8 top-16 z-20 flex items-center gap-1"
-      animate={{ x: path.map(p => p.x), y: path.map(p => p.y) }}
-      transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: offset }}
-    >
-      <MousePointer2 size={14} color={color} fill={color} />
-      <span className="whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white" style={{ background: color }}>{name}</span>
+    <motion.div variants={cursorVariants} className="pointer-events-none absolute left-8 top-16 z-20">
+      <motion.div
+        className="flex items-center gap-1"
+        animate={{ x: path.map(p => p.x), y: path.map(p => p.y) }}
+        transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: offset }}
+      >
+        <MousePointer2 size={14} color={color} fill={color} />
+        <span className="whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white" style={{ background: color }}>{name}</span>
+      </motion.div>
     </motion.div>
   );
 }
@@ -249,7 +323,38 @@ function SyncStream({ active }: { active: boolean }) {
   );
 }
 
-function Section01Content({ active }: { active: boolean }) {
+// Each headline word animates in independently (opacity + y + letter-spacing
+// tightening) - `display:block` on the first forces the two-line layout
+// (the following inline-block words start a fresh line after a block
+// sibling), so all three words stay direct children of one staggering
+// container instead of being split across separate line-wrapper elements
+// (which would only stagger the lines, not the words).
+// Opacity + y + scale only - letter-spacing isn't GPU-compositable
+// (animating it forces a layout pass on every frame, which is exactly what
+// the performance rules for this transition rule out), so the "tightening"
+// read comes from a tiny scaleX settle instead.
+const wordVariants = {
+  hidden: { opacity: 0, y: 16, scaleX: 1.08 },
+  visible: { opacity: 1, y: 0, scaleX: 1, transition: { duration: 0.45, ease: EASE } },
+};
+
+function Word({ children, color, display = 'inline-block' }: { children: string; color: string; display?: 'block' | 'inline-block' }) {
+  return (
+    <motion.span variants={wordVariants} style={{ display, color }}>
+      {children}
+    </motion.span>
+  );
+}
+
+const staggerContainer = (staggerChildren: number, delayChildren = 0) => ({
+  hidden: {},
+  visible: { transition: { staggerChildren, delayChildren } },
+});
+
+const headlineVariants = staggerContainer(0.06);
+const restVariants = staggerContainer(0.1, 0.25);
+
+function Section01Content({ active, powerOn }: { active: boolean; powerOn?: boolean }) {
   // Column pitch (In Progress -> Done) measured live from the real grid,
   // not a hardcoded px guess - the grid is percentage-based, so the pitch
   // changes with viewport width and a fixed number drifts off target.
@@ -293,28 +398,33 @@ function Section01Content({ active }: { active: boolean }) {
   const flashTimes = [0, 0.56, 0.6, 0.66, 0.78, 1];
 
   return (
-    <div className="flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: THEME.bg }}>
+    <div className="flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: PAGE1.bg }}>
       <div className="flex flex-col items-start justify-between gap-8 md:flex-row md:items-center">
-        <div>
-          <h2 className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]">
-            <span className="block" style={{ color: THEME.ink }}>Real-time.</span>
-            <span className="block" style={{ color: THEME.amber }}>No refresh.</span>
-          </h2>
-          <p className="mt-3 max-w-md text-[15px]" style={{ color: THEME.muted }}>
+        <motion.h2
+          variants={headlineVariants}
+          className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]"
+        >
+          <Word display="block" color={PAGE1.ink}>Real-time.</Word>
+          <Word color={PAGE1.amber}>No</Word>{' '}
+          <Word color={PAGE1.amber}>refresh.</Word>
+        </motion.h2>
+        <motion.div variants={restVariants} style={{ display: 'contents' }}>
+          <motion.p variants={fadeUpVariants} className="mt-3 max-w-md text-[15px]" style={{ color: PAGE1.muted }}>
             Every change shows up for your whole team instantly.
-          </p>
-        </div>
-        <LiveActivityCard active={active} />
+          </motion.p>
+          <LiveActivityCard active={active} />
+        </motion.div>
       </div>
 
-      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
+      <motion.div variants={restVariants} className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8">
         <div className="relative" ref={mayaBoardRef}>
-          <BrowserWindow name="Maya" initials="M">
+          <BrowserWindow name="Maya" initials="M" powerOn={powerOn}>
             <BoardColumns
               board={MAYA_BOARD}
               extra={{
                 'In Progress': (
                   <motion.div
+                    variants={cardVariants}
                     animate={{ x: dragX, y: dragY, opacity: dragOpacity, scale: dragScale }}
                     transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: DRAG_EASE, times: dragTimes }}
                   >
@@ -324,18 +434,19 @@ function Section01Content({ active }: { active: boolean }) {
               }}
             />
           </BrowserWindow>
-          <AmbientCursor name="Maya" color={THEME.amber} path={[
+          <AmbientCursor name="Maya" color={PAGE1.amber} path={[
             { x: 0, y: 0 }, { x: 8, y: -4 }, { x: 40, y: 30 }, { x: 40, y: 30 }, { x: 10, y: 6 }, { x: 0, y: 0 },
           ]} />
         </div>
 
         <div className="relative">
-          <BrowserWindow name="Jordan" initials="J">
+          <BrowserWindow name="Jordan" initials="J" powerOn={powerOn}>
             <BoardColumns
               board={MAYA_BOARD}
               extra={{
                 Done: (
                   <motion.div
+                    variants={cardVariants}
                     className="relative"
                     animate={{ opacity: jordanCardOpacity, scale: jordanCardScale }}
                     transition={{ duration: LOOP_SECONDS, repeat: Infinity, ease: EASE, times: jordanTimes }}
@@ -358,47 +469,66 @@ function Section01Content({ active }: { active: boolean }) {
         </div>
 
         <SyncStream active={active} />
-      </div>
+      </motion.div>
 
-      <div className="mt-6 flex justify-center">
-        <span className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold" style={{ background: THEME.amberSoft, color: THEME.amber }}>
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: THEME.amber }} />
+      <motion.div variants={restVariants} className="mt-6 flex justify-center">
+        <motion.span
+          variants={fadeUpVariants}
+          className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-semibold"
+          style={{ background: PAGE1.amberSoft, color: PAGE1.amber }}
+        >
+          <span className="h-1.5 w-1.5 rounded-full" style={{ background: PAGE1.amber }} />
           Synced instantly
-        </span>
-      </div>
+        </motion.span>
+      </motion.div>
     </div>
   );
 }
 
-function Section01Real() {
+function Section01Real({ powerOn }: { powerOn?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
-  const [active, setActive] = useState(false);
+  const [intersecting, setIntersecting] = useState(false);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const observer = new IntersectionObserver(([entry]) => setActive(entry.isIntersecting), { threshold: 0.3 });
+    const observer = new IntersectionObserver(([entry]) => setIntersecting(entry.isIntersecting), { threshold: 0.3 });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
+  // In the dive context, this element's -100vh margin means it geometrically
+  // intersects the viewport well before it's actually visible (still behind
+  // the pinned overlay) - gating the loop choreography on powerOn too (not
+  // just intersection) means the half-dozen concurrently-animating pieces
+  // (drag card, cursors, sync stream) don't start running until there's
+  // actually something to see, instead of burning frames on hidden content
+  // during the most performance-sensitive part of the scroll.
+  const active = intersecting && (powerOn === undefined || powerOn === true);
+
   return (
-    <div ref={ref} id="features">
-      <Section01Content active={active} />
-    </div>
+    <motion.div
+      ref={ref}
+      id="features"
+      initial={powerOn === undefined ? false : 'hidden'}
+      animate={powerOn === false ? 'hidden' : 'visible'}
+      variants={{ hidden: {}, visible: { transition: { staggerChildren: 0 } } }}
+    >
+      <Section01Content active={active} powerOn={powerOn} />
+    </motion.div>
   );
 }
 
 // ============================================================================
-// "Lights out, screen opens" - the room goes dark (opacity-only overlay,
-// static mask hole over the laptop screen so only the screen's own glow
-// stays lit), then a plain circle grows from the screen's position to cover
-// the viewport (transform:scale only), then section 01's content fades in
-// on top of it. The desk itself never scales or moves. Only `scale` and
-// `opacity` are animated here - every value is a MotionValue derived from
-// the spring-smoothed scroll progress, so scrolling through this section
-// never triggers a React re-render (the one thing that made the previous
-// version of this transition laggy: a setState fired on every scroll frame).
+// "Lights out, power on" - the hero's own light dims to black (scroll-linked,
+// ~0.7 viewport, spring-smoothed, rewinds on scroll up), then a time-based
+// sequence plays once: a beat of black, an amber line extends across the
+// middle, it splits open (transform only) to reveal section 01 underneath,
+// and section 01's own content powers on in stages. Scrolling back up while
+// this is playing (or after) reverses it - "power off" - back toward black.
+// Only transform/opacity are ever animated; the one piece of React state
+// (the power phase) is edge-triggered off the scroll-linked progress, not
+// updated per frame.
 // ============================================================================
 
 interface Rect { left: number; top: number; width: number; height: number }
@@ -424,7 +554,79 @@ function useLaptopScreenRect() {
   return { rect, viewport };
 }
 
-function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
+// Total pinned section height, in viewport units. Pin-scroll-distance is
+// (SECTION_VH - 1)V; lights-out consumes the first 0.7V of that, leaving the
+// rest as a buffer for the time-based power-on sequence to play during
+// (power-on isn't scroll-scrubbed, so it doesn't need the buffer to be
+// scroll-distance-exact - it just needs to typically have room to finish
+// before the pin releases).
+const SECTION_VH = 2.6;
+const PIN_DISTANCE_VH = SECTION_VH - 1;
+const LIGHTS_OUT_VH = 0.7;
+const LIGHTS_OUT_END = LIGHTS_OUT_VH / PIN_DISTANCE_VH;
+
+type PowerPhase = 'off' | 'black' | 'line' | 'split' | 'content';
+const POWER_TIMING = { black: 150, line: 350, split: 500 };
+
+// Sparse, slow-drifting amber dust in the black background - a single small
+// canvas, not individually-animated DOM nodes. Paused via IntersectionObserver
+// when scrolled out of view (and never started at all under reduced motion).
+function DustCanvas({ active }: { active: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !active) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let w = canvas.offsetWidth, h = canvas.offsetHeight;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const resize = () => {
+      w = canvas.offsetWidth; h = canvas.offsetHeight;
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    window.addEventListener('resize', resize);
+
+    const particles = Array.from({ length: 30 }, () => ({
+      x: Math.random() * w,
+      y: Math.random() * h,
+      r: 0.5 + Math.random() * 1,
+      vx: (Math.random() - 0.5) * 0.06,
+      vy: -0.03 - Math.random() * 0.05,
+      a: 0.15 + Math.random() * 0.25,
+    }));
+
+    function tick() {
+      if (!ctx) return;
+      ctx.clearRect(0, 0, w, h);
+      for (const p of particles) {
+        p.x += p.vx; p.y += p.vy;
+        if (p.y < -5) { p.y = h + 5; p.x = Math.random() * w; }
+        if (p.x < -5) p.x = w + 5;
+        if (p.x > w + 5) p.x = -5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(217,165,91,${p.a})`;
+        ctx.fill();
+      }
+      rafRef.current = requestAnimationFrame(tick);
+    }
+    rafRef.current = requestAnimationFrame(tick);
+
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      window.removeEventListener('resize', resize);
+    };
+  }, [active]);
+
+  return <canvas ref={canvasRef} className="pointer-events-none absolute inset-0 h-full w-full" style={{ zIndex: 19 }} />;
+}
+
+function DesktopDive({ childElement, onPowerChange }: { childElement: React.ReactElement; onPowerChange: (on: boolean) => void }) {
   const sectionRef = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: sectionRef, offset: ['start start', 'end end'] });
   // Soft spring so the whole transition glides rather than tracking the raw
@@ -435,12 +637,15 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
 
   const { rect, viewport } = useLaptopScreenRect();
 
-  // The hero's own idle float/parallax/laptop-cycle pause flag - this is the
-  // ONLY state in this whole component, and it's edge-triggered: the
-  // `change` listener fires every scroll frame (that's inherent to
-  // subscribing to a motion value), but the ref check below means
-  // setTransitionActive only actually runs on the two real crossings
-  // (entering/leaving the active range), not 60 times a second.
+  // Lights-out-local progress: 0 at the very top of the pin, 1 once 0.7
+  // viewport of scroll has passed (clamped beyond, same as the raw [0,1]
+  // mapping below).
+  const lightsOutProgress = useTransform(p, [0, LIGHTS_OUT_END], [0, 1]);
+
+  // The hero's own idle float/parallax/laptop-cycle pause flag - edge-
+  // triggered the same way as the power phase below: the `change` listener
+  // fires every scroll frame (inherent to subscribing to a motion value),
+  // but the ref check means the actual setState only runs on real crossings.
   const [transitionActive, setTransitionActive] = useState(false);
   const transitionActiveRef = useRef(false);
   useMotionValueEvent(scrollYProgress, 'change', v => {
@@ -451,6 +656,44 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
     }
   });
 
+  // Power phase state machine - 'off' while lights-out hasn't finished yet,
+  // then a one-shot timed sequence once it has. Scrolling back up before (or
+  // during) collapses it straight back to 'off', which (via the variants
+  // above) animates section 01's content back toward hidden too - "power
+  // off". The crossing check is edge-triggered off `lightsOutProgress`
+  // reaching exactly 1/0, not per-frame.
+  const [powerPhase, setPowerPhase] = useState<PowerPhase>('off');
+  const poweredRef = useRef(false);
+  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => {
+    // Section 01's content only actually reveals once the structural cover
+    // (black -> line -> split) has fully opened - every phase before
+    // 'content' must still read as hidden, not just 'off', or the headline
+    // starts fading in while the black cover is still closed over it.
+    onPowerChange(powerPhase === 'content');
+  }, [powerPhase, onPowerChange]);
+
+  useMotionValueEvent(lightsOutProgress, 'change', v => {
+    const crossed = v >= 1;
+    if (crossed && !poweredRef.current) {
+      poweredRef.current = true;
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
+      setPowerPhase('black');
+      timersRef.current.push(setTimeout(() => setPowerPhase('line'), POWER_TIMING.black));
+      timersRef.current.push(setTimeout(() => setPowerPhase('split'), POWER_TIMING.black + POWER_TIMING.line));
+      timersRef.current.push(setTimeout(() => setPowerPhase('content'), POWER_TIMING.black + POWER_TIMING.line + POWER_TIMING.split));
+    } else if (!crossed && poweredRef.current) {
+      poweredRef.current = false;
+      timersRef.current.forEach(clearTimeout);
+      timersRef.current = [];
+      setPowerPhase('off');
+    }
+  });
+
+  useEffect(() => () => timersRef.current.forEach(clearTimeout), []);
+
   // Snap to the nearer end if the visitor stops scrolling mid-transition -
   // only while actual scroll position is still within this section's own
   // range, so it never fights normal scrolling once past it.
@@ -460,10 +703,10 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
       clearTimeout(timer);
       timer = setTimeout(() => {
         const raw = scrollYProgress.get();
-        const diveHeight = window.innerHeight;
-        if (window.scrollY > diveHeight + 4) return;
+        const pinHeight = window.innerHeight * PIN_DISTANCE_VH;
+        if (window.scrollY > pinHeight + 4) return;
         if (raw > 0.04 && raw < 0.96) {
-          const target = raw < 0.5 ? 0 : diveHeight;
+          const target = raw < 0.5 ? 0 : pinHeight;
           window.scrollTo({ top: target, behavior: 'smooth' });
         }
       }, 160);
@@ -472,19 +715,19 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
     return () => { window.removeEventListener('scroll', onScroll); clearTimeout(timer); };
   }, [scrollYProgress]);
 
-  // will-change scoped per-layer to its own active phase (plus a small
-  // buffer), not one blanket value spanning the whole 0-1 range - each of
-  // these layers was otherwise holding its own dedicated GPU compositing
-  // layer for the ENTIRE transition, including the stretches where that
-  // specific layer isn't even changing. Still bound directly into style as
-  // a MotionValue, so none of this causes a React re-render.
-  const darkWillChange = useTransform(p, v => (v > 0.001 && v < 0.42 ? 'opacity' : 'auto'));
-  const circleWillChange = useTransform(p, v => (v > 0.38 && v < 0.999 ? 'transform, opacity' : 'auto'));
+  // will-change only while each layer is actually animating, not for the
+  // whole transition - each one's own active window, not a blanket value.
+  const dimWillChange = useTransform(lightsOutProgress, v => (v > 0.001 && v < 0.999 ? 'opacity' : 'auto'));
+  const lineActive = powerPhase === 'line' || powerPhase === 'split' || powerPhase === 'content';
+  const splitActive = powerPhase === 'split';
 
-  // Phase 1 (0 -> 0.4): the room goes dark. Opacity only; the mask hole
-  // itself is a static property (computed once per measurement, not
-  // animated frame-to-frame), so it doesn't cost anything extra per frame.
-  const darkOpacity = useTransform(p, [0, 0.4], [0, 0.96]);
+  // Phase 1 (0 -> 0.7V): lights out. The lamp light (everything except the
+  // screen) dims first via a masked overlay, then the screen's own glow
+  // fades too via a second, unmasked overlay reaching full black. Opacity
+  // only; the mask itself is a static property computed once per
+  // measurement, not animated frame to frame.
+  const lampDim = useTransform(lightsOutProgress, [0, 0.6], [0, 1]);
+  const screenDim = useTransform(lightsOutProgress, [0.6, 1], [0, 1]);
   const maskStyle = rect && viewport.w > 0 && viewport.h > 0
     ? (() => {
         const cx = ((rect.left + rect.width / 2) / viewport.w) * 100;
@@ -496,87 +739,79 @@ function DesktopDive({ childElement }: { childElement: React.ReactElement }) {
       })()
     : {};
 
-  // Phase 2 (0.4 -> 1): the glow opens, then stays fully open through the
-  // handoff below - a circle sized to the screen's own diagonal (so it
-  // fully covers the rectangular screen hole at scale 1) scales up via
-  // transform only. The target scale is sized to the FARTHEST viewport
-  // corner from the circle's own center (the laptop screen's position,
-  // which sits off-center), not simply half the viewport's diagonal - the
-  // circle is centered on the screen, not on the viewport, so sizing it to
-  // only the viewport's own diagonal left the corners farthest from the
-  // screen uncovered (visible as black triangles at the two bottom
-  // corners, since the screen sits in the upper half of the scene).
-  const circleBase = rect ? Math.sqrt(rect.width ** 2 + rect.height ** 2) : 0;
-  const circleCenterX = rect ? rect.left + rect.width / 2 : 0;
-  const circleCenterY = rect ? rect.top + rect.height / 2 : 0;
-  const maxCornerDistance = viewport.w > 0 && viewport.h > 0
-    ? Math.max(
-        Math.hypot(0 - circleCenterX, 0 - circleCenterY),
-        Math.hypot(viewport.w - circleCenterX, 0 - circleCenterY),
-        Math.hypot(0 - circleCenterX, viewport.h - circleCenterY),
-        Math.hypot(viewport.w - circleCenterX, viewport.h - circleCenterY),
-      )
-    : 0;
-  // *2 (max corner distance is the radius the circle needs; circleBase is
-  // a diameter) and a small safety margin against sub-pixel rounding.
-  const circleTargetScale = circleBase > 0 ? (maxCornerDistance * 2 * 1.02) / circleBase : 1;
-  const circleScale = useTransform(p, [0.4, 0.85], [1, circleTargetScale]);
-  // Hard gate, not just a clamped scale: `scale` at p<=0.4 is 1 (screen
-  // size), not 0, so without this the circle would sit fully opaque and
-  // screen-sized at rest - correct in isolation, but a measurement race
-  // (rect briefly wrong before/during hydration) could size it very
-  // differently. Opacity 0 below 0.4 means nothing is visible regardless
-  // of what `scale`/`circleBase` happen to read before that point. Stays
-  // at full opacity (not fading out) through 1 - it hands off directly to
-  // Section01Real's own identical background color below, not to a fade.
-  const circleOpacity = useTransform(p, latest => (latest > 0.4 ? 1 : 0));
-
   return (
-    <section ref={sectionRef} className="relative" style={{ height: '200vh' }}>
-      <div className="sticky top-0 h-screen w-full overflow-hidden" style={{ background: THEME.bg }}>
-        {/* The desk itself - stays completely still, no scaling. Only its
-            own internal idle-float/parallax/laptop-cycle animations pause
-            while this transition is mid-progress (via the existing
-            `paused` prop), so they aren't competing with the circle/overlay
-            for compositor time. */}
-        {cloneElement(childElement, { paused: transitionActive })}
+    <section ref={sectionRef} className="relative" style={{ height: `${SECTION_VH * 100}vh` }}>
+      <div className="sticky top-0 h-screen w-full overflow-hidden" style={{ background: PAGE1.bg }}>
+        {/* The desk itself - stays completely still, no scaling. Its own
+            idle-float/parallax/laptop-cycle animations pause while this
+            transition is mid-progress or has fully completed (covered by
+            `transitionActive` for the scroll-driven part; once powered on,
+            the overlay in front of it means it's no longer visible anyway,
+            but pausing stays correct not to burn frames on it). */}
+        {cloneElement(childElement, { paused: transitionActive || powerPhase !== 'off' })}
 
-        {/* Phase 1 - lights out. Explicit z-index (well below the hero's
-            own header at z-40) so the nav is never ambiguous about sitting
-            on top of these layers, regardless of stacking contexts any of
-            them pick up from `will-change`/`transform`. */}
+        {/* Lamp dim - masked, exempts the screen's own glow */}
         <motion.div
           className="pointer-events-none absolute inset-0"
-          style={{ zIndex: 20, opacity: darkOpacity, background: '#000', willChange: darkWillChange, ...maskStyle }}
+          style={{ zIndex: 20, opacity: lampDim, background: '#000', willChange: dimWillChange, ...maskStyle }}
+        />
+        {/* Screen glow fade - unmasked, completes the blackout */}
+        <motion.div
+          className="pointer-events-none absolute inset-0"
+          style={{ zIndex: 21, opacity: screenDim, background: PAGE1.bg, willChange: dimWillChange }}
         />
 
-        {/* Phase 2 - the glow opens, covering the full viewport (corner to
-            corner) by the time it hands off to Section01Real below, which
-            starts at exactly this point in the scroll with zero gap (see
-            the -100vh margin on Section01Real) and shares this exact
-            background color - there is no separate "section 01 preview"
-            here anymore (that was a second, duplicate mount of section 01,
-            with its own always-opaque background showing at rest - this
-            circle is the ONLY section-01-colored thing rendered while
-            pinned; the real content only ever exists once, below). */}
-        {circleBase > 0 && (
+        {/* Power-on structural reveal - amber line extends, then splits the
+            black cover open (transform only) to reveal section 01, which
+            sits directly underneath with zero gap (see the -100vh margin
+            where this is rendered). */}
+        <div className="pointer-events-none absolute inset-0" style={{ zIndex: 22 }}>
+          {/* Only while the black background is actually on screen - once
+              content has fully revealed (phase 'content'), the dust isn't
+              visually relevant anymore and shouldn't keep drawing. */}
+          <DustCanvas active={powerPhase === 'black' || powerPhase === 'line' || powerPhase === 'split'} />
           <motion.div
-            className="pointer-events-none absolute rounded-full"
-            style={{
-              zIndex: 21,
-              left: circleCenterX - circleBase / 2,
-              top: circleCenterY - circleBase / 2,
-              width: circleBase,
-              height: circleBase,
-              background: THEME.bg,
-              opacity: circleOpacity,
-              scale: circleScale,
-              willChange: circleWillChange,
-            }}
+            className="absolute left-1/2 top-1/2 h-px -translate-y-1/2"
+            style={{ width: '60vw', maxWidth: 640, background: PAGE1.amber, boxShadow: `0 0 12px ${PAGE1.amber}`, transformOrigin: '50% 50%' }}
+            initial={{ scaleX: 0, x: '-50%', opacity: 0 }}
+            animate={lineActive ? { scaleX: splitActive || powerPhase === 'content' ? 0 : 1, x: '-50%', opacity: splitActive || powerPhase === 'content' ? 0 : 1 } : { scaleX: 0, x: '-50%', opacity: 0 }}
+            transition={{ duration: splitActive || powerPhase === 'content' ? 0.15 : POWER_TIMING.line / 1000, ease: [0.16, 1, 0.3, 1] }}
           />
-        )}
+          <motion.div
+            className="absolute inset-x-0 top-0 h-1/2"
+            style={{ background: PAGE1.bg, transformOrigin: 'top' }}
+            initial={{ scaleY: 1 }}
+            animate={{ scaleY: splitActive || powerPhase === 'content' ? 0 : 1 }}
+            transition={{ duration: POWER_TIMING.split / 1000, ease: EASE }}
+          />
+          <motion.div
+            className="absolute inset-x-0 bottom-0 h-1/2"
+            style={{ background: PAGE1.bg, transformOrigin: 'bottom' }}
+            initial={{ scaleY: 1 }}
+            animate={{ scaleY: splitActive || powerPhase === 'content' ? 0 : 1 }}
+            transition={{ duration: POWER_TIMING.split / 1000, ease: EASE }}
+          />
+        </div>
       </div>
     </section>
+  );
+}
+
+function DesktopExperience({ childElement }: { childElement: React.ReactElement }) {
+  const [powerOn, setPowerOn] = useState(false);
+  return (
+    <>
+      <DesktopDive childElement={childElement} onPowerChange={setPowerOn} />
+      {/* -100vh pulls this up to start exactly where the pinned section's
+          sticky child releases (an N-viewport section with a 1-viewport
+          sticky child always leaves a trailing gap equal to the sticky
+          child's own height). Without this, scrolling through that gap
+          would reveal the hero's own scrolled-away corners before section 01
+          arrived. This closes that gap to exactly zero. */}
+      <div style={{ marginTop: '-100vh' }}>
+        <Section01Real powerOn={powerOn} />
+      </div>
+    </>
   );
 }
 
@@ -616,7 +851,8 @@ function MobileDive({ childElement }: { childElement: React.ReactElement }) {
   );
 }
 
-// Reduced motion: instant crossfade, no pin, no movement.
+// Reduced motion: instant cut, no pin, no movement - content just shows
+// without animation once scrolled to.
 function ReducedMotionFallback({ childElement }: { childElement: React.ReactElement }) {
   return (
     <>
@@ -645,26 +881,7 @@ export default function RealtimeDive({ children }: { children: React.ReactNode }
   }
 
   if (isDesktop) {
-    return (
-      <>
-        <DesktopDive childElement={children} />
-        {/* -100vh pulls this up to start exactly where the pinned section's
-            sticky child releases (a 200vh section with a 100vh sticky
-            child always leaves a trailing gap equal to the sticky child's
-            own height - the pin releases at scroll = sectionHeight -
-            viewportHeight, but the next sibling in normal flow doesn't
-            start until sectionHeight, a full extra viewport later). Without
-            this, scrolling through that gap revealed the hero's own
-            scrolled-away photo corners and empty space before section 01
-            arrived - this closes that gap to exactly zero, so the circle
-            hands off directly to section 01's own (same-colored)
-            background with nothing from the hero ever visible between
-            them. */}
-        <div style={{ marginTop: '-100vh' }}>
-          <Section01Real />
-        </div>
-      </>
-    );
+    return <DesktopExperience childElement={children} />;
   }
   return <MobileDive childElement={children} />;
 }

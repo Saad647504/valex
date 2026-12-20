@@ -1481,9 +1481,13 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
 
         {/* Discovery hint pill - above the Scroll cue, never both at once
             visually competing since this one only shows pre-first-hover and
-            fades for good right after. */}
+            fades for good right after. Also hidden for good past 5% scroll
+            progress (the desk dimming/clearing out from under it), and only
+            resurfaces back at the top if the visitor still hasn't hovered
+            anything yet (discoveryPillVisible stays false for good once
+            dismissDiscovery has actually fired). */}
         <AnimatePresence>
-          {discoveryPillVisible && (
+          {discoveryPillVisible && !transitionStarted && (
             <motion.div
               initial={{ opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}

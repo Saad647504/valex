@@ -129,7 +129,7 @@ function PriorityDropdown() {
   const order: Array<'low' | 'medium' | 'high'> = ['low', 'medium', 'high'];
   return (
     <motion.div
-      className="absolute left-0 top-full z-30 mt-1 overflow-hidden rounded-lg py-1"
+      className="absolute left-0 top-full z-40 mt-2 overflow-hidden rounded-lg py-1"
       style={{ width: 92, background: THEME.bg, border: `1px solid ${THEME.line}`, boxShadow: '0 10px 24px rgba(0,0,0,0.3)' }}
       initial={{ opacity: 0, y: -4, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -190,6 +190,40 @@ function MiniCard({
   commentPopoverOpen?: boolean;
 }) {
   const label = LABEL_PASTEL[card.label];
+
+  const priorityRow = (
+    <div className="mt-1.5 flex items-center gap-1">
+      <span className="relative rounded-full px-1.5 py-0.5 text-[9px] font-bold capitalize" style={{ background: PRIORITY_PASTEL_BG[card.priority], color: PRIORITY_PASTEL_INK[card.priority] }}>
+        {card.priority}
+        <AnimatePresence>{priorityDropdownOpen && <PriorityDropdown />}</AnimatePresence>
+      </span>
+      <span className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold capitalize" style={{ background: label.bg, color: label.ink }}>
+        {card.label}
+      </span>
+    </div>
+  );
+  const metaRow = (
+    <div className="mt-1.5 flex items-center justify-between">
+      <span className="text-[10px]" style={{ color: THEME.muted }}>{card.due}</span>
+      <div className="flex items-center gap-2">
+        <span className="relative flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
+          <MessageSquare size={10} />
+          {card.comments}
+          <AnimatePresence>{commentPopoverOpen && <CommentPopover />}</AnimatePresence>
+        </span>
+        <Avatar initials={card.assignee} size={16} />
+      </div>
+    </div>
+  );
+
+  // Card 'c1' renders its priority row LAST (after the due-date/comments
+  // row) - it's the one card the priority-dropdown demo opens on, and the
+  // dropdown is anchored just below that row. Putting the row last means
+  // "just below it" lands past the card's own bottom edge, in the
+  // column's own empty space, instead of over the due-date row that would
+  // otherwise sit directly beneath it.
+  const prioritySectionLast = card.id === 'c1';
+
   return (
     <div
       className="rounded-[8px] p-2.5"
@@ -199,26 +233,17 @@ function MiniCard({
         {titleOverride ?? card.title}
         {typing && <TypingCursor />}
       </div>
-      <div className="mt-1.5 flex items-center gap-1">
-        <span className="relative rounded-full px-1.5 py-0.5 text-[9px] font-bold capitalize" style={{ background: PRIORITY_PASTEL_BG[card.priority], color: PRIORITY_PASTEL_INK[card.priority] }}>
-          {card.priority}
-          <AnimatePresence>{priorityDropdownOpen && <PriorityDropdown />}</AnimatePresence>
-        </span>
-        <span className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold capitalize" style={{ background: label.bg, color: label.ink }}>
-          {card.label}
-        </span>
-      </div>
-      <div className="mt-1.5 flex items-center justify-between">
-        <span className="text-[10px]" style={{ color: THEME.muted }}>{card.due}</span>
-        <div className="flex items-center gap-2">
-          <span className="relative flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
-            <MessageSquare size={10} />
-            {card.comments}
-            <AnimatePresence>{commentPopoverOpen && <CommentPopover />}</AnimatePresence>
-          </span>
-          <Avatar initials={card.assignee} size={16} />
-        </div>
-      </div>
+      {prioritySectionLast ? (
+        <>
+          {metaRow}
+          {priorityRow}
+        </>
+      ) : (
+        <>
+          {priorityRow}
+          {metaRow}
+        </>
+      )}
     </div>
   );
 }
@@ -380,26 +405,74 @@ function BrowserWindow({
 
 // ---- Ambient cursor (Maya/Jordan idle wander) ----
 
-// `entranceDelay` flies the cursor in from 200px off-screen left along a
-// shallow curve (an intermediate keyframe bends the path instead of a
-// straight line) once, then the normal repeating ambient path takes over
-// from wherever it lands - two nested motion.divs so the one-time entrance
-// and the repeat:Infinity loop don't fight over the same `animate` target.
-// The ambient loop only runs once `active` (gated by loopActive, off under
-// reduced motion - "no automatic demo").
-function AmbientCursor({ name, color, path, offset = 0, entranceDelay, active }: { name: string; color: string; path: { x: number; y: number }[]; offset?: number; entranceDelay?: number; active: boolean }) {
-  const flying = entranceDelay !== undefined;
+// The empty leftover strip at the bottom of a column that only holds one
+// card - CSS grid stretches every column in BoardColumns' single row to
+// match the tallest one, so a 1-card column always has real empty space
+// below its card, reserved but otherwise unused. That's the one place in
+// either board guaranteed not to sit under any title/text, so it's the
+// only place the ambient cursor (and its name tag) is allowed to wander.
+interface EmptyZone { left: number; top: number; width: number; height: number }
+
+function measureEmptyZone(wrapEl: HTMLElement, boardName: 'maya' | 'jordan', columnName: string): EmptyZone | null {
+  const wrapRect = wrapEl.getBoundingClientRect();
+  const col = wrapEl.querySelector(`[data-column="${columnName}"][data-board="${boardName}"]`);
+  if (!col) return null;
+  const colRect = col.getBoundingClientRect();
+  const cards = col.querySelectorAll('[data-card-id]');
+  const lastCard = cards[cards.length - 1];
+  const emptyTop = lastCard ? lastCard.getBoundingClientRect().bottom : colRect.top;
+  const PAD = 8; // the column's own p-2
+  const width = colRect.width - PAD * 2;
+  const height = colRect.bottom - emptyTop;
+  if (width <= 0 || height <= 0) return null;
+  return { left: colRect.left - wrapRect.left + PAD, top: emptyTop - wrapRect.top, width, height };
+}
+
+// Scales path's own relative x/y offsets down (never up) so the cursor +
+// its name tag never travels far enough from the zone's own center/top to
+// exit the zone's bounds - conservative fixed margins for the tag's own
+// rendered size rather than measuring it, since "Maya"/"Jordan" are both
+// short, similarly-sized pills.
+const CURSOR_TAG_HALF_W = 42;
+const CURSOR_TAG_H = 22;
+const CURSOR_TOP_MARGIN = 6;
+
+function placeCursor(zone: EmptyZone | null, path: { x: number; y: number }[]) {
+  if (!zone) return null;
+  const rawMaxX = Math.max(...path.map(p => Math.abs(p.x)), 1);
+  const rawMaxY = Math.max(...path.map(p => Math.abs(p.y)), 1);
+  const maxDX = Math.max(0, zone.width / 2 - CURSOR_TAG_HALF_W);
+  const maxDY = Math.max(0, zone.height - CURSOR_TAG_H - CURSOR_TOP_MARGIN);
+  const scale = Math.min(1, maxDX / rawMaxX, maxDY / rawMaxY);
+  return {
+    left: zone.left + zone.width / 2,
+    top: zone.top + CURSOR_TOP_MARGIN,
+    path: path.map(p => ({ x: p.x * scale, y: p.y * scale })),
+  };
+}
+
+// `appear` gates the one-time fly-in entrance (and keeps the cursor fully
+// invisible before it) - true only once its own window has stood up AND
+// its cards have cascaded into place, never on a mount-time timer alone
+// (see Section01Content). `zone` is the measured empty space it's allowed
+// to wander in; until it's measured the cursor renders nothing at all
+// rather than risk showing at a stale/default position over real text.
+function AmbientCursor({ name, color, path, offset = 0, zone, flying, appear, active }: { name: string; color: string; path: { x: number; y: number }[]; offset?: number; zone: EmptyZone | null; flying: boolean; appear: boolean; active: boolean }) {
+  const placement = placeCursor(zone, path);
+  if (!placement) return null;
+  const { left, top, path: safePath } = placement;
   return (
     <motion.div
-      className="pointer-events-none absolute left-8 top-16 z-20"
-      initial={flying ? { opacity: 0, x: -200, y: 30 } : undefined}
-      animate={flying ? { opacity: [0, 1, 1], x: [-200, -30, 0], y: [30, -8, 0] } : undefined}
-      transition={flying ? { duration: 0.7, ease: EASE, delay: entranceDelay, times: [0, 0.6, 1] } : undefined}
+      className="pointer-events-none absolute z-20"
+      style={{ left, top }}
+      initial={flying ? { opacity: 0, x: -200, y: 30 } : { opacity: appear ? 1 : 0 }}
+      animate={flying ? (appear ? { opacity: [0, 1, 1], x: [-200, -30, 0], y: [30, -8, 0] } : { opacity: 0 }) : { opacity: appear ? 1 : 0 }}
+      transition={flying ? { duration: 0.7, ease: EASE, times: [0, 0.6, 1] } : { duration: 0.3 }}
     >
       <motion.div
         className="flex items-center gap-1"
-        animate={active ? { x: path.map(p => p.x), y: path.map(p => p.y) } : { x: 0, y: 0 }}
-        transition={active ? { duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: flying ? entranceDelay! + 0.7 + offset : offset } : { duration: 0.3 }}
+        animate={active ? { x: safePath.map(p => p.x), y: safePath.map(p => p.y) } : { x: 0, y: 0 }}
+        transition={active ? { duration: LOOP_SECONDS, repeat: Infinity, ease: 'easeInOut', delay: offset } : { duration: 0.3 }}
       >
         <MousePointer2 size={14} color={color} fill={color} />
         <span className="whitespace-nowrap rounded-full px-1.5 py-0.5 text-[9px] font-bold text-white" style={{ background: color }}>{name}</span>
@@ -501,6 +574,36 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   // comment icon in Jordan's board. Both purely cosmetic, part of the loop.
   const [priorityDropdownOpen, setPriorityDropdownOpen] = useState(false);
   const [commentPopoverOpen, setCommentPopoverOpen] = useState(false);
+
+  // Ambient cursors - hidden until their own window has stood up and its
+  // cards have cascaded into place (`appear`), and confined to the one
+  // column in each board with real empty space below its lone card
+  // (`zone`, measured from the live DOM - see measureEmptyZone). Neither
+  // is set from mount time; both wait on `started`.
+  const mayaWrapRef = useRef<HTMLDivElement>(null);
+  const jordanWrapRef = useRef<HTMLDivElement>(null);
+  const [mayaZone, setMayaZone] = useState<EmptyZone | null>(null);
+  const [jordanZone, setJordanZone] = useState<EmptyZone | null>(null);
+  const [mayaAppear, setMayaAppear] = useState(false);
+  const [jordanAppear, setJordanAppear] = useState(false);
+
+  useEffect(() => {
+    if (!started) { setMayaAppear(false); setJordanAppear(false); return; }
+    const remeasure = () => {
+      if (mayaWrapRef.current) setMayaZone(measureEmptyZone(mayaWrapRef.current, 'maya', 'To Do'));
+      if (jordanWrapRef.current) setJordanZone(measureEmptyZone(jordanWrapRef.current, 'jordan', 'Done'));
+    };
+    // Desktop's cards cascade in over ~1.8-2s after `started`; mobile/
+    // reduced-motion place cards instantly, so there's nothing to wait on.
+    const settleDelay = desktop && !instant ? 2000 : 50;
+    const t = setTimeout(() => {
+      remeasure();
+      setMayaAppear(true);
+      setJordanAppear(true);
+    }, settleDelay);
+    window.addEventListener('resize', remeasure);
+    return () => { clearTimeout(t); window.removeEventListener('resize', remeasure); };
+  }, [started, desktop, instant]);
 
   const flashTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
@@ -640,7 +743,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
       </div>
 
       <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" style={{ perspective: desktop ? 1200 : undefined }}>
-        <motion.div className="relative" {...(desktop ? {} : windowFadeUp(0.2))}>
+        <motion.div ref={mayaWrapRef} className="relative" {...(desktop ? {} : windowFadeUp(0.2))}>
           <BrowserWindow name="Maya" initials="M" standUp={desktop ? { delay: 0.5, started, instant } : undefined} toolbarAccessory={<ToolbarSearch />}>
             <BoardColumns
               columns={mayaColumns}
@@ -651,12 +754,12 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               priorityDropdownCardId={priorityDropdownOpen ? 'c1' : null}
             />
           </BrowserWindow>
-          <AmbientCursor name="Maya" color={PAGE1.amber} active={loopActive && !instant} entranceDelay={desktop && !instant ? 1.8 : undefined} path={[
+          <AmbientCursor name="Maya" color={PAGE1.amber} active={loopActive && !instant} zone={mayaZone} flying={desktop && !instant} appear={mayaAppear} path={[
             { x: 0, y: 0 }, { x: 8, y: -4 }, { x: 40, y: 30 }, { x: 40, y: 30 }, { x: 10, y: 6 }, { x: 0, y: 0 },
           ]} />
         </motion.div>
 
-        <motion.div className="relative" {...(desktop ? {} : windowFadeUp(0.35))}>
+        <motion.div ref={jordanWrapRef} className="relative" {...(desktop ? {} : windowFadeUp(0.35))}>
           <BrowserWindow name="Jordan" initials="J" standUp={desktop ? { delay: 0.65, started, instant } : undefined}>
             <BoardColumns
               columns={jordanColumns}
@@ -692,7 +795,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               )}
             </AnimatePresence>
           </BrowserWindow>
-          <AmbientCursor name="Jordan" color="#6b8f9e" offset={0.6} active={loopActive && !instant} entranceDelay={desktop && !instant ? 2.0 : undefined} path={[
+          <AmbientCursor name="Jordan" color="#6b8f9e" offset={0.6} active={loopActive && !instant} zone={jordanZone} flying={desktop && !instant} appear={jordanAppear} path={[
             { x: 0, y: 0 }, { x: -10, y: 8 }, { x: 10, y: -6 }, { x: 0, y: 10 }, { x: -6, y: 0 }, { x: 0, y: 0 },
           ]} />
         </motion.div>

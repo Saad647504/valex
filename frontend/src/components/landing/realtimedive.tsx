@@ -2,7 +2,7 @@
 
 import { isValidElement, useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform, useSpring, useReducedMotion, useMotionValueEvent } from 'framer-motion';
-import { MousePointer2, MessageSquare, Search, Bell, Check } from 'lucide-react';
+import { MousePointer2, MessageSquare, Search, Bell } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -120,109 +120,18 @@ function TypingCursor() {
   );
 }
 
-// Priority dropdown - a tiny automatic flourish anchored to one card's own
-// priority pill (via the pill's own relative wrapper below), not a free-
-// floating piece. Shows the 3 options with "high" already marked selected,
-// then closes - purely decorative, never writes back to the card's actual
-// priority.
-function PriorityDropdown() {
-  const order: Array<'low' | 'medium' | 'high'> = ['low', 'medium', 'high'];
-  return (
-    <motion.div
-      className="absolute left-0 top-full z-40 mt-2 overflow-hidden rounded-lg py-1"
-      style={{ width: 92, background: THEME.bg, border: `1px solid ${THEME.line}`, boxShadow: '0 10px 24px rgba(0,0,0,0.3)' }}
-      initial={{ opacity: 0, y: -4, scale: 0.97 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -4, scale: 0.97 }}
-      transition={{ duration: 0.2, ease: EASE }}
-    >
-      {order.map(p => {
-        const selected = p === 'high';
-        return (
-          <div
-            key={p}
-            className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold capitalize"
-            style={{ background: selected ? PRIORITY_PASTEL_BG[p] : 'transparent', color: selected ? PRIORITY_PASTEL_INK[p] : THEME.muted }}
-          >
-            {p}
-            {selected && <Check size={10} />}
-          </div>
-        );
-      })}
-    </motion.div>
-  );
-}
-
-// Comment thread popover - anchored to one card's own comment icon (via the
-// icon's own relative wrapper below), not a free-floating piece. Shows
-// briefly as part of the automatic loop.
-function CommentPopover() {
-  return (
-    <motion.div
-      className="absolute bottom-full right-0 z-30 mb-2 flex max-w-[150px] items-start gap-1.5 rounded-lg px-2.5 py-2 text-left"
-      style={{ background: THEME.bg, border: `1px solid ${THEME.line}`, boxShadow: '0 10px 24px rgba(0,0,0,0.3)' }}
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 4 }}
-      transition={{ duration: 0.2, ease: EASE }}
-    >
-      <Avatar initials="J" size={16} />
-      <div className="text-[10px] leading-snug" style={{ color: THEME.ink }}>
-        <span className="font-semibold">Jordan:</span> looks good, ship it
-      </div>
-    </motion.div>
-  );
-}
-
 function MiniCard({
   card,
   style,
   titleOverride,
   typing,
-  priorityDropdownOpen,
-  commentPopoverOpen,
 }: {
   card: CardData;
   style?: React.CSSProperties;
   titleOverride?: string;
   typing?: boolean;
-  priorityDropdownOpen?: boolean;
-  commentPopoverOpen?: boolean;
 }) {
   const label = LABEL_PASTEL[card.label];
-
-  const priorityRow = (
-    <div className="mt-1.5 flex items-center gap-1">
-      <span className="relative rounded-full px-1.5 py-0.5 text-[9px] font-bold capitalize" style={{ background: PRIORITY_PASTEL_BG[card.priority], color: PRIORITY_PASTEL_INK[card.priority] }}>
-        {card.priority}
-        <AnimatePresence>{priorityDropdownOpen && <PriorityDropdown />}</AnimatePresence>
-      </span>
-      <span className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold capitalize" style={{ background: label.bg, color: label.ink }}>
-        {card.label}
-      </span>
-    </div>
-  );
-  const metaRow = (
-    <div className="mt-1.5 flex items-center justify-between">
-      <span className="text-[10px]" style={{ color: THEME.muted }}>{card.due}</span>
-      <div className="flex items-center gap-2">
-        <span className="relative flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
-          <MessageSquare size={10} />
-          {card.comments}
-          <AnimatePresence>{commentPopoverOpen && <CommentPopover />}</AnimatePresence>
-        </span>
-        <Avatar initials={card.assignee} size={16} />
-      </div>
-    </div>
-  );
-
-  // Card 'c1' renders its priority row LAST (after the due-date/comments
-  // row) - it's the one card the priority-dropdown demo opens on, and the
-  // dropdown is anchored just below that row. Putting the row last means
-  // "just below it" lands past the card's own bottom edge, in the
-  // column's own empty space, instead of over the due-date row that would
-  // otherwise sit directly beneath it.
-  const prioritySectionLast = card.id === 'c1';
 
   return (
     <div
@@ -233,17 +142,24 @@ function MiniCard({
         {titleOverride ?? card.title}
         {typing && <TypingCursor />}
       </div>
-      {prioritySectionLast ? (
-        <>
-          {metaRow}
-          {priorityRow}
-        </>
-      ) : (
-        <>
-          {priorityRow}
-          {metaRow}
-        </>
-      )}
+      <div className="mt-1.5 flex items-center gap-1">
+        <span className="rounded-full px-1.5 py-0.5 text-[9px] font-bold capitalize" style={{ background: PRIORITY_PASTEL_BG[card.priority], color: PRIORITY_PASTEL_INK[card.priority] }}>
+          {card.priority}
+        </span>
+        <span className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold capitalize" style={{ background: label.bg, color: label.ink }}>
+          {card.label}
+        </span>
+      </div>
+      <div className="mt-1.5 flex items-center justify-between">
+        <span className="text-[10px]" style={{ color: THEME.muted }}>{card.due}</span>
+        <div className="flex items-center gap-2">
+          <span className="flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
+            <MessageSquare size={10} />
+            {card.comments}
+          </span>
+          <Avatar initials={card.assignee} size={16} />
+        </div>
+      </div>
     </div>
   );
 }
@@ -257,8 +173,6 @@ function BoardColumns({
   titleOverrides,
   typingCardId,
   flashCardId,
-  priorityDropdownCardId,
-  commentPopoverCardId,
 }: {
   columns: Record<string, string[]>;
   boardName: 'maya' | 'jordan';
@@ -268,8 +182,6 @@ function BoardColumns({
   titleOverrides?: Record<string, string>;
   typingCardId?: string | null;
   flashCardId?: string | null;
-  priorityDropdownCardId?: string | null;
-  commentPopoverCardId?: string | null;
 }) {
   let cardIndex = 0;
   return (
@@ -316,8 +228,6 @@ function BoardColumns({
                         card={card}
                         titleOverride={titleOverrides?.[id]}
                         typing={typingCardId === id}
-                        priorityDropdownOpen={priorityDropdownCardId === id}
-                        commentPopoverOpen={commentPopoverCardId === id}
                       />
                     </motion.div>
                   </div>
@@ -563,17 +473,12 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   const [flashCardId, setFlashCardId] = useState<string | null>(null);
   const [syncPulse, setSyncPulse] = useState(0);
   // One toast at a time, bottom-right inside Jordan's window - 'move' is
-  // the sync-driven "Maya moved X" message, 'assign' is the independent
-  // "Maya assigned you..." notification. Sharing one piece of state is
-  // what guarantees only one is ever visible at once.
-  const [toast, setToast] = useState<{ text: string; variant: 'move' | 'assign' } | null>(null);
+  // the sync-driven "Maya moved X" message, 'assign' and 'comment' are the
+  // independent notifications. Sharing one piece of state is what
+  // guarantees only one is ever visible at once.
+  const [toast, setToast] = useState<{ text: string; variant: 'move' | 'assign' | 'comment' } | null>(null);
   const [jordanEditedC2, setJordanEditedC2] = useState(false);
   const [jordanTyping, setJordanTyping] = useState(false);
-  // Priority dropdown demo - anchored to card 'c1''s own priority pill in
-  // Maya's board. Comment popover demo - anchored to card 'c3''s own
-  // comment icon in Jordan's board. Both purely cosmetic, part of the loop.
-  const [priorityDropdownOpen, setPriorityDropdownOpen] = useState(false);
-  const [commentPopoverOpen, setCommentPopoverOpen] = useState(false);
 
   // Ambient cursors - hidden until their own window has stood up and its
   // cards have cascaded into place (`appear`), and confined to the one
@@ -607,11 +512,18 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
 
   const flashTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  // Mirrors whether a toast is currently showing, checked synchronously -
+  // guarantees the 3 rotations (move/assign/comment) never overlap even
+  // during their own exit-fade: a new one is simply skipped (not queued)
+  // if one is already up, rather than replacing it mid-animation.
+  const toastActiveRef = useRef(false);
 
-  const showToast = useCallback((text: string, variant: 'move' | 'assign', duration: number) => {
+  const showToast = useCallback((text: string, variant: 'move' | 'assign' | 'comment', duration: number) => {
+    if (toastActiveRef.current) return;
+    toastActiveRef.current = true;
     setToast({ text, variant });
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = setTimeout(() => setToast(null), duration);
+    toastTimerRef.current = setTimeout(() => { toastActiveRef.current = false; setToast(null); }, duration);
   }, []);
 
   const syncToJordan = useCallback((cardId: string, from: string, to: string) => {
@@ -677,35 +589,16 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
     return () => clearInterval(interval);
   }, [instant, loopActive, showToast]);
 
-  // Priority dropdown - opens from card 'c1''s own pill in Maya's board,
-  // shows "High" selected, closes. Off under reduced motion.
+  // "Jordan commented..." - the third rotation in Jordan's one toast slot,
+  // staggered from the move-sync and assign toasts so the three rarely
+  // collide (if they do, the later one simply replaces the earlier one -
+  // still only ever one toast visible at a time).
   useEffect(() => {
     if (instant || !loopActive) return;
-    let cancelled = false;
-    const run = () => {
-      if (cancelled) return;
-      setPriorityDropdownOpen(true);
-      setTimeout(() => { if (!cancelled) setPriorityDropdownOpen(false); }, 1400);
-    };
-    const kickoff = setTimeout(run, 3000);
-    const interval = setInterval(run, 9000);
-    return () => { cancelled = true; clearTimeout(kickoff); clearInterval(interval); };
-  }, [instant, loopActive]);
-
-  // Comment thread popover - appears briefly on card 'c3''s own comment
-  // icon in Jordan's board. Off under reduced motion.
-  useEffect(() => {
-    if (instant || !loopActive) return;
-    let cancelled = false;
-    const run = () => {
-      if (cancelled) return;
-      setCommentPopoverOpen(true);
-      setTimeout(() => { if (!cancelled) setCommentPopoverOpen(false); }, 1800);
-    };
-    const kickoff = setTimeout(run, 5500);
-    const interval = setInterval(run, 11000);
-    return () => { cancelled = true; clearTimeout(kickoff); clearInterval(interval); };
-  }, [instant, loopActive]);
+    const kickoff = setTimeout(() => showToast('Jordan commented: looks good, ship it', 'comment', 2400), 5500);
+    const interval = setInterval(() => showToast('Jordan commented: looks good, ship it', 'comment', 2400), 11000);
+    return () => { clearTimeout(kickoff); clearInterval(interval); };
+  }, [instant, loopActive, showToast]);
 
   const jordanTitleOverrides = jordanEditedC2 ? { c2: 'Refactor auth middleware v2' } : undefined;
 
@@ -751,7 +644,6 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               cascade={desktop ? started : true}
               cascadeDelay={1.2}
               instant={!desktop || instant}
-              priorityDropdownCardId={priorityDropdownOpen ? 'c1' : null}
             />
           </BrowserWindow>
           <AmbientCursor name="Maya" color={PAGE1.amber} active={loopActive && !instant} zone={mayaZone} flying={desktop && !instant} appear={mayaAppear} path={[
@@ -770,10 +662,11 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               titleOverrides={jordanTitleOverrides}
               typingCardId={jordanTyping ? 'c2' : null}
               flashCardId={flashCardId}
-              commentPopoverCardId={commentPopoverOpen ? 'c3' : null}
             />
             {/* One toast at a time, bottom-right, inside the window - never
-                past its edges, so it never collides with a card's own text. */}
+                past its edges, so it never collides with a card's own text.
+                All three rotations (move/assign/comment) share this one
+                slot, so they're never shown at once. */}
             <AnimatePresence>
               {toast && (
                 <motion.div
@@ -790,6 +683,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
                       <Bell size={11} color={PAGE1.amber} />
                     </span>
                   )}
+                  {toast.variant === 'comment' && <Avatar initials="J" size={18} />}
                   <span className="leading-snug">{toast.text}</span>
                 </motion.div>
               )}

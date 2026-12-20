@@ -1,18 +1,12 @@
 'use client';
 
 import { isValidElement, useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence, useScroll, useTransform, useSpring, useReducedMotion, useMotionValueEvent } from 'framer-motion';
-import { MousePointer2, MessageSquare, Hand } from 'lucide-react';
-import {
-  DndContext, DragOverlay, PointerSensor, TouchSensor, KeyboardSensor,
-  useSensor, useSensors, useDraggable, useDroppable,
-  type DragStartEvent, type DragEndEvent,
-} from '@dnd-kit/core';
+import { motion, AnimatePresence, useScroll, useTransform, useSpring, useReducedMotion, useMotionValueEvent, type MotionValue } from 'framer-motion';
+import { MousePointer2, MessageSquare, Search, Bell, Check } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const LOOP_SECONDS = 5;
-const IDLE_RESUME_MS = 6000;
 const SYNC_DELAY_MS = 300;
 
 // Page 1 (and everything below it) is dark - its own palette, separate
@@ -102,10 +96,6 @@ const INITIAL_COLUMNS: Record<ColumnName, string[]> = {
   Done: ['c3'],
 };
 
-function findColumnOf(columns: Record<string, string[]>, cardId: string): string | null {
-  for (const name of COLUMN_NAMES) if (columns[name]?.includes(cardId)) return name;
-  return null;
-}
 function moveCardInColumns(columns: Record<string, string[]>, cardId: string, from: string, to: string): Record<string, string[]> {
   if (from === to) return columns;
   return { ...columns, [from]: columns[from].filter(id => id !== cardId), [to]: [...columns[to], cardId] };
@@ -163,45 +153,12 @@ function MiniCard({ card, style, titleOverride, typing }: { card: CardData; styl
   );
 }
 
-// Droppable column / draggable card - Maya's board only (the interactive
-// one). Jordan's board renders the plain, non-interactive version below.
-function MayaColumnDropZone({ name, children }: { name: string; children: React.ReactNode }) {
-  const { setNodeRef, isOver } = useDroppable({ id: name });
-  return (
-    <div
-      ref={setNodeRef}
-      data-column={name}
-      data-board="maya"
-      className="flex flex-col gap-1.5 rounded-lg p-2 motion-safe:transition-colors motion-safe:duration-150"
-      style={{ background: isOver ? 'rgba(217,165,91,0.14)' : THEME.surfaceAlt, border: `1px solid ${isOver ? PAGE1.amber : THEME.line}` }}
-    >
-      {children}
-    </div>
-  );
-}
-function MayaDraggableCard({ id, children }: { id: string; children: React.ReactNode }) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id });
-  return (
-    <div
-      ref={setNodeRef}
-      {...attributes}
-      {...listeners}
-      data-card-id={id}
-      data-board="maya"
-      style={{ opacity: isDragging ? 0.3 : 1, touchAction: 'none', cursor: 'grab' }}
-    >
-      {children}
-    </div>
-  );
-}
-
 function BoardColumns({
   columns,
   boardName,
   cascade,
   cascadeDelay = 0,
   instant,
-  interactive,
   titleOverrides,
   typingCardId,
   flashCardId,
@@ -211,7 +168,6 @@ function BoardColumns({
   cascade?: boolean;
   cascadeDelay?: number;
   instant?: boolean;
-  interactive?: boolean;
   titleOverrides?: Record<string, string>;
   typingCardId?: string | null;
   flashCardId?: string | null;
@@ -221,8 +177,14 @@ function BoardColumns({
     <div className="grid grid-cols-3 gap-2.5">
       {COLUMN_NAMES.map(colName => {
         const ids = columns[colName] ?? [];
-        const colContent = (
-          <>
+        return (
+          <div
+            key={colName}
+            data-column={colName}
+            data-board={boardName}
+            className="flex flex-col gap-1.5 rounded-lg p-2"
+            style={{ background: THEME.surfaceAlt, border: `1px solid ${THEME.line}` }}
+          >
             <div className="flex items-center gap-1.5 px-1 text-[10px] font-semibold" style={{ color: THEME.muted }}>
               <span className="h-1.5 w-1.5 rounded-full" style={{ background: COLUMN_DOT[colName] }} />
               {colName}
@@ -233,46 +195,30 @@ function BoardColumns({
                 if (!card) return null;
                 const delay = cascadeDelay + cardIndex * 0.06;
                 cardIndex += 1;
-                const cardEl = (
-                  <motion.div
-                    layoutId={`${boardName}-${id}`}
-                    initial={instant ? false : { y: -16, opacity: 0 }}
-                    animate={instant || cascade ? { y: 0, opacity: 1 } : undefined}
-                    transition={{ type: 'spring', stiffness: 380, damping: 24, delay }}
-                    style={{ position: 'relative' }}
-                  >
-                    {flashCardId === id && (
-                      <motion.div
-                        className="pointer-events-none absolute -inset-1 rounded-[10px]"
-                        style={{ background: THEME.amberSoft }}
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: [0, 1, 0] }}
-                        transition={{ duration: 0.9, ease: EASE }}
-                      />
-                    )}
-                    <MiniCard card={card} titleOverride={titleOverrides?.[id]} typing={typingCardId === id} />
-                  </motion.div>
-                );
-                return interactive ? (
-                  <MayaDraggableCard key={id} id={id}>{cardEl}</MayaDraggableCard>
-                ) : (
-                  <div key={id} data-card-id={id} data-board={boardName}>{cardEl}</div>
+                return (
+                  <div key={id} data-card-id={id} data-board={boardName}>
+                    <motion.div
+                      layoutId={`${boardName}-${id}`}
+                      initial={instant ? false : { y: -16, opacity: 0 }}
+                      animate={instant || cascade ? { y: 0, opacity: 1 } : undefined}
+                      transition={{ type: 'spring', stiffness: 380, damping: 24, delay }}
+                      style={{ position: 'relative' }}
+                    >
+                      {flashCardId === id && (
+                        <motion.div
+                          className="pointer-events-none absolute -inset-1 rounded-[10px]"
+                          style={{ background: THEME.amberSoft }}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: [0, 1, 0] }}
+                          transition={{ duration: 0.9, ease: EASE }}
+                        />
+                      )}
+                      <MiniCard card={card} titleOverride={titleOverrides?.[id]} typing={typingCardId === id} />
+                    </motion.div>
+                  </div>
                 );
               })}
             </div>
-          </>
-        );
-        return interactive ? (
-          <MayaColumnDropZone key={colName} name={colName}>{colContent}</MayaColumnDropZone>
-        ) : (
-          <div
-            key={colName}
-            data-column={colName}
-            data-board={boardName}
-            className="flex flex-col gap-1.5 rounded-lg p-2"
-            style={{ background: THEME.surfaceAlt, border: `1px solid ${THEME.line}` }}
-          >
-            {colContent}
           </div>
         );
       })}
@@ -430,6 +376,192 @@ function HeadlineWord({ text, color, delay, started, instant }: { text: string; 
   );
 }
 
+// ---- Page 1 layered composition: 4 small floating UI pieces around the
+// edges of the two windows. Light/THEME-styled like the windows themselves
+// (not the dark PAGE1 palette) so they read as more native-app chrome, not
+// page decoration. Desktop only - hidden on phones, where there's no room
+// and no scroll-parallax layer to drive them anyway.
+
+const PIECE_STYLE: React.CSSProperties = {
+  background: THEME.bg,
+  border: `1px solid ${THEME.line}`,
+  boxShadow: '0 14px 30px rgba(0,0,0,0.35)',
+};
+
+function CommandChipPiece() {
+  return (
+    <div className="flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5" style={PIECE_STYLE}>
+      <kbd className="rounded-[4px] border px-1 py-0.5 text-[10px] font-bold" style={{ borderColor: THEME.line, color: THEME.muted }}>
+        ⌘K
+      </kbd>
+      <span className="flex items-center gap-1 text-[11px]" style={{ color: THEME.muted }}>
+        <Search size={11} />
+        Search tasks…
+      </span>
+    </div>
+  );
+}
+
+function AssignNotificationPiece() {
+  return (
+    <div className="flex max-w-[190px] items-start gap-2 rounded-xl px-3 py-2" style={PIECE_STYLE}>
+      <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full" style={{ background: THEME.amberSoft }}>
+        <Bell size={11} color={THEME.amber} />
+      </span>
+      <div className="text-[11px] leading-snug" style={{ color: THEME.ink }}>
+        <span className="font-semibold">Maya</span> assigned you &apos;Fix Safari layout&apos;
+      </div>
+    </div>
+  );
+}
+
+function CommentBubblePiece() {
+  return (
+    <div className="flex max-w-[170px] items-start gap-2 rounded-xl px-3 py-2" style={PIECE_STYLE}>
+      <Avatar initials="J" size={20} />
+      <div className="text-[11px] leading-snug" style={{ color: THEME.ink }}>
+        <span className="font-semibold">Jordan:</span> looks good, ship it
+      </div>
+    </div>
+  );
+}
+
+function PriorityDropdownPiece() {
+  const order: Array<'low' | 'medium' | 'high'> = ['low', 'medium', 'high'];
+  return (
+    <div className="overflow-hidden rounded-lg py-1" style={{ ...PIECE_STYLE, width: 108 }}>
+      {order.map(p => {
+        const selected = p === 'high';
+        return (
+          <div
+            key={p}
+            className="flex items-center justify-between px-2.5 py-1 text-[11px] font-semibold capitalize"
+            style={{ background: selected ? PRIORITY_PASTEL_BG[p] : 'transparent', color: selected ? PRIORITY_PASTEL_INK[p] : THEME.muted }}
+          >
+            {p}
+            {selected && <Check size={11} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+type PieceCorner = 'tl' | 'tr' | 'bl' | 'br';
+const PIECE_CORNER_STYLE: Record<PieceCorner, React.CSSProperties> = {
+  tl: { top: -18, left: 6 },
+  tr: { top: -18, right: 6 },
+  bl: { bottom: -18, left: 6 },
+  br: { bottom: -18, right: 6 },
+};
+
+// Outer div carries the continuous scroll-parallax (a plain style.y bound to
+// a MotionValue); inner div carries the one-time entrance fade/slide (plain
+// React-driven initial/animate) - kept on two separate elements since
+// framer can't drive the same transform channel from both an external
+// MotionValue and its own internal animate springs at once.
+function FloatingPiece({
+  corner,
+  parallaxY,
+  delay,
+  started,
+  instant,
+  children,
+}: {
+  corner: PieceCorner;
+  parallaxY: MotionValue<number>;
+  delay: number;
+  started: boolean;
+  instant: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <motion.div
+      className="pointer-events-none absolute z-[22] hidden md:block"
+      style={{ ...PIECE_CORNER_STYLE[corner], y: instant ? 0 : parallaxY }}
+    >
+      <motion.div
+        initial={instant ? false : { opacity: 0, y: 10 }}
+        animate={instant || started ? { opacity: 1, y: 0 } : undefined}
+        transition={{ duration: 0.4, ease: EASE, delay }}
+      >
+        {children}
+      </motion.div>
+    </motion.div>
+  );
+}
+
+// ---- "How it works" architecture strip - real stack only, no made-up
+// numbers. A packet dot travels Maya -> Server -> Jordan each time a sync
+// actually happens (same `syncPulse` counter that drives SyncStream above),
+// plus a small "save" packet Server -> PostgreSQL at the same moment -
+// re-keyed off `pulseKey` so it's a fresh one-shot run each time, same
+// pattern as SyncStream's own pulse.
+
+function ArchNode({ label, sub }: { label: string; sub: string }) {
+  return (
+    <div className="flex-shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-center" style={{ background: PAGE1.surface, border: `1px solid ${PAGE1.line}` }}>
+      <div className="text-[11px] font-semibold" style={{ color: PAGE1.ink }}>{label}</div>
+      <div className="text-[10px]" style={{ color: PAGE1.muted }}>{sub}</div>
+    </div>
+  );
+}
+
+function ConnectorLine({ pulseKey, delay, vertical, className }: { pulseKey: number; delay: number; vertical?: boolean; className?: string }) {
+  return (
+    <div className={`relative ${vertical ? 'h-7 w-px' : 'mx-3 h-px flex-1'} ${className ?? ''}`} style={{ background: PAGE1.line }}>
+      <AnimatePresence>
+        {pulseKey > 0 && (
+          <motion.span
+            key={pulseKey}
+            className="absolute h-1.5 w-1.5 rounded-full"
+            style={vertical ? { left: '50%', marginLeft: -3, top: 0 } : { top: '50%', marginTop: -3, left: 0 }}
+            initial={vertical ? { y: 0, opacity: 0 } : { x: 0, opacity: 0 }}
+            animate={vertical ? { y: '100%', opacity: [0, 1, 1, 0] } : { x: '100%', opacity: [0, 1, 1, 0] }}
+            transition={{ duration: 0.45, ease: 'linear', delay, times: [0, 0.15, 0.85, 1] }}
+          />
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function ArchitectureStrip({ pulseKey }: { pulseKey: number }) {
+  return (
+    <div className="relative mt-10 hidden w-full flex-col items-center md:flex">
+      <div className="mb-4 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: PAGE1.muted }}>How it works</div>
+      <div className="flex w-full max-w-2xl items-center justify-between">
+        <ArchNode label="Maya's browser" sub="Next.js" />
+        <ConnectorLine pulseKey={pulseKey} delay={0} />
+        <ArchNode label="Server" sub="Express + Socket.IO" />
+        <ConnectorLine pulseKey={pulseKey} delay={0.5} />
+        <ArchNode label="Jordan's browser" sub="Next.js" />
+      </div>
+      <ConnectorLine pulseKey={pulseKey} delay={0.45} vertical />
+      <ArchNode label="PostgreSQL" sub="Prisma" />
+    </div>
+  );
+}
+
+function ArchitectureStripMobile({ pulseKey }: { pulseKey: number }) {
+  return (
+    <div className="mx-auto mt-10 flex max-w-[220px] flex-col items-center md:hidden">
+      <div className="mb-4 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: PAGE1.muted }}>How it works</div>
+      <ArchNode label="Maya's browser" sub="Next.js" />
+      <ConnectorLine pulseKey={pulseKey} delay={0} vertical />
+      <div className="flex items-center gap-3">
+        <ArchNode label="Server" sub="Express + Socket.IO" />
+        <div className="flex flex-col items-center gap-0">
+          <ConnectorLine pulseKey={pulseKey} delay={0.45} />
+          <ArchNode label="PostgreSQL" sub="Prisma" />
+        </div>
+      </div>
+      <ConnectorLine pulseKey={pulseKey} delay={0.5} vertical />
+      <ArchNode label="Jordan's browser" sub="Next.js" />
+    </div>
+  );
+}
+
 interface Entrance {
   started: boolean;
   loopActive: boolean;
@@ -442,15 +574,12 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
 
   const [mayaColumns, setMayaColumns] = useState<Record<string, string[]>>(INITIAL_COLUMNS);
   const [jordanColumns, setJordanColumns] = useState<Record<string, string[]>>(INITIAL_COLUMNS);
-  const [activeDragId, setActiveDragId] = useState<string | null>(null);
-  const [activeDragWidth, setActiveDragWidth] = useState(180);
   const [flashCardId, setFlashCardId] = useState<string | null>(null);
   const [syncPulse, setSyncPulse] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
   const [jordanEditedC2, setJordanEditedC2] = useState(false);
   const [jordanTyping, setJordanTyping] = useState(false);
 
-  const lastInteractionRef = useRef(0);
   const flashTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
 
@@ -473,31 +602,21 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
 
-  // Automatic demo: a ping-pong move every LOOP_SECONDS, paused while the
-  // visitor is interacting and resumed after IDLE_RESUME_MS of quiet. Off
+  // Automatic demo: a ping-pong move every LOOP_SECONDS, forever. Off
   // entirely under reduced motion ("no automatic demo") and before the
   // entrance's own loop-active moment (unchanged timing, see Section01Real).
   useEffect(() => {
     if (instant || !loopActive) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout>;
     const tick = () => {
-      if (cancelled) return;
-      const idleFor = Date.now() - lastInteractionRef.current;
-      if (idleFor < IDLE_RESUME_MS) {
-        timer = setTimeout(tick, 1000);
-        return;
-      }
       setMayaColumns(prev => {
         const move = nextScriptedMove(prev);
         if (!move) return prev;
         syncToJordan(move.cardId, move.from, move.to);
         return moveCardInColumns(prev, move.cardId, move.from, move.to);
       });
-      timer = setTimeout(tick, LOOP_SECONDS * 1000);
     };
-    timer = setTimeout(tick, LOOP_SECONDS * 1000);
-    return () => { cancelled = true; clearTimeout(timer); };
+    const interval = setInterval(tick, LOOP_SECONDS * 1000);
+    return () => clearInterval(interval);
   }, [instant, loopActive, syncToJordan]);
 
   // Jordan edits a card title every ~8s - a blinking cursor, a few
@@ -519,44 +638,26 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
     return () => { cancelled = true; clearInterval(interval); };
   }, [instant, loopActive]);
 
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 8 } }),
-    useSensor(KeyboardSensor),
-  );
-
-  const handleDragStart = (e: DragStartEvent) => {
-    lastInteractionRef.current = Date.now();
-    setActiveDragId(String(e.active.id));
-    setActiveDragWidth(e.active.rect.current.initial?.width ?? 180);
-  };
-  const handleDragEnd = (e: DragEndEvent) => {
-    lastInteractionRef.current = Date.now();
-    setActiveDragId(null);
-    const cardId = String(e.active.id);
-    const overId = e.over?.id ? String(e.over.id) : null;
-    if (!overId) return;
-    const from = findColumnOf(mayaColumns, cardId);
-    if (!from || from === overId) return;
-    setMayaColumns(prev => moveCardInColumns(prev, cardId, from, overId));
-    syncToJordan(cardId, from, overId);
-  };
-  const handleDragCancel = () => {
-    lastInteractionRef.current = Date.now();
-    setActiveDragId(null);
-  };
-
   const jordanTitleOverrides = jordanEditedC2 ? { c2: 'Refactor auth middleware v2' } : undefined;
 
   const subDelay = instant ? 0 : 0.7;
   const pillDelay = instant ? 0 : (desktop ? 2.5 : 1.0);
-  const hintDelay = instant ? 0 : 0.9;
 
   // Mobile/reduced-motion fallback: windows just fade up as one block, no
   // 3D stand-up, no card cascade, no cursor fly-in curve.
   const windowFadeUp = (delay: number) => (instant
     ? undefined
     : { initial: { opacity: 0, y: 16 }, animate: started ? { opacity: 1, y: 0 } : undefined, transition: { duration: 0.45, ease: EASE, delay } });
+
+  // The 4 floating pieces' own subtle parallax - each a different speed
+  // from the (static, post-entrance) windows, scoped to this section only
+  // (not the page-wide scrollY used by the entrance trigger above).
+  const gridRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress: gridProgress } = useScroll({ target: gridRef, offset: ['start end', 'end start'] });
+  const pieceY1 = useTransform(gridProgress, [0, 1], [-14, 14]);
+  const pieceY2 = useTransform(gridProgress, [0, 1], [18, -18]);
+  const pieceY3 = useTransform(gridProgress, [0, 1], [-22, 22]);
+  const pieceY4 = useTransform(gridProgress, [0, 1], [26, -26]);
 
   return (
     <div className="relative flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: PAGE1.bg, zIndex: 33 }}>
@@ -582,43 +683,21 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
         </motion.p>
       </div>
 
-      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" style={{ perspective: desktop ? 1200 : undefined }}>
-        <div>
-          <motion.div
-            className="mb-2 flex items-center gap-1.5 text-[12px]"
-            style={{ color: PAGE1.muted }}
-            initial={instant ? false : { opacity: 0 }}
-            animate={instant || started ? { opacity: 1 } : undefined}
-            transition={{ duration: 0.4, ease: EASE, delay: hintDelay }}
-          >
-            <Hand size={13} />
-            Try it: drag a card
-          </motion.div>
-          <motion.div className="relative" {...(desktop ? {} : windowFadeUp(0.2))}>
-            <BrowserWindow name="Maya" initials="M" standUp={desktop ? { delay: 0.5, started, instant } : undefined}>
-              <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
-                <BoardColumns
-                  columns={mayaColumns}
-                  boardName="maya"
-                  interactive
-                  cascade={desktop ? started : true}
-                  cascadeDelay={1.2}
-                  instant={!desktop || instant}
-                />
-                <DragOverlay>
-                  {activeDragId ? (
-                    <div style={{ width: activeDragWidth }}>
-                      <MiniCard card={CARDS_BY_ID[activeDragId]} style={{ boxShadow: '0 14px 30px rgba(0,0,0,0.35)', cursor: 'grabbing' }} />
-                    </div>
-                  ) : null}
-                </DragOverlay>
-              </DndContext>
-            </BrowserWindow>
-            <AmbientCursor name="Maya" color={PAGE1.amber} active={loopActive && !instant} entranceDelay={desktop && !instant ? 1.8 : undefined} path={[
-              { x: 0, y: 0 }, { x: 8, y: -4 }, { x: 40, y: 30 }, { x: 40, y: 30 }, { x: 10, y: 6 }, { x: 0, y: 0 },
-            ]} />
-          </motion.div>
-        </div>
+      <div ref={gridRef} className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" style={{ perspective: desktop ? 1200 : undefined }}>
+        <motion.div className="relative" {...(desktop ? {} : windowFadeUp(0.2))}>
+          <BrowserWindow name="Maya" initials="M" standUp={desktop ? { delay: 0.5, started, instant } : undefined}>
+            <BoardColumns
+              columns={mayaColumns}
+              boardName="maya"
+              cascade={desktop ? started : true}
+              cascadeDelay={1.2}
+              instant={!desktop || instant}
+            />
+          </BrowserWindow>
+          <AmbientCursor name="Maya" color={PAGE1.amber} active={loopActive && !instant} entranceDelay={desktop && !instant ? 1.8 : undefined} path={[
+            { x: 0, y: 0 }, { x: 8, y: -4 }, { x: 40, y: 30 }, { x: 40, y: 30 }, { x: 10, y: 6 }, { x: 0, y: 0 },
+          ]} />
+        </motion.div>
 
         <motion.div className="relative" {...(desktop ? {} : windowFadeUp(0.35))}>
           <BrowserWindow name="Jordan" initials="J" standUp={desktop ? { delay: 0.65, started, instant } : undefined}>
@@ -653,7 +732,23 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
         </motion.div>
 
         <SyncStream pulseKey={syncPulse} />
+
+        <FloatingPiece corner="tl" parallaxY={pieceY1} delay={instant ? 0 : 1.0} started={started} instant={instant}>
+          <CommandChipPiece />
+        </FloatingPiece>
+        <FloatingPiece corner="tr" parallaxY={pieceY2} delay={instant ? 0 : 1.1} started={started} instant={instant}>
+          <AssignNotificationPiece />
+        </FloatingPiece>
+        <FloatingPiece corner="bl" parallaxY={pieceY3} delay={instant ? 0 : 1.2} started={started} instant={instant}>
+          <PriorityDropdownPiece />
+        </FloatingPiece>
+        <FloatingPiece corner="br" parallaxY={pieceY4} delay={instant ? 0 : 1.3} started={started} instant={instant}>
+          <CommentBubblePiece />
+        </FloatingPiece>
       </div>
+
+      <ArchitectureStrip pulseKey={syncPulse} />
+      <ArchitectureStripMobile pulseKey={syncPulse} />
 
       <div className="mt-6 flex justify-center">
         <motion.span
@@ -781,147 +876,11 @@ function HeroLightsOut({ children }: { children: React.ReactElement }) {
   );
 }
 
-// ============================================================================
-// "The Last Light" - a single soft amber glow (outer soft halo + a brighter
-// inner core) that starts centered on the laptop screen, travels down
-// (translateY only, spring-smoothed) as the hero dims, and lands centered
-// behind page 1's headline, then holds as a steady backlight before fading
-// out as page 1 scrolls past. No filter/blur anywhere - the softness is
-// entirely the radial-gradient's own transparent falloff. Desktop only;
-// phones get no glow at all (the explicit "no-glow-travel" fallback).
-// Reduced motion renders the landed/backlight state directly, with no
-// scroll-linked travel.
-// ============================================================================
-
-const GLOW_OUTER_SIZE = 520;
-const GLOW_INNER_SIZE = 160;
-const GLOW_OUTER_BG = 'radial-gradient(circle, rgba(217,165,91,0.9) 0%, transparent 70%)';
-const GLOW_INNER_BG = 'radial-gradient(circle, rgba(240,200,140,0.9) 0%, transparent 100%)';
-
-function GlowLayers() {
-  return (
-    <>
-      <div
-        className="absolute left-0 top-0 rounded-full"
-        style={{ width: GLOW_OUTER_SIZE, height: GLOW_OUTER_SIZE, marginLeft: -GLOW_OUTER_SIZE / 2, marginTop: -GLOW_OUTER_SIZE / 2, background: GLOW_OUTER_BG }}
-      />
-      <div
-        className="absolute left-0 top-0 rounded-full"
-        style={{ width: GLOW_INNER_SIZE, height: GLOW_INNER_SIZE, marginLeft: -GLOW_INNER_SIZE / 2, marginTop: -GLOW_INNER_SIZE / 2, background: GLOW_INNER_BG }}
-      />
-    </>
-  );
-}
-
-interface GlowGeo {
-  scrollA: number;
-  scrollB: number;
-  startY: number;
-  endY: number;
-  laptopX: number;
-  headlineX: number;
-}
-
-function measureGlowGeo(): GlowGeo | null {
-  const heroEl = document.querySelector('[data-hero-root]') as HTMLElement | null;
-  const laptopEl = document.querySelector('[data-laptop-anchor]') as HTMLElement | null;
-  const headlineEl = document.querySelector('[data-headline-anchor]') as HTMLElement | null;
-  if (!heroEl || !laptopEl || !headlineEl) return null;
-
-  const scrollY = window.scrollY;
-  const vh = window.innerHeight;
-  const heroRect = heroEl.getBoundingClientRect();
-  const laptopRect = laptopEl.getBoundingClientRect();
-
-  const heroDocTop = heroRect.top + scrollY;
-  const scrollA = heroDocTop + 0.3 * heroRect.height;
-  const scrollB = headlineTriggerScrollY(headlineEl);
-
-  const laptopDocCenterY = laptopRect.top + scrollY + laptopRect.height / 2;
-  const startY = laptopDocCenterY - scrollA;
-  const endY = 0.4 * vh;
-
-  const laptopX = laptopRect.left + laptopRect.width / 2;
-  const headlineRect = headlineEl.getBoundingClientRect();
-  const headlineX = headlineRect.left + headlineRect.width / 2;
-
-  return { scrollA, scrollB, startY, endY, laptopX, headlineX };
-}
-
-function LastLightGlow() {
-  const shouldReduceMotion = useReducedMotion();
-  const [desktop, setDesktop] = useState(true);
-  const [geo, setGeo] = useState<GlowGeo | null>(null);
-  const { scrollY } = useScroll();
-  const smoothScrollY = useSpring(scrollY, { stiffness: 90, damping: 20, mass: 0.5 });
-
-  useEffect(() => {
-    const mql = window.matchMedia('(min-width: 768px)');
-    setDesktop(mql.matches);
-    const handler = (e: MediaQueryListEvent) => setDesktop(e.matches);
-    mql.addEventListener('change', handler);
-    return () => mql.removeEventListener('change', handler);
-  }, []);
-
-  useEffect(() => {
-    const measure = () => setGeo(measureGlowGeo());
-    measure();
-    const late = setTimeout(measure, 350); // catches late web-font layout shifts
-    window.addEventListener('resize', measure);
-    return () => { window.removeEventListener('resize', measure); clearTimeout(late); };
-  }, []);
-
-  // Beyond landing (scrollB): a quick dip from 1.0 to the steady 0.8
-  // backlight, held for the stretch while page 1 is onscreen, then faded
-  // out over the next 400px as page 1 scrolls past. These two extra
-  // distances aren't given exact numbers in the brief - 300px/400px are a
-  // reasonable default, called out in the report.
-  const settleEnd = geo ? geo.scrollB + 300 : 1;
-  const leaveStart = geo ? geo.scrollB + 900 : 2;
-  const leaveEnd = geo ? geo.scrollB + 1300 : 3;
-
-  const yDomain = geo ? [geo.scrollA, geo.scrollB] : [0, 1];
-  const xDomain = geo ? [geo.scrollA, geo.scrollB] : [0, 1];
-  // Opacity snaps to fully visible right as the travel begins (a 50px
-  // lead-in, not a slow fade) - it must read as clearly visible the moment
-  // it leaves the laptop screen, not fade in gradually.
-  const opacityDomain = geo ? [geo.scrollA - 50, geo.scrollA, geo.scrollB, settleEnd, leaveStart, leaveEnd] : [0, 1, 2, 3, 4, 5];
-
-  const y = useTransform(smoothScrollY, yDomain, geo ? [geo.startY, geo.endY] : [0, 0], { clamp: true });
-  const x = useTransform(smoothScrollY, xDomain, geo ? [geo.laptopX, geo.headlineX] : [0, 0], { clamp: true });
-  const scale = useTransform(smoothScrollY, yDomain, [1, 1.6], { clamp: true });
-  const opacity = useTransform(smoothScrollY, opacityDomain, [0, 1, 1, 0.8, 0.8, 0], { clamp: true });
-
-  if (!desktop || !geo) return null;
-
-  if (shouldReduceMotion) {
-    // Final (landed, backlit) state only - no travel.
-    return (
-      <div
-        className="pointer-events-none fixed"
-        style={{ zIndex: 32, left: geo.headlineX, top: geo.endY, transform: 'scale(1.6)', opacity: 0.8 }}
-      >
-        <GlowLayers />
-      </div>
-    );
-  }
-
-  return (
-    <motion.div
-      className="pointer-events-none fixed left-0 top-0"
-      style={{ zIndex: 32, x, y, scale, opacity }}
-    >
-      <GlowLayers />
-    </motion.div>
-  );
-}
-
 export default function RealtimeDive({ children }: { children: React.ReactNode }) {
   if (!isValidElement(children)) return <>{children}</>;
   return (
     <>
       <HeroLightsOut>{children}</HeroLightsOut>
-      <LastLightGlow />
       <Section01Real />
       {/* One shared, static, low-opacity grain layer over the whole page
           (fixed - covers the hero and page 1 alike, not per-section) -

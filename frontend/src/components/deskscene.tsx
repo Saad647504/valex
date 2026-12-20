@@ -5,7 +5,7 @@ const interTight = Inter_Tight({ subsets: ['latin'], weight: ['700', '800'] });
 
 import Image, { type StaticImageData } from 'next/image';
 import { useState, useEffect, useRef, useLayoutEffect } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform, useSpring, useMotionValueEvent, type MotionValue } from 'framer-motion';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
@@ -102,6 +102,51 @@ interface DeskObjectConfig {
 }
 
 const EASE_DESK: [number, number, number, number] = [0.23, 1, 0.32, 1];
+
+// ----------------------------------------------------------------------
+// "The desk clears" - scroll-linked exit, driven by the hero's own scroll
+// progress (0 at the top of the hero, 1 once it's fully scrolled past),
+// smoothed with the same spring used for the lights-out overlay in
+// realtimedive.tsx's HeroLightsOut so the two stay visually in lockstep
+// even though each file computes its own progress independently (same
+// target box, same offsets - see the handoff for why they're not wired
+// through props). Objects fly outward like a camera push through the
+// desk, each at its own direction/speed, fully gone (opacity 0) by 70%
+// progress. No exact numbers were given for direction/distance beyond
+// "fast"/"medium" - these are a reasonable reading of that, called out in
+// the report.
+const FLYOUT_END = 0.7;
+const FLYOUT_CONFIG: Record<string, { dx: number; dy: number; distance: number }> = {
+  headphones: { dx: -1, dy: -1, distance: 900 }, // up-left, fast
+  coffee: { dx: 1, dy: -1, distance: 650 }, // up-right, medium
+  notepad: { dx: -1, dy: 0, distance: 650 }, // left, medium
+  sticky: { dx: -1, dy: 0, distance: 650 }, // left, medium
+  tablet: { dx: 1, dy: 0, distance: 900 }, // right, fast
+};
+
+// Wraps a single desk object - fills the stage exactly (absolute inset-0)
+// so the wrapped object's own top/left/width/height percentages keep
+// resolving against the stage, not this wrapper, regardless of the
+// transform this adds (a transformed element becomes a containing block
+// for absolutely-positioned descendants, but only matters if this
+// wrapper's own box doesn't already coincide with the stage's - inset-0
+// guarantees it does). Reduced motion: no fly-out at all, just the plain
+// object - the hero's own dark overlay fading in is already a "simple
+// fade" on top of it.
+function ObjectFlyOut({ id, progress, reduceMotion, children }: { id: string; progress: MotionValue<number>; reduceMotion: boolean; children: React.ReactNode }) {
+  const cfg = FLYOUT_CONFIG[id];
+  const x = useTransform(progress, [0, FLYOUT_END], [0, cfg.dx * cfg.distance], { clamp: true });
+  const y = useTransform(progress, [0, FLYOUT_END], [0, cfg.dy * cfg.distance], { clamp: true });
+  const scale = useTransform(progress, [0, FLYOUT_END], [1, 1.15], { clamp: true });
+  const opacity = useTransform(progress, [0, FLYOUT_END], [1, 0], { clamp: true });
+
+  if (reduceMotion) return <div className="absolute inset-0">{children}</div>;
+  return (
+    <motion.div className="absolute inset-0" style={{ x, y, scale, opacity }}>
+      {children}
+    </motion.div>
+  );
+}
 
 // The laptop screen's own center, as a fraction of the stage - matches its
 // fixed position/size below (top 17.6%, left 33%, width 31.8%, height
@@ -373,7 +418,11 @@ function DeskObjectButton({
   const [active, setActive] = useState(false);
   const spreadOffsetPx = spreadDirection * (maxSpreadPercent / 100) * spread.stageWidth * spread.t;
 
-  const activate = () => { setActive(true); onHoverChange(true); };
+  // Hover/focus is a no-op once `paused` (out of view, or the "desk
+  // clears" transition has started past 5% scroll progress) - the object
+  // is either offscreen or already flying out, neither of which should
+  // pop a caption or light up the laptop screen.
+  const activate = () => { if (paused) return; setActive(true); onHoverChange(true); };
   const deactivate = () => { setActive(false); onHoverChange(false); };
 
   return (
@@ -419,13 +468,13 @@ function DeskObjectButton({
             : (shouldReduceMotion ? undefined : { duration: 3.6, repeat: Infinity, ease: 'easeInOut', delay: floatDelay }),
           filter: { duration: 0.3 },
         }}
-        whileHover={{
+        whileHover={paused ? undefined : {
           y: OBJECT_HOVER_LIFT,
           scale: OBJECT_HOVER_SCALE,
           rotate: hover.rotate ?? rotate,
           transition: { duration: hover.duration, ease: EASE_DESK },
         }}
-        whileTap={{
+        whileTap={paused ? undefined : {
           scale: tap.scale,
           y: tap.y,
           rotate: hover.rotate ?? rotate,
@@ -619,7 +668,29 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
-  const paused = !inView;
+
+  // "The desk clears" - the hero's own scroll progress (0 at its top, 1
+  // once fully scrolled past), smoothed with the same spring config as
+  // realtimedive.tsx's HeroLightsOut overlay so the fly-out/lights-off here
+  // and the dark overlay fading in there move in lockstep. Reduced motion
+  // uses the raw (unsmoothed) progress, matching the rest of the page.
+  const { scrollYProgress: rawTransitionProgress } = useScroll({ target: heroRootRef, offset: ['start start', 'end start'] });
+  const smoothedTransitionProgress = useSpring(rawTransitionProgress, { stiffness: 90, damping: 20, mass: 0.5 });
+  const transitionProgress = shouldReduceMotion ? rawTransitionProgress : smoothedTransitionProgress;
+  // Hover/parallax/idle-float disable past 5% progress - a one-time state
+  // flip (not a re-render per scroll tick) since React only re-renders when
+  // the boolean itself changes.
+  const [transitionStarted, setTransitionStarted] = useState(false);
+  useMotionValueEvent(transitionProgress, 'change', (v) => setTransitionStarted(v > 0.05));
+  // Warm ambient light (the laptop's own light-spill onto the desk/keyboard)
+  // fades out early, in step with the fly-out starting - 0.35 isn't given
+  // an exact number in the brief either, called out in the report.
+  const ambientFade = useTransform(transitionProgress, [0, 0.35], [1, 0], { clamp: true });
+  // The laptop screen "sleeping" (fading to black) - finishes a little
+  // after the ambient light does, before the objects have fully exited.
+  const screenSleepOpacity = useTransform(transitionProgress, [0.15, 0.45], [0, 1], { clamp: true });
+
+  const paused = !inView || transitionStarted;
   // 0 at the photo's native 1.5:1 ratio (no extra width to spread into), 1
   // at 2.2:1+ (full spread). stageWidth is the photo's own rendered pixel
   // width - it always equals the container's height * 1.5, never the
@@ -1240,7 +1311,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
             className="absolute z-20"
             style={{ top: '17.6%', left: '33%', width: '31.8%', height: '27.2%' }}
           >
-            <LaptopScreen onPhaseChange={setLaptopPhase} forcedPhase={hoveredObject?.phase ?? null} paused={paused} />
+            <LaptopScreen onPhaseChange={setLaptopPhase} forcedPhase={hoveredObject?.phase ?? null} paused={paused} sleepOpacity={screenSleepOpacity} />
           </div>
 
           {/* Light spill from the screen - falls FORWARD only, onto the
@@ -1249,35 +1320,41 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               lid itself, which would read as the lid glowing rather than
               the screen lighting what's in front of it. mix-blend-mode
               screen so it genuinely brightens the (desaturated) photo
-              underneath instead of just painting a flat tint over it. */}
-          <div
-            className="absolute pointer-events-none motion-safe:transition-opacity"
-            style={{
-              top: '40%',
-              left: '29%',
-              width: '38%',
-              height: '26%',
-              transitionDuration: '700ms',
-              opacity: laptopPhase === 'boot' ? 0.4 : 0.75,
-              background: 'radial-gradient(ellipse 60% 55% at center, rgba(245,200,140,0.32) 0%, rgba(232,168,85,0.14) 55%, transparent 100%)',
-              mixBlendMode: 'screen',
-              filter: 'blur(18px)',
-            }}
-          />
-          <div
-            className="absolute pointer-events-none motion-safe:transition-opacity"
-            style={{
-              top: '43%',
-              left: '22%',
-              width: '52%',
-              height: '34%',
-              transitionDuration: '700ms',
-              opacity: laptopPhase === 'boot' ? 0.3 : 0.6,
-              background: 'radial-gradient(ellipse 60% 65% at center, rgba(232,168,85,0.16) 0%, rgba(232,168,85,0.06) 55%, transparent 100%)',
-              mixBlendMode: 'screen',
-              filter: 'blur(22px)',
-            }}
-          />
+              underneath instead of just painting a flat tint over it.
+              Wrapped in `ambientFade` (opacity only, compounds on top of
+              each layer's own phase-based opacity below) so this warm
+              ambient/keyboard light fades out as part of "lights off",
+              without touching either layer's own existing animation. */}
+          <motion.div style={{ opacity: ambientFade }}>
+            <div
+              className="absolute pointer-events-none motion-safe:transition-opacity"
+              style={{
+                top: '40%',
+                left: '29%',
+                width: '38%',
+                height: '26%',
+                transitionDuration: '700ms',
+                opacity: laptopPhase === 'boot' ? 0.4 : 0.75,
+                background: 'radial-gradient(ellipse 60% 55% at center, rgba(245,200,140,0.32) 0%, rgba(232,168,85,0.14) 55%, transparent 100%)',
+                mixBlendMode: 'screen',
+                filter: 'blur(18px)',
+              }}
+            />
+            <div
+              className="absolute pointer-events-none motion-safe:transition-opacity"
+              style={{
+                top: '43%',
+                left: '22%',
+                width: '52%',
+                height: '34%',
+                transitionDuration: '700ms',
+                opacity: laptopPhase === 'boot' ? 0.3 : 0.6,
+                background: 'radial-gradient(ellipse 60% 65% at center, rgba(232,168,85,0.16) 0%, rgba(232,168,85,0.06) 55%, transparent 100%)',
+                mixBlendMode: 'screen',
+                filter: 'blur(22px)',
+              }}
+            />
+          </motion.div>
 
           {/* Spotlight dim - darkens the background PHOTO only (the desk
               surface and the laptop's own physical body are both baked into
@@ -1320,20 +1397,21 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           </div>
 
           {DESK_OBJECTS.map(object => (
-            <DeskObjectButton
-              key={object.id}
-              object={object}
-              onNavigate={onNavigate}
-              isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
-              onHoverChange={hovering => {
-                setHoveredObjectId(hovering ? object.id : null);
-                if (hovering) dismissDiscovery();
-              }}
-              parallax={parallax}
-              spread={spread}
-              discoveryActive={discoveryHighlightId === object.id}
-              paused={paused}
-            />
+            <ObjectFlyOut key={object.id} id={object.id} progress={transitionProgress} reduceMotion={!!shouldReduceMotion}>
+              <DeskObjectButton
+                object={object}
+                onNavigate={onNavigate}
+                isDimmed={hoveredObjectId !== null && hoveredObjectId !== object.id}
+                onHoverChange={hovering => {
+                  setHoveredObjectId(hovering ? object.id : null);
+                  if (hovering) dismissDiscovery();
+                }}
+                parallax={parallax}
+                spread={spread}
+                discoveryActive={discoveryHighlightId === object.id}
+                paused={paused}
+              />
+            </ObjectFlyOut>
           ))}
 
           {/* Light trace - a brief amber pulse from the hovered object to

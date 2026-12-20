@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion, type MotionValue } from 'framer-motion';
 import { computeMatrix3d, type Point } from '@/lib/quadmatrix';
 import { SCREEN_CORNERS, quadClipPath } from '@/lib/laptopscreencorners';
 import KanbanScreen from '@/components/herolaptop/kanbanscreen';
@@ -56,6 +56,12 @@ interface LaptopScreenProps {
   /* Stops the auto-cycle timer and the current screen's own internal loop
      while the hero is scrolled out of view. */
   paused?: boolean;
+  /* 0->1 - fades the whole screen to black, like a monitor powering off.
+     Driven externally (the "desk clears" scroll transition) via a
+     MotionValue so it updates without a React re-render per scroll tick;
+     left undefined wherever that transition doesn't apply (the mobile
+     standalone laptop, the logged-in app shell). */
+  sleepOpacity?: MotionValue<number>;
 }
 
 const SWIPE_VARIANTS = {
@@ -71,7 +77,7 @@ const SWIPE_VARIANTS = {
   },
 };
 
-export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = false }: LaptopScreenProps) {
+export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = false, sleepOpacity }: LaptopScreenProps) {
   const shouldReduceMotion = useReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [matrix, setMatrix] = useState<string | null>(null);
@@ -275,6 +281,13 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = fals
             backgroundSize: '160px 160px',
           }}
         />
+        {/* "Lights off" - the screen going to sleep, like a monitor
+            powering down. Plain opacity (no filter/blur), inside the same
+            clipPath as everything else above so it only ever covers the
+            screen's real quad shape, never spilling onto the bezel. */}
+        {sleepOpacity && (
+          <motion.div className="pointer-events-none absolute inset-0 bg-black" style={{ opacity: sleepOpacity }} />
+        )}
       </div>
     </div>
   );

@@ -140,9 +140,16 @@ function ObjectFlyOut({ id, progress, reduceMotion, children }: { id: string; pr
   const scale = useTransform(progress, [0, FLYOUT_END], [1, 1.15], { clamp: true });
   const opacity = useTransform(progress, [0, FLYOUT_END], [1, 0], { clamp: true });
 
-  if (reduceMotion) return <div className="absolute inset-0">{children}</div>;
+  // pointer-events-none here: this wrapper exists purely to give its
+  // children's percentage top/left/width/height something to resolve
+  // against (see comment above) - it covers the FULL stage, same as all 4
+  // of its siblings do, so without this every one of the 5 full-stage
+  // wrappers stacks on top of the other 4's real object buttons and only
+  // the last one in DOM order ends up hoverable at all. The button itself
+  // restores pointer-events-auto so it stays clickable/hoverable.
+  if (reduceMotion) return <div className="absolute inset-0 pointer-events-none">{children}</div>;
   return (
-    <motion.div className="absolute inset-0" style={{ x, y, scale, opacity }}>
+    <motion.div className="absolute inset-0 pointer-events-none" style={{ x, y, scale, opacity }}>
       {children}
     </motion.div>
   );
@@ -434,7 +441,7 @@ function DeskObjectButton({
       onFocus={activate}
       onBlur={deactivate}
       aria-label={`${label} - ${description}`}
-      className="group absolute z-[11] cursor-pointer focus:outline-none hover:z-40 focus-visible:z-40"
+      className="group absolute z-[11] cursor-pointer pointer-events-auto focus:outline-none hover:z-40 focus-visible:z-40"
       style={{
         top: position.top,
         left: position.left,
@@ -494,7 +501,13 @@ function DeskObjectButton({
           src={image}
           alt=""
           fill
-          className="object-contain motion-safe:transition-[filter] motion-safe:duration-200 drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] group-hover:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)] group-focus-visible:drop-shadow-[0_8px_16px_rgba(232,168,85,0.3)]"
+          /* One static drop-shadow, traced from the image's own alpha
+             silhouette (so it follows each object's real shape instead of
+             a generic blob) - small offset, soft blur, never swaps size/
+             color on hover and never transitions, since a shadow that
+             visibly grows or re-colors on hover reads as a second effect
+             competing with the rim light above. */
+          className="object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.3)]"
           quality={90}
           sizes="(max-width: 1400px) 20vw, 280px"
         />

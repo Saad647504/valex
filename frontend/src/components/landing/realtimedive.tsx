@@ -1,7 +1,7 @@
 'use client';
 
 import { isValidElement, useCallback, useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence, useScroll, useTransform, useSpring, useReducedMotion, useMotionValueEvent, type MotionValue } from 'framer-motion';
+import { motion, AnimatePresence, useScroll, useTransform, useSpring, useReducedMotion, useMotionValueEvent } from 'framer-motion';
 import { MousePointer2, MessageSquare, Search, Bell, Check } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
 
@@ -120,7 +120,75 @@ function TypingCursor() {
   );
 }
 
-function MiniCard({ card, style, titleOverride, typing }: { card: CardData; style?: React.CSSProperties; titleOverride?: string; typing?: boolean }) {
+// Priority dropdown - a tiny automatic flourish anchored to one card's own
+// priority pill (via the pill's own relative wrapper below), not a free-
+// floating piece. Shows the 3 options with "high" already marked selected,
+// then closes - purely decorative, never writes back to the card's actual
+// priority.
+function PriorityDropdown() {
+  const order: Array<'low' | 'medium' | 'high'> = ['low', 'medium', 'high'];
+  return (
+    <motion.div
+      className="absolute left-0 top-full z-30 mt-1 overflow-hidden rounded-lg py-1"
+      style={{ width: 92, background: THEME.bg, border: `1px solid ${THEME.line}`, boxShadow: '0 10px 24px rgba(0,0,0,0.3)' }}
+      initial={{ opacity: 0, y: -4, scale: 0.97 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: -4, scale: 0.97 }}
+      transition={{ duration: 0.2, ease: EASE }}
+    >
+      {order.map(p => {
+        const selected = p === 'high';
+        return (
+          <div
+            key={p}
+            className="flex items-center justify-between px-2 py-1 text-[10px] font-semibold capitalize"
+            style={{ background: selected ? PRIORITY_PASTEL_BG[p] : 'transparent', color: selected ? PRIORITY_PASTEL_INK[p] : THEME.muted }}
+          >
+            {p}
+            {selected && <Check size={10} />}
+          </div>
+        );
+      })}
+    </motion.div>
+  );
+}
+
+// Comment thread popover - anchored to one card's own comment icon (via the
+// icon's own relative wrapper below), not a free-floating piece. Shows
+// briefly as part of the automatic loop.
+function CommentPopover() {
+  return (
+    <motion.div
+      className="absolute bottom-full right-0 z-30 mb-2 flex max-w-[150px] items-start gap-1.5 rounded-lg px-2.5 py-2 text-left"
+      style={{ background: THEME.bg, border: `1px solid ${THEME.line}`, boxShadow: '0 10px 24px rgba(0,0,0,0.3)' }}
+      initial={{ opacity: 0, y: 4 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 4 }}
+      transition={{ duration: 0.2, ease: EASE }}
+    >
+      <Avatar initials="J" size={16} />
+      <div className="text-[10px] leading-snug" style={{ color: THEME.ink }}>
+        <span className="font-semibold">Jordan:</span> looks good, ship it
+      </div>
+    </motion.div>
+  );
+}
+
+function MiniCard({
+  card,
+  style,
+  titleOverride,
+  typing,
+  priorityDropdownOpen,
+  commentPopoverOpen,
+}: {
+  card: CardData;
+  style?: React.CSSProperties;
+  titleOverride?: string;
+  typing?: boolean;
+  priorityDropdownOpen?: boolean;
+  commentPopoverOpen?: boolean;
+}) {
   const label = LABEL_PASTEL[card.label];
   return (
     <div
@@ -132,8 +200,9 @@ function MiniCard({ card, style, titleOverride, typing }: { card: CardData; styl
         {typing && <TypingCursor />}
       </div>
       <div className="mt-1.5 flex items-center gap-1">
-        <span className="rounded-full px-1.5 py-0.5 text-[9px] font-bold capitalize" style={{ background: PRIORITY_PASTEL_BG[card.priority], color: PRIORITY_PASTEL_INK[card.priority] }}>
+        <span className="relative rounded-full px-1.5 py-0.5 text-[9px] font-bold capitalize" style={{ background: PRIORITY_PASTEL_BG[card.priority], color: PRIORITY_PASTEL_INK[card.priority] }}>
           {card.priority}
+          <AnimatePresence>{priorityDropdownOpen && <PriorityDropdown />}</AnimatePresence>
         </span>
         <span className="rounded-full px-1.5 py-0.5 text-[9px] font-semibold capitalize" style={{ background: label.bg, color: label.ink }}>
           {card.label}
@@ -142,9 +211,10 @@ function MiniCard({ card, style, titleOverride, typing }: { card: CardData; styl
       <div className="mt-1.5 flex items-center justify-between">
         <span className="text-[10px]" style={{ color: THEME.muted }}>{card.due}</span>
         <div className="flex items-center gap-2">
-          <span className="flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
+          <span className="relative flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
             <MessageSquare size={10} />
             {card.comments}
+            <AnimatePresence>{commentPopoverOpen && <CommentPopover />}</AnimatePresence>
           </span>
           <Avatar initials={card.assignee} size={16} />
         </div>
@@ -162,6 +232,8 @@ function BoardColumns({
   titleOverrides,
   typingCardId,
   flashCardId,
+  priorityDropdownCardId,
+  commentPopoverCardId,
 }: {
   columns: Record<string, string[]>;
   boardName: 'maya' | 'jordan';
@@ -171,6 +243,8 @@ function BoardColumns({
   titleOverrides?: Record<string, string>;
   typingCardId?: string | null;
   flashCardId?: string | null;
+  priorityDropdownCardId?: string | null;
+  commentPopoverCardId?: string | null;
 }) {
   let cardIndex = 0;
   return (
@@ -213,7 +287,13 @@ function BoardColumns({
                           transition={{ duration: 0.9, ease: EASE }}
                         />
                       )}
-                      <MiniCard card={card} titleOverride={titleOverrides?.[id]} typing={typingCardId === id} />
+                      <MiniCard
+                        card={card}
+                        titleOverride={titleOverrides?.[id]}
+                        typing={typingCardId === id}
+                        priorityDropdownOpen={priorityDropdownCardId === id}
+                        commentPopoverOpen={commentPopoverCardId === id}
+                      />
                     </motion.div>
                   </div>
                 );
@@ -226,10 +306,24 @@ function BoardColumns({
   );
 }
 
+// The ⌘K search field - lives in Maya's own window toolbar, between the
+// traffic lights and the title pill, not as a piece floating over the
+// window's edge.
+function ToolbarSearch() {
+  return (
+    <div className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-1" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
+      <Search size={10} style={{ color: THEME.muted }} />
+      <span className="text-[10px]" style={{ color: THEME.muted }}>Search tasks…</span>
+      <kbd className="rounded-[3px] border px-1 text-[9px] font-bold" style={{ borderColor: THEME.line, color: THEME.muted }}>⌘K</kbd>
+    </div>
+  );
+}
+
 function BrowserWindow({
   name,
   initials,
   standUp,
+  toolbarAccessory,
   children,
 }: {
   name: string;
@@ -237,6 +331,10 @@ function BrowserWindow({
   /* undefined (mobile/reduced-motion) -> whole window just fades up as one
      block; set -> the window performs the 3D stand-up spring on its own. */
   standUp?: { delay: number; started: boolean; instant: boolean };
+  /* Extra chrome rendered between the traffic lights and the title pill -
+     e.g. Maya's search field. Kept out of the title pill itself so it
+     never overlaps it. */
+  toolbarAccessory?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const content = (
@@ -252,6 +350,7 @@ function BrowserWindow({
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#ff5f57' }} />
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#febc2e' }} />
         <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#28c840' }} />
+        {toolbarAccessory && <div className="ml-1.5">{toolbarAccessory}</div>}
         <div className="ml-2 flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
           <Avatar initials={initials} size={14} />
           <span className="text-[11px] font-medium" style={{ color: THEME.muted }}>{name}&apos;s board</span>
@@ -376,192 +475,6 @@ function HeadlineWord({ text, color, delay, started, instant }: { text: string; 
   );
 }
 
-// ---- Page 1 layered composition: 4 small floating UI pieces around the
-// edges of the two windows. Light/THEME-styled like the windows themselves
-// (not the dark PAGE1 palette) so they read as more native-app chrome, not
-// page decoration. Desktop only - hidden on phones, where there's no room
-// and no scroll-parallax layer to drive them anyway.
-
-const PIECE_STYLE: React.CSSProperties = {
-  background: THEME.bg,
-  border: `1px solid ${THEME.line}`,
-  boxShadow: '0 14px 30px rgba(0,0,0,0.35)',
-};
-
-function CommandChipPiece() {
-  return (
-    <div className="flex items-center gap-2 whitespace-nowrap rounded-full px-3 py-1.5" style={PIECE_STYLE}>
-      <kbd className="rounded-[4px] border px-1 py-0.5 text-[10px] font-bold" style={{ borderColor: THEME.line, color: THEME.muted }}>
-        ⌘K
-      </kbd>
-      <span className="flex items-center gap-1 text-[11px]" style={{ color: THEME.muted }}>
-        <Search size={11} />
-        Search tasks…
-      </span>
-    </div>
-  );
-}
-
-function AssignNotificationPiece() {
-  return (
-    <div className="flex max-w-[190px] items-start gap-2 rounded-xl px-3 py-2" style={PIECE_STYLE}>
-      <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full" style={{ background: THEME.amberSoft }}>
-        <Bell size={11} color={THEME.amber} />
-      </span>
-      <div className="text-[11px] leading-snug" style={{ color: THEME.ink }}>
-        <span className="font-semibold">Maya</span> assigned you &apos;Fix Safari layout&apos;
-      </div>
-    </div>
-  );
-}
-
-function CommentBubblePiece() {
-  return (
-    <div className="flex max-w-[170px] items-start gap-2 rounded-xl px-3 py-2" style={PIECE_STYLE}>
-      <Avatar initials="J" size={20} />
-      <div className="text-[11px] leading-snug" style={{ color: THEME.ink }}>
-        <span className="font-semibold">Jordan:</span> looks good, ship it
-      </div>
-    </div>
-  );
-}
-
-function PriorityDropdownPiece() {
-  const order: Array<'low' | 'medium' | 'high'> = ['low', 'medium', 'high'];
-  return (
-    <div className="overflow-hidden rounded-lg py-1" style={{ ...PIECE_STYLE, width: 108 }}>
-      {order.map(p => {
-        const selected = p === 'high';
-        return (
-          <div
-            key={p}
-            className="flex items-center justify-between px-2.5 py-1 text-[11px] font-semibold capitalize"
-            style={{ background: selected ? PRIORITY_PASTEL_BG[p] : 'transparent', color: selected ? PRIORITY_PASTEL_INK[p] : THEME.muted }}
-          >
-            {p}
-            {selected && <Check size={11} />}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-type PieceCorner = 'tl' | 'tr' | 'bl' | 'br';
-const PIECE_CORNER_STYLE: Record<PieceCorner, React.CSSProperties> = {
-  tl: { top: -18, left: 6 },
-  tr: { top: -18, right: 6 },
-  bl: { bottom: -18, left: 6 },
-  br: { bottom: -18, right: 6 },
-};
-
-// Outer div carries the continuous scroll-parallax (a plain style.y bound to
-// a MotionValue); inner div carries the one-time entrance fade/slide (plain
-// React-driven initial/animate) - kept on two separate elements since
-// framer can't drive the same transform channel from both an external
-// MotionValue and its own internal animate springs at once.
-function FloatingPiece({
-  corner,
-  parallaxY,
-  delay,
-  started,
-  instant,
-  children,
-}: {
-  corner: PieceCorner;
-  parallaxY: MotionValue<number>;
-  delay: number;
-  started: boolean;
-  instant: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <motion.div
-      className="pointer-events-none absolute z-[22] hidden md:block"
-      style={{ ...PIECE_CORNER_STYLE[corner], y: instant ? 0 : parallaxY }}
-    >
-      <motion.div
-        initial={instant ? false : { opacity: 0, y: 10 }}
-        animate={instant || started ? { opacity: 1, y: 0 } : undefined}
-        transition={{ duration: 0.4, ease: EASE, delay }}
-      >
-        {children}
-      </motion.div>
-    </motion.div>
-  );
-}
-
-// ---- "How it works" architecture strip - real stack only, no made-up
-// numbers. A packet dot travels Maya -> Server -> Jordan each time a sync
-// actually happens (same `syncPulse` counter that drives SyncStream above),
-// plus a small "save" packet Server -> PostgreSQL at the same moment -
-// re-keyed off `pulseKey` so it's a fresh one-shot run each time, same
-// pattern as SyncStream's own pulse.
-
-function ArchNode({ label, sub }: { label: string; sub: string }) {
-  return (
-    <div className="flex-shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-center" style={{ background: PAGE1.surface, border: `1px solid ${PAGE1.line}` }}>
-      <div className="text-[11px] font-semibold" style={{ color: PAGE1.ink }}>{label}</div>
-      <div className="text-[10px]" style={{ color: PAGE1.muted }}>{sub}</div>
-    </div>
-  );
-}
-
-function ConnectorLine({ pulseKey, delay, vertical, className }: { pulseKey: number; delay: number; vertical?: boolean; className?: string }) {
-  return (
-    <div className={`relative ${vertical ? 'h-7 w-px' : 'mx-3 h-px flex-1'} ${className ?? ''}`} style={{ background: PAGE1.line }}>
-      <AnimatePresence>
-        {pulseKey > 0 && (
-          <motion.span
-            key={pulseKey}
-            className="absolute h-1.5 w-1.5 rounded-full"
-            style={vertical ? { left: '50%', marginLeft: -3, top: 0 } : { top: '50%', marginTop: -3, left: 0 }}
-            initial={vertical ? { y: 0, opacity: 0 } : { x: 0, opacity: 0 }}
-            animate={vertical ? { y: '100%', opacity: [0, 1, 1, 0] } : { x: '100%', opacity: [0, 1, 1, 0] }}
-            transition={{ duration: 0.45, ease: 'linear', delay, times: [0, 0.15, 0.85, 1] }}
-          />
-        )}
-      </AnimatePresence>
-    </div>
-  );
-}
-
-function ArchitectureStrip({ pulseKey }: { pulseKey: number }) {
-  return (
-    <div className="relative mt-10 hidden w-full flex-col items-center md:flex">
-      <div className="mb-4 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: PAGE1.muted }}>How it works</div>
-      <div className="flex w-full max-w-2xl items-center justify-between">
-        <ArchNode label="Maya's browser" sub="Next.js" />
-        <ConnectorLine pulseKey={pulseKey} delay={0} />
-        <ArchNode label="Server" sub="Express + Socket.IO" />
-        <ConnectorLine pulseKey={pulseKey} delay={0.5} />
-        <ArchNode label="Jordan's browser" sub="Next.js" />
-      </div>
-      <ConnectorLine pulseKey={pulseKey} delay={0.45} vertical />
-      <ArchNode label="PostgreSQL" sub="Prisma" />
-    </div>
-  );
-}
-
-function ArchitectureStripMobile({ pulseKey }: { pulseKey: number }) {
-  return (
-    <div className="mx-auto mt-10 flex max-w-[220px] flex-col items-center md:hidden">
-      <div className="mb-4 text-center text-[11px] font-semibold uppercase tracking-wide" style={{ color: PAGE1.muted }}>How it works</div>
-      <ArchNode label="Maya's browser" sub="Next.js" />
-      <ConnectorLine pulseKey={pulseKey} delay={0} vertical />
-      <div className="flex items-center gap-3">
-        <ArchNode label="Server" sub="Express + Socket.IO" />
-        <div className="flex flex-col items-center gap-0">
-          <ConnectorLine pulseKey={pulseKey} delay={0.45} />
-          <ArchNode label="PostgreSQL" sub="Prisma" />
-        </div>
-      </div>
-      <ConnectorLine pulseKey={pulseKey} delay={0.5} vertical />
-      <ArchNode label="Jordan's browser" sub="Next.js" />
-    </div>
-  );
-}
-
 interface Entrance {
   started: boolean;
   loopActive: boolean;
@@ -576,12 +489,27 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   const [jordanColumns, setJordanColumns] = useState<Record<string, string[]>>(INITIAL_COLUMNS);
   const [flashCardId, setFlashCardId] = useState<string | null>(null);
   const [syncPulse, setSyncPulse] = useState(0);
-  const [toast, setToast] = useState<string | null>(null);
+  // One toast at a time, bottom-right inside Jordan's window - 'move' is
+  // the sync-driven "Maya moved X" message, 'assign' is the independent
+  // "Maya assigned you..." notification. Sharing one piece of state is
+  // what guarantees only one is ever visible at once.
+  const [toast, setToast] = useState<{ text: string; variant: 'move' | 'assign' } | null>(null);
   const [jordanEditedC2, setJordanEditedC2] = useState(false);
   const [jordanTyping, setJordanTyping] = useState(false);
+  // Priority dropdown demo - anchored to card 'c1''s own priority pill in
+  // Maya's board. Comment popover demo - anchored to card 'c3''s own
+  // comment icon in Jordan's board. Both purely cosmetic, part of the loop.
+  const [priorityDropdownOpen, setPriorityDropdownOpen] = useState(false);
+  const [commentPopoverOpen, setCommentPopoverOpen] = useState(false);
 
   const flashTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+  const showToast = useCallback((text: string, variant: 'move' | 'assign', duration: number) => {
+    setToast({ text, variant });
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), duration);
+  }, []);
 
   const syncToJordan = useCallback((cardId: string, from: string, to: string) => {
     setTimeout(() => {
@@ -591,11 +519,9 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
       if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
       flashTimerRef.current = setTimeout(() => setFlashCardId(null), 900);
       const title = CARDS_BY_ID[cardId]?.title ?? '';
-      setToast(`Maya moved '${title}'`);
-      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      toastTimerRef.current = setTimeout(() => setToast(null), 2000);
+      showToast(`Maya moved '${title}'`, 'move', 2000);
     }, SYNC_DELAY_MS);
-  }, []);
+  }, [showToast]);
 
   useEffect(() => () => {
     if (flashTimerRef.current) clearTimeout(flashTimerRef.current);
@@ -638,6 +564,46 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
     return () => { cancelled = true; clearInterval(interval); };
   }, [instant, loopActive]);
 
+  // "Maya assigned you..." - the other half of Jordan's one toast slot,
+  // independent of the move-sync above (staggered so the two rarely
+  // collide; if they do, the later one simply replaces the earlier one -
+  // still only ever one toast visible at a time).
+  useEffect(() => {
+    if (instant || !loopActive) return;
+    const interval = setInterval(() => showToast("Maya assigned you 'Fix Safari layout'", 'assign', 2400), 9000);
+    return () => clearInterval(interval);
+  }, [instant, loopActive, showToast]);
+
+  // Priority dropdown - opens from card 'c1''s own pill in Maya's board,
+  // shows "High" selected, closes. Off under reduced motion.
+  useEffect(() => {
+    if (instant || !loopActive) return;
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      setPriorityDropdownOpen(true);
+      setTimeout(() => { if (!cancelled) setPriorityDropdownOpen(false); }, 1400);
+    };
+    const kickoff = setTimeout(run, 3000);
+    const interval = setInterval(run, 9000);
+    return () => { cancelled = true; clearTimeout(kickoff); clearInterval(interval); };
+  }, [instant, loopActive]);
+
+  // Comment thread popover - appears briefly on card 'c3''s own comment
+  // icon in Jordan's board. Off under reduced motion.
+  useEffect(() => {
+    if (instant || !loopActive) return;
+    let cancelled = false;
+    const run = () => {
+      if (cancelled) return;
+      setCommentPopoverOpen(true);
+      setTimeout(() => { if (!cancelled) setCommentPopoverOpen(false); }, 1800);
+    };
+    const kickoff = setTimeout(run, 5500);
+    const interval = setInterval(run, 11000);
+    return () => { cancelled = true; clearTimeout(kickoff); clearInterval(interval); };
+  }, [instant, loopActive]);
+
   const jordanTitleOverrides = jordanEditedC2 ? { c2: 'Refactor auth middleware v2' } : undefined;
 
   const subDelay = instant ? 0 : 0.7;
@@ -648,16 +614,6 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   const windowFadeUp = (delay: number) => (instant
     ? undefined
     : { initial: { opacity: 0, y: 16 }, animate: started ? { opacity: 1, y: 0 } : undefined, transition: { duration: 0.45, ease: EASE, delay } });
-
-  // The 4 floating pieces' own subtle parallax - each a different speed
-  // from the (static, post-entrance) windows, scoped to this section only
-  // (not the page-wide scrollY used by the entrance trigger above).
-  const gridRef = useRef<HTMLDivElement>(null);
-  const { scrollYProgress: gridProgress } = useScroll({ target: gridRef, offset: ['start end', 'end start'] });
-  const pieceY1 = useTransform(gridProgress, [0, 1], [-14, 14]);
-  const pieceY2 = useTransform(gridProgress, [0, 1], [18, -18]);
-  const pieceY3 = useTransform(gridProgress, [0, 1], [-22, 22]);
-  const pieceY4 = useTransform(gridProgress, [0, 1], [26, -26]);
 
   return (
     <div className="relative flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: PAGE1.bg, zIndex: 33 }}>
@@ -683,15 +639,16 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
         </motion.p>
       </div>
 
-      <div ref={gridRef} className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" style={{ perspective: desktop ? 1200 : undefined }}>
+      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" style={{ perspective: desktop ? 1200 : undefined }}>
         <motion.div className="relative" {...(desktop ? {} : windowFadeUp(0.2))}>
-          <BrowserWindow name="Maya" initials="M" standUp={desktop ? { delay: 0.5, started, instant } : undefined}>
+          <BrowserWindow name="Maya" initials="M" standUp={desktop ? { delay: 0.5, started, instant } : undefined} toolbarAccessory={<ToolbarSearch />}>
             <BoardColumns
               columns={mayaColumns}
               boardName="maya"
               cascade={desktop ? started : true}
               cascadeDelay={1.2}
               instant={!desktop || instant}
+              priorityDropdownCardId={priorityDropdownOpen ? 'c1' : null}
             />
           </BrowserWindow>
           <AmbientCursor name="Maya" color={PAGE1.amber} active={loopActive && !instant} entranceDelay={desktop && !instant ? 1.8 : undefined} path={[
@@ -710,18 +667,27 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               titleOverrides={jordanTitleOverrides}
               typingCardId={jordanTyping ? 'c2' : null}
               flashCardId={flashCardId}
+              commentPopoverCardId={commentPopoverOpen ? 'c3' : null}
             />
+            {/* One toast at a time, bottom-right, inside the window - never
+                past its edges, so it never collides with a card's own text. */}
             <AnimatePresence>
               {toast && (
                 <motion.div
-                  className="absolute bottom-3 right-3 max-w-[220px] rounded-lg px-3 py-2 text-[11px] font-medium shadow-lg"
+                  key={toast.variant}
+                  className="absolute bottom-3 right-3 z-30 flex max-w-[200px] items-start gap-2 rounded-lg px-3 py-2 text-[11px] font-medium shadow-lg"
                   style={{ background: PAGE1.surface, border: `1px solid ${PAGE1.line}`, color: PAGE1.ink }}
                   initial={{ opacity: 0, x: 24 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 24 }}
                   transition={{ duration: 0.3, ease: EASE }}
                 >
-                  {toast}
+                  {toast.variant === 'assign' && (
+                    <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full" style={{ background: PAGE1.amberSoft }}>
+                      <Bell size={11} color={PAGE1.amber} />
+                    </span>
+                  )}
+                  <span className="leading-snug">{toast.text}</span>
                 </motion.div>
               )}
             </AnimatePresence>
@@ -732,23 +698,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
         </motion.div>
 
         <SyncStream pulseKey={syncPulse} />
-
-        <FloatingPiece corner="tl" parallaxY={pieceY1} delay={instant ? 0 : 1.0} started={started} instant={instant}>
-          <CommandChipPiece />
-        </FloatingPiece>
-        <FloatingPiece corner="tr" parallaxY={pieceY2} delay={instant ? 0 : 1.1} started={started} instant={instant}>
-          <AssignNotificationPiece />
-        </FloatingPiece>
-        <FloatingPiece corner="bl" parallaxY={pieceY3} delay={instant ? 0 : 1.2} started={started} instant={instant}>
-          <PriorityDropdownPiece />
-        </FloatingPiece>
-        <FloatingPiece corner="br" parallaxY={pieceY4} delay={instant ? 0 : 1.3} started={started} instant={instant}>
-          <CommentBubblePiece />
-        </FloatingPiece>
       </div>
-
-      <ArchitectureStrip pulseKey={syncPulse} />
-      <ArchitectureStripMobile pulseKey={syncPulse} />
 
       <div className="mt-6 flex justify-center">
         <motion.span

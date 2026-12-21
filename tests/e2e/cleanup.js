@@ -5,7 +5,7 @@
 // Run with: node cleanup.js  (from tests/e2e, needs ../../backend/.env)
 const path = require('path');
 const { PrismaClient } = require(path.join(__dirname, '..', '..', 'backend', 'node_modules', '@prisma/client'));
-require('dotenv').config({ path: path.join(__dirname, '..', '..', 'backend', '.env') });
+require(path.join(__dirname, '..', '..', 'backend', 'node_modules', 'dotenv')).config({ path: path.join(__dirname, '..', '..', 'backend', '.env') });
 
 const prisma = new PrismaClient();
 

@@ -63,18 +63,13 @@ test.describe('Landing page', () => {
     await page.goto('/', { waitUntil: 'load' });
     await page.waitForTimeout(1500);
     const focusObject = page.locator('[aria-label*="Focus Timer" i]').first();
+    await expect(page.getByText('Stay in the zone')).not.toBeAttached();
     await focusObject.hover();
-    await page.waitForTimeout(500);
-    // The same description text also exists (hidden at this viewport) in the
-    // mobile card-grid fallback, so find whichever match is actually visible
-    // rather than assuming DOM order.
-    const matches = page.getByText('Pomodoro sessions and deep-work tracking');
-    const count = await matches.count();
-    let anyVisible = false;
-    for (let i = 0; i < count; i++) {
-      if (await matches.nth(i).isVisible()) { anyVisible = true; break; }
-    }
-    expect(anyVisible, 'caption should be visible after hover').toBe(true);
+    // The hover caption shows the object's headline ("Stay in the zone") and
+    // an "Open" link - the aria-label's own description text only appears
+    // in the (hidden-at-this-viewport) mobile card list, not this caption.
+    await expect(page.getByText('Stay in the zone')).toBeVisible();
+    await expect(page.getByText('Open', { exact: true })).toBeVisible();
   });
 
   const DESK_OBJECTS: Array<[string, string]> = [

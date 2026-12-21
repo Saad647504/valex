@@ -81,7 +81,9 @@ test.describe('Projects and tasks (demo user)', () => {
     await page.locator('input[type="date"]').fill('2027-01-15');
     await page.getByRole('button', { name: /save changes/i }).click();
     await page.waitForTimeout(1500);
-    await expect(page.getByText(editedTitle)).toBeVisible();
+    // Scope to the h3 specifically - the success toast also quotes the title,
+    // which would otherwise make this match ambiguous.
+    await expect(page.locator('h3', { hasText: editedTitle })).toBeVisible();
 
     // Drag the edited card from "To Do" into "In Progress".
     const editedCard = page.locator('h3', { hasText: editedTitle }).first();

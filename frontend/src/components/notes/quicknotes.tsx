@@ -931,7 +931,7 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
       {/* Header */}
       <div className="relative z-10 border-b border-line bg-surface">
         <div className="max-w-7xl mx-auto px-4 py-2">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-y-2">
             <div className="flex items-center space-x-3">
               {onBack && (
                 <motion.button
@@ -959,15 +959,15 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
               </div>
             </div>
 
-            <div className="flex items-center space-x-3">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
               {/* Search */}
-              <div className="relative">
+              <div className="relative flex-1 min-w-[140px] sm:flex-none">
                 <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 w-3.5 h-3.5 text-muted" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 bg-bg border border-line rounded-md text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-xs w-48"
+                  className="w-full pl-8 pr-3 py-1.5 bg-bg border border-line rounded-md text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-xs sm:w-48"
                   placeholder="Search notes..."
                 />
               </div>

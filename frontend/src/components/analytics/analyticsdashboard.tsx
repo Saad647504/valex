@@ -245,7 +245,7 @@ export default function AnalyticsDashboard({ userId, onBack }: AnalyticsDashboar
 
         <div className="relative z-10 max-w-7xl mx-auto p-6">
           <div className="mb-8">
-            <div className="grid grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
               <MetricCard
                 title="Total Tasks"
                 value={analytics.taskMetrics.total}
@@ -270,7 +270,7 @@ export default function AnalyticsDashboard({ userId, onBack }: AnalyticsDashboar
           </div>
 
           {/* Charts Grid */}
-          <div className="grid grid-cols-2 gap-6 mb-8">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
             {/* Productivity Chart */}
             <div className="bg-surface border border-line rounded-card shadow-card p-6">
               <div className="flex items-center justify-between mb-6">

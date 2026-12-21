@@ -33,7 +33,11 @@ export const metadata: Metadata = {
     url: '/',
     siteName: 'Valex',
     type: 'website',
-    images: ['/og.svg'],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Valex – Real-time project boards for small teams',
+    description: 'Drag-and-drop task boards that sync instantly across your team, with a focus timer and quick notes built in.',
   },
   robots: {
     index: true,

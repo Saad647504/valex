@@ -501,13 +501,7 @@ function DeskObjectButton({
           src={image}
           alt=""
           fill
-          /* One static drop-shadow, traced from the image's own alpha
-             silhouette (so it follows each object's real shape instead of
-             a generic blob) - small offset, soft blur, never swaps size/
-             color on hover and never transitions, since a shadow that
-             visibly grows or re-colors on hover reads as a second effect
-             competing with the rim light above. */
-          className="object-contain drop-shadow-[0_3px_6px_rgba(0,0,0,0.3)]"
+          className="object-contain"
           quality={90}
           sizes="(max-width: 1400px) 20vw, 280px"
         />

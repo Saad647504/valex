@@ -2,7 +2,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Clock, User, Zap, Save, ArrowLeft, Trello, Users, Search, Trash2, Inbox, FolderPlus, Loader2 } from 'lucide-react';
+import { X, Clock, User, Zap, Save, ArrowLeft, Trello, Users, Search, Trash2, Inbox, FolderPlus, Loader2, Pencil, Calendar } from 'lucide-react';
 import {
   DndContext,
   DragEndEvent,
@@ -38,7 +38,9 @@ interface Task {
   estimatedMinutes?: number;
   position?: number;
   status?: string;
+  dueDate?: string | null;
   assignee?: {
+    id?: string;
     firstName: string;
     lastName: string;
   };
@@ -329,8 +331,229 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
   );
 }
 
+// Edit Task Modal - title/description/priority/assignee/due date for an
+// existing task. A separate component (rather than reusing CreateTaskModal
+// in an "edit mode") keeps the create flow's AI-assignment behavior
+// untouched; editing never re-triggers AI auto-assign.
+function EditTaskModal({ isOpen, onClose, task }: {
+  isOpen: boolean;
+  onClose: () => void;
+  task: Task;
+}) {
+  const [title, setTitle] = useState(task.title);
+  const [description, setDescription] = useState(task.description || '');
+  const [selectedPriority, setSelectedPriority] = useState(task.priority?.toUpperCase() || PRIORITY_OPTIONS[1].value);
+  const [assigneeId, setAssigneeId] = useState(task.assignee?.id || '');
+  const [dueDate, setDueDate] = useState(task.dueDate ? task.dueDate.slice(0, 10) : '');
+  const [loading, setLoading] = useState(false);
+
+  const { currentProject, loadProject } = useProjects();
+  const { error: notifyError, success: notifySuccess } = useNotifications();
+
+  useEffect(() => {
+    setTitle(task.title);
+    setDescription(task.description || '');
+    setSelectedPriority(task.priority?.toUpperCase() || PRIORITY_OPTIONS[1].value);
+    setAssigneeId(task.assignee?.id || '');
+    setDueDate(task.dueDate ? task.dueDate.slice(0, 10) : '');
+  }, [task]);
+
+  const getTeamMembers = () => {
+    if (!currentProject) return [];
+    const members = [
+      {
+        id: currentProject.owner.id,
+        firstName: currentProject.owner.firstName,
+        lastName: currentProject.owner.lastName,
+        role: 'OWNER' as const,
+      },
+    ];
+    if (currentProject.members) {
+      currentProject.members.forEach((member: any) => {
+        if (member.user && member.user.id !== currentProject.owner.id) {
+          members.push({
+            id: member.user.id,
+            firstName: member.user.firstName,
+            lastName: member.user.lastName,
+            role: member.role,
+          });
+        }
+      });
+    }
+    return members;
+  };
+  const teamMembers = getTeamMembers();
+
+  const handleSubmit = async () => {
+    if (!title.trim()) return;
+    setLoading(true);
+    try {
+      await taskAPI.updateTask(task.id, {
+        title: title.trim(),
+        description,
+        priority: selectedPriority,
+        assigneeId,
+        dueDate: dueDate || null,
+      });
+      notifySuccess('Task Updated', `"${title.trim()}" was saved`, { variant: 'center', duration: 2000 });
+      if (currentProject) await loadProject(currentProject.id);
+      onClose();
+    } catch (error: any) {
+      notifyError('Update Failed', error?.body?.error || error.message || 'Could not save changes', { variant: 'center', duration: 2600 });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.18 }}
+      className="fixed inset-0 bg-ink/20 flex items-center justify-center z-50 p-4"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ scale: 0.98, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        exit={{ scale: 0.98, opacity: 0 }}
+        transition={{ duration: 0.18 }}
+        className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="rounded-card border border-line bg-surface shadow-card p-6">
+          <div className="flex justify-between items-center mb-6">
+            <div>
+              <h2 className="text-lg font-bold text-ink font-heading">Edit task</h2>
+              <p className="text-muted text-sm">{task.key}</p>
+            </div>
+            <button
+              onClick={onClose}
+              aria-label="Close"
+              className="w-8 h-8 rounded-full bg-bg hover:bg-line/60 flex items-center justify-center text-muted hover:text-ink duration transition-colors ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-ink mb-1.5">Title</label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="w-full px-3 py-2 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent"
+                placeholder="Task title"
+              />
+            </div>
+
+            <textarea
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              rows={5}
+              className="w-full px-3 py-2.5 bg-bg border border-line rounded-card text-ink placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent resize-none"
+              placeholder="Describe what needs to be done..."
+            />
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="flex items-center gap-1.5 text-sm font-medium text-ink mb-2">
+                  <Zap className="w-4 h-4 text-muted" />
+                  Priority
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {PRIORITY_OPTIONS.map((priorityOption) => (
+                    <button
+                      key={priorityOption.value}
+                      type="button"
+                      onClick={() => setSelectedPriority(priorityOption.value)}
+                      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-btn border text-xs font-medium duration transition-colors ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                        selectedPriority === priorityOption.value
+                          ? 'border-ink text-ink'
+                          : 'border-line text-muted hover:text-ink'
+                      }`}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: priorityOption.color }} />
+                      {priorityOption.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="flex items-center gap-1.5 text-sm font-medium text-ink mb-2">
+                  <Calendar className="w-4 h-4 text-muted" />
+                  Due date
+                </label>
+                <input
+                  type="date"
+                  value={dueDate}
+                  onChange={(e) => setDueDate(e.target.value)}
+                  className="w-full px-3 py-2 bg-bg border border-line rounded-btn text-ink focus:outline-none focus:ring-2 focus:ring-accent text-sm"
+                />
+              </div>
+            </div>
+
+            {teamMembers.length > 0 && (
+              <div>
+                <label className="flex items-center gap-1.5 text-sm font-medium text-ink mb-2">
+                  <User className="w-4 h-4 text-muted" />
+                  Assignee
+                </label>
+                <select
+                  value={assigneeId}
+                  onChange={(e) => setAssigneeId(e.target.value)}
+                  className="w-full px-3 py-2 bg-bg border border-line rounded-btn text-ink focus:outline-none focus:ring-2 focus:ring-accent text-sm"
+                  aria-label="Assignee"
+                >
+                  <option value="">Unassigned</option>
+                  {teamMembers.map((member) => (
+                    <option key={member.id} value={member.id}>
+                      {member.firstName} {member.lastName} ({member.role.toLowerCase()})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-line">
+              <button
+                onClick={onClose}
+                className="px-4 py-2 rounded-btn text-sm font-medium text-muted hover:text-ink duration transition-colors ease-smooth"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleSubmit}
+                disabled={loading || !title.trim()}
+                className="px-5 py-2 rounded-btn bg-cta text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
+              >
+                {loading ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Save changes</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
+}
+
 // Draggable Task Component
-function TaskCard({ task, onDelete }: { task: Task; onDelete: (taskId: string) => void }) {
+function TaskCard({ task, onDelete, onEdit }: { task: Task; onDelete: (taskId: string) => void; onEdit: (task: Task) => void }) {
   const { currentProject, loadProject } = useProjects();
   const { info, error: notifyError } = useNotifications();
   const teamSize = 1 + ((currentProject?.members?.length) || 0);
@@ -365,6 +588,12 @@ function TaskCard({ task, onDelete }: { task: Task; onDelete: (taskId: string) =
     e.preventDefault();
     e.stopPropagation();
     onDelete(task.id);
+  };
+
+  const handleEdit = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    onEdit(task);
   };
 
   const handleAutoAssign = async (e: React.MouseEvent) => {
@@ -430,16 +659,24 @@ function TaskCard({ task, onDelete }: { task: Task; onDelete: (taskId: string) =
       >
         <Zap className="w-3.5 h-3.5" />
       </button>
+      <button
+        onClick={handleEdit}
+        aria-label="Edit task"
+        className="absolute top-2 right-16 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 rounded-btn text-muted hover:text-ink hover:bg-bg duration transition-colors ease-smooth focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+      >
+        <Pencil className="w-3.5 h-3.5" />
+      </button>
     </div>
   );
 }
 
 // Droppable Column Component
-function KanbanColumn({ column, onOpenTaskModal, onDeleteTask }: {
+function KanbanColumn({ column, onOpenTaskModal, onDeleteTask, onEditTask }: {
   column: Column;
   currentProject: any;
   onOpenTaskModal: (columnId: string) => void;
   onDeleteTask: (taskId: string) => void;
+  onEditTask: (task: Task) => void;
 }) {
   const {
     setNodeRef,
@@ -475,7 +712,7 @@ function KanbanColumn({ column, onOpenTaskModal, onDeleteTask }: {
       <SortableContext items={taskIds} strategy={verticalListSortingStrategy}>
         <div className="space-y-2 min-h-[200px]">
           {column.tasks.map((task) => (
-            <TaskCard key={task.id} task={task} onDelete={onDeleteTask} />
+            <TaskCard key={task.id} task={task} onDelete={onDeleteTask} onEdit={onEditTask} />
           ))}
 
           {column.tasks.length === 0 && (
@@ -502,6 +739,7 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showTaskModal, setShowTaskModal] = useState(false);
   const [selectedColumnId, setSelectedColumnId] = useState('');
+  const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ id: string; title: string } | null>(null);
 
   // Load project when component mounts
@@ -561,6 +799,10 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
   const handleCloseTaskModal = () => {
     setShowTaskModal(false);
     setSelectedColumnId('');
+  };
+
+  const handleEditTask = (task: Task) => {
+    setEditingTask(task);
   };
 
   const handleDeleteTask = async (taskId: string) => {
@@ -880,7 +1122,7 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
           >
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pb-6 min-h-[70vh] md:w-full md:max-w-none md:overflow-x-hidden">
               {(currentProject?.columns ?? []).map((column) => (
-                <KanbanColumn key={column.id} column={column} currentProject={currentProject} onOpenTaskModal={handleOpenTaskModal} onDeleteTask={handleDeleteTask} />
+                <KanbanColumn key={column.id} column={column} currentProject={currentProject} onOpenTaskModal={handleOpenTaskModal} onDeleteTask={handleDeleteTask} onEditTask={handleEditTask} />
               ))}
             </div>
 
@@ -919,6 +1161,16 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
                 onClose={handleCloseTaskModal}
                 columnId={selectedColumnId}
                 projectId={currentProject.id}
+              />
+            )}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {editingTask && (
+              <EditTaskModal
+                isOpen={!!editingTask}
+                onClose={() => setEditingTask(null)}
+                task={editingTask}
               />
             )}
           </AnimatePresence>

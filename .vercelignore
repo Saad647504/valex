@@ -1,0 +1,10 @@
+# Explicit belt-and-suspenders on top of .gitignore's fallback behavior -
+# never let a vercel deploy/--prod pick up secrets.
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+frontend/.env
+frontend/.env.*
+!frontend/.env.example

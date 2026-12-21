@@ -30,6 +30,28 @@ interface Insight {
   action?: string;
 }
 
+// The real /api/ai/insights endpoint is rule-based (not OpenAI-backed) and
+// returns {type: 'success'|'warning'|'info', message, action} - a different
+// shape/vocabulary than this component's own fallback content uses. Without
+// normalizing, real insights rendered with a blank title/description and no
+// icon (nothing matched performance/workload/optimization/suggestion).
+const BACKEND_TYPE_MAP: Record<string, { type: Insight['type']; title: string }> = {
+  success: { type: 'performance', title: 'Nice progress' },
+  warning: { type: 'workload', title: 'Worth a look' },
+  info: { type: 'suggestion', title: 'Getting started' },
+};
+
+function normalizeInsight(raw: any): Insight {
+  if (raw.title && raw.description) return raw;
+  const mapped = BACKEND_TYPE_MAP[raw.type] || { type: 'suggestion' as const, title: 'Insight' };
+  return {
+    type: mapped.type,
+    title: mapped.title,
+    description: raw.message || raw.description || '',
+    action: raw.action,
+  };
+}
+
 const QUICK_ACTIONS = [
   { icon: Target, text: "Create a new task", prompt: "Create a task for implementing user authentication with JWT tokens" },
   { icon: Users, text: "Analyze team workload", prompt: "How is the team's current workload distributed?" },
@@ -97,10 +119,11 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
     setLoadingInsights(true);
     try {
       const response = await aiAPI.getInsights();
-      setInsights(response.insights);
-      setAiDegraded(false);
+      // Insights are rule-based on the user's own task data, not gated by
+      // the OpenAI key - a failure here means the request itself failed,
+      // not that "AI is unavailable", so no aiDegraded banner for this one.
+      setInsights((response.insights || []).map(normalizeInsight));
     } catch (error) {
-      setAiDegraded(true);
       // Fallback insights for new users
       setInsights([
         {
@@ -423,8 +446,11 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       // Use the actual AI API to generate suggestions
       const response = await aiAPI.suggestTasks(contextString);
 
+      // The backend already detects a missing/broken OpenAI key server-side
+      // and responds 200 with a generic fallback list + aiUnavailable: true
+      // (rather than throwing) - that flag is the real signal, not an error.
       setSuggestions(response.suggestions || []);
-      setAiDegraded(false);
+      setAiDegraded(!!response.aiUnavailable);
 
     } catch (error) {
       setAiDegraded(true);
@@ -654,6 +680,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
                     <button
                       onClick={sendMessage}
                       disabled={!input.trim() || isTyping}
+                      aria-label="Send message"
                       className="w-12 h-12 bg-cta hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed rounded-btn flex items-center justify-center transition-opacity"
                     >
                       <Send className="w-5 h-5 text-white" />
@@ -718,11 +745,6 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         {/* Insights View */}
         {activeView === 'insights' && (
           <div className="space-y-6">
-            {aiDegraded && !loadingInsights && (
-              <div className="rounded-btn border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800">
-                AI is currently unavailable, so these are general tips rather than insights generated from your data. Try again later.
-              </div>
-            )}
             {loadingInsights ? (
               <div className="text-center py-8">
                 <div className="w-8 h-8 border-4 border-cta/30 border-t-cta rounded-full animate-spin mx-auto mb-4"></div>

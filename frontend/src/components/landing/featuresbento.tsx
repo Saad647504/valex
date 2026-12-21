@@ -5,10 +5,10 @@ import Image, { type StaticImageData } from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
 import { Pause, SkipForward } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
-import headphones from '@/images/headphonesfinal.png';
-import stickynote from '@/images/stickynotefinal.png';
-import coffee from '@/images/coffeecupfinal.png';
-import tablet from '@/images/tabletfinal.png';
+import headphones from '@/images/headphonesfinal-bento.webp';
+import stickynote from '@/images/stickynotefinal-bento.webp';
+import coffee from '@/images/coffeecupfinal-bento.webp';
+import tablet from '@/images/tabletfinal-bento.webp';
 
 const WINDOW_BG = '#F7F3EC';
 const WINDOW_SHADOW = '0 20px 40px rgba(0,0,0,0.35)';
@@ -308,8 +308,14 @@ function Tile({ index, objectSrc, headline, sub, className = '', children }: Til
       whileHover={{ y: -2 }}
     >
       <div className="flex min-w-0 items-center gap-2.5">
-        <div className="relative h-7 w-7 flex-shrink-0">
-          <Image src={objectSrc} alt="" fill className="object-contain" sizes="28px" />
+        <div className="relative flex h-9 flex-shrink-0 items-center">
+          {/* Static soft glow standing in for lighting - no outline/drop-shadow,
+              never animates, so it reads as ambient light, not an effect. */}
+          <div
+            className="pointer-events-none absolute -inset-2 rounded-full"
+            style={{ background: 'radial-gradient(ellipse 70% 70% at center, rgba(255,255,255,0.08) 0%, transparent 70%)' }}
+          />
+          <Image src={objectSrc} alt="" className="relative h-9 w-auto object-contain" sizes="72px" />
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-heading text-[22px] font-semibold text-white">{headline}</h3>

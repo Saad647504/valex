@@ -160,10 +160,13 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       setProjects(response.projects || []);
       setHasInitialized(true);
 
-      // Auto-select first project if none is currently selected. Routed
-      // through loadProject so it participates in the same "last request
-      // wins" guard instead of a raw fetch+setCurrentProject.
-      if ((response.projects || []).length > 0 && !currentProject) {
+      // Auto-select first project if nothing has ever been requested yet.
+      // Checks the ref, not the `currentProject` state this closure
+      // captured at creation time - that state can still read null here
+      // even after an explicit loadProject(id) already started (and this
+      // call's own getProjects() was simply slower to resolve), which
+      // would otherwise let this stale check clobber a real selection.
+      if ((response.projects || []).length > 0 && latestProjectIdRef.current === null) {
         const firstProject = (response.projects || [])[0];
         setCurrentProject(firstProject);
         loadProject(firstProject.id);
@@ -174,7 +177,7 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
       loadingRef.current = false;
       setLoading(false);
     }
-  }, [token, currentProject, loadProject]);
+  }, [token, loadProject]);
 
   const createProject = useCallback(async (data: CreateProjectData) => {
     if (!token) return;

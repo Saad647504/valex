@@ -108,39 +108,22 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
     }
   }, [currentProject?.id, joinProject]);
 
-  const loadProjects = useCallback(async () => {
-    const now = Date.now();
-    // Prevent multiple simultaneous calls and add 1 second debounce
-    if (!token || loadingRef.current || (now - lastLoadTime < 1000)) return;
-    
-    loadingRef.current = true;
-    setLoading(true);
-    setLastLoadTime(now);
-    try {
-      const response = await projectAPI.getProjects();
-      setProjects(response.projects || []);
-      setHasInitialized(true);
-      
-      // Auto-select first project if none is currently selected
-      if ((response.projects || []).length > 0 && !currentProject) {
-        const firstProject = (response.projects || [])[0];
-        setCurrentProject(firstProject);
-        // Load the full project details
-        const projectResponse = await projectAPI.getProject(firstProject.id);
-        setCurrentProject(projectResponse.project);
-      }
-    } catch (error) {
-      console.error('Failed to load projects:', error);
-    } finally {
-      loadingRef.current = false;
-      setLoading(false);
-    }
-  }, [token, currentProject]);
+  // `latestProjectIdRef` makes the most recently *requested* id win
+  // regardless of which response resolves last - without it, whichever of
+  // two in-flight loadProject calls (e.g. loadProjects' auto-select vs. an
+  // explicit navigation into a different project) happened to resolve
+  // second would silently overwrite currentProject with the wrong project,
+  // leaving a caller's `projectId` prop permanently mismatched (stuck
+  // "Loading project..." - reproduced by seeding demo users with 2+
+  // projects, which single-project accounts never raced on).
+  const latestProjectIdRef = useRef<string | null>(null);
 
   const loadProject = useCallback(async (id: string) => {
     if (!token) {
       return;
     }
+
+    latestProjectIdRef.current = id;
 
     // Prevent duplicate calls for the same project
     if (projectLoadingRef.current === id) {
@@ -152,15 +135,46 @@ export function ProjectProvider({ children }: { children: React.ReactNode }) {
 
     try {
       const response = await projectAPI.getProject(id);
-      setCurrentProject(response.project);
+      if (latestProjectIdRef.current === id) {
+        setCurrentProject(response.project);
+      }
     } catch (error) {
       console.error('❌ Failed to load project:', error);
       // Don't set currentProject to null on error, keep existing state
     } finally {
-      projectLoadingRef.current = null;
-      setLoading(false);
+      if (projectLoadingRef.current === id) projectLoadingRef.current = null;
+      if (latestProjectIdRef.current === id) setLoading(false);
     }
   }, [token]);
+
+  const loadProjects = useCallback(async () => {
+    const now = Date.now();
+    // Prevent multiple simultaneous calls and add 1 second debounce
+    if (!token || loadingRef.current || (now - lastLoadTime < 1000)) return;
+
+    loadingRef.current = true;
+    setLoading(true);
+    setLastLoadTime(now);
+    try {
+      const response = await projectAPI.getProjects();
+      setProjects(response.projects || []);
+      setHasInitialized(true);
+
+      // Auto-select first project if none is currently selected. Routed
+      // through loadProject so it participates in the same "last request
+      // wins" guard instead of a raw fetch+setCurrentProject.
+      if ((response.projects || []).length > 0 && !currentProject) {
+        const firstProject = (response.projects || [])[0];
+        setCurrentProject(firstProject);
+        loadProject(firstProject.id);
+      }
+    } catch (error) {
+      console.error('Failed to load projects:', error);
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }, [token, currentProject, loadProject]);
 
   const createProject = useCallback(async (data: CreateProjectData) => {
     if (!token) return;

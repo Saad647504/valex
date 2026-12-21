@@ -55,6 +55,8 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [suggestionTargetProjectId, setSuggestionTargetProjectId] = useState<string | undefined>(currentProject?.id || projects?.[0]?.id);
+  const [aiDegraded, setAiDegraded] = useState(false);
+  const [addingAll, setAddingAll] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -96,8 +98,9 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
     try {
       const response = await aiAPI.getInsights();
       setInsights(response.insights);
+      setAiDegraded(false);
     } catch (error) {
-      console.error('Failed to load insights:', error);
+      setAiDegraded(true);
       // Fallback insights for new users
       setInsights([
         {
@@ -194,6 +197,19 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       console.error('AI create task from suggestion failed:', e);
       notifyError('Failed to Create Task', e?.message || 'Please try again.');
     }
+  };
+
+  // Add every current suggestion as a task in one go, reusing the same
+  // per-item creation path (and its estimate-via-AI best-effort) in sequence.
+  // handleCreateSuggestedTask already notifies success/failure per item.
+  const handleAddAllSuggestions = async () => {
+    if (suggestions.length === 0) return;
+    setAddingAll(true);
+    for (const suggestion of suggestions) {
+      await handleCreateSuggestedTask(suggestion);
+    }
+    setAddingAll(false);
+    setSuggestions([]);
   };
 
   // Get comprehensive user context for AI
@@ -408,9 +424,10 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       const response = await aiAPI.suggestTasks(contextString);
 
       setSuggestions(response.suggestions || []);
+      setAiDegraded(false);
 
     } catch (error) {
-      console.error('Failed to generate AI suggestions:', error);
+      setAiDegraded(true);
 
       // Adaptive fallback suggestions based on user's activity level
       const userContext = await getUserFullContext();
@@ -701,6 +718,11 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         {/* Insights View */}
         {activeView === 'insights' && (
           <div className="space-y-6">
+            {aiDegraded && !loadingInsights && (
+              <div className="rounded-btn border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800">
+                AI is currently unavailable, so these are general tips rather than insights generated from your data. Try again later.
+              </div>
+            )}
             {loadingInsights ? (
               <div className="text-center py-8">
                 <div className="w-8 h-8 border-4 border-cta/30 border-t-cta rounded-full animate-spin mx-auto mb-4"></div>
@@ -743,6 +765,11 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         {/* Suggestions View */}
         {activeView === 'suggestions' && (
           <div className="space-y-6">
+            {aiDegraded && !loadingSuggestions && (
+              <div className="rounded-btn border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800">
+                AI is currently unavailable, so these are general suggestions rather than ones generated from your project data. Try again later.
+              </div>
+            )}
             {/* Target Project Selector */}
             {projects?.length || 0 > 0 && (
               <div className="flex items-center justify-end">
@@ -779,6 +806,19 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
               <div className="text-center py-8">
                 <div className="w-8 h-8 border-4 border-cta/30 border-t-cta rounded-full animate-spin mx-auto mb-4"></div>
                 <p className="text-muted">Analyzing your activity...</p>
+              </div>
+            )}
+
+            {suggestions.length > 0 && !loadingSuggestions && (
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted">{suggestions.length} suggestion{suggestions.length !== 1 ? 's' : ''}</span>
+                <button
+                  onClick={handleAddAllSuggestions}
+                  disabled={addingAll || !suggestionTargetProjectId}
+                  className="px-4 py-2 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-white text-sm font-semibold transition-opacity"
+                >
+                  {addingAll ? 'Adding...' : 'Add all to board'}
+                </button>
               </div>
             )}
 

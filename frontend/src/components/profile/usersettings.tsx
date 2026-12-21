@@ -450,47 +450,44 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                       </div>
 
                       <div className="space-y-6">
-                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line">
+                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line opacity-60">
                           <div className="flex items-center space-x-3">
                             <Bell className="w-5 h-5 text-muted" />
                             <div>
                               <h3 className="text-ink font-medium">Email Notifications</h3>
-                              <p className="text-muted text-sm">Receive email updates about your projects</p>
+                              <p className="text-muted text-sm">Coming soon - not available yet</p>
                             </div>
                           </div>
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" className="sr-only peer" defaultChecked />
-                            <div className="w-11 h-6 bg-line peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cta"></div>
+                          <label className="relative inline-flex items-center cursor-not-allowed">
+                            <input type="checkbox" className="sr-only peer" disabled />
+                            <div className="w-11 h-6 bg-line rounded-full peer after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5"></div>
                           </label>
                         </div>
 
-                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line">
+                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line opacity-60">
                           <div className="flex items-center space-x-3">
                             <Palette className="w-5 h-5 text-muted" />
                             <div>
                               <h3 className="text-ink font-medium">Dark Mode</h3>
-                              <p className="text-muted text-sm">Use dark theme (currently disabled)</p>
+                              <p className="text-muted text-sm">Coming soon - the app is light-themed only for now</p>
                             </div>
                           </div>
-                          <label className="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" className="sr-only peer" />
-                            <div className="w-11 h-6 bg-line peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cta"></div>
+                          <label className="relative inline-flex items-center cursor-not-allowed">
+                            <input type="checkbox" className="sr-only peer" disabled />
+                            <div className="w-11 h-6 bg-line rounded-full peer after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5"></div>
                           </label>
                         </div>
 
-                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line">
+                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line opacity-60">
                           <div className="flex items-center space-x-3">
                             <Globe className="w-5 h-5 text-muted" />
                             <div>
                               <h3 className="text-ink font-medium">Language</h3>
-                              <p className="text-muted text-sm">Choose your preferred language</p>
+                              <p className="text-muted text-sm">Coming soon - not available yet</p>
                             </div>
                           </div>
-                          <select className="bg-surface border border-line rounded-btn text-ink px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
+                          <select disabled className="bg-surface border border-line rounded-btn text-ink px-3 py-2 cursor-not-allowed">
                             <option>English</option>
-                            <option>French</option>
-                            <option>Spanish</option>
-                            <option>German</option>
                           </select>
                         </div>
                       </div>
@@ -521,7 +518,10 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                                 Once you delete your account, there is no going back. This will permanently delete your
                                 profile, projects, tasks, and all associated data.
                               </p>
-                              <button className="px-4 py-2 bg-red-600 hover:opacity-90 text-white rounded-btn transition-opacity font-semibold">
+                              <button
+                                onClick={() => notifyInfo('Not Available Yet', 'Self-serve account deletion isn\'t implemented yet - contact support to delete your account.', { variant: 'center', duration: 4000 })}
+                                className="px-4 py-2 bg-red-600 hover:opacity-90 text-white rounded-btn transition-opacity font-semibold"
+                              >
                                 Delete My Account
                               </button>
                             </div>

@@ -544,6 +544,7 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
                 e.preventDefault();
             onToggleStar(note.id);
               }}
+              aria-label={note.isStarred ? 'Unstar note' : 'Star note'}
               className={`p-1.5 rounded-md transition-all cursor-pointer z-10 ${
                 note.isStarred
                   ? 'text-amber-500 bg-amber-500/15'
@@ -560,6 +561,7 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
                 e.preventDefault();
                 onTogglePin(note.id);
               }}
+              aria-label={note.isPinned ? 'Unpin note' : 'Pin note'}
               className={`p-1.5 rounded-md transition-all cursor-pointer z-10 ${
                 note.isPinned
                   ? 'text-amber-500 bg-amber-500/15'
@@ -576,6 +578,7 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
                 e.preventDefault();
                 onEdit(note);
               }}
+              aria-label="Edit note"
               className="p-1.5 text-muted hover:text-cta hover:bg-cta/10 rounded-md transition-all cursor-pointer z-10"
             >
               <Edit3 className="w-3 h-3" />
@@ -588,6 +591,7 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
                 e.preventDefault();
                 onDelete(note.id);
               }}
+              aria-label="Delete note"
               className="p-1.5 text-muted hover:text-red-600 hover:bg-red-500/10 rounded-md transition-all cursor-pointer z-10"
             >
               <Trash2 className="w-3 h-3" />

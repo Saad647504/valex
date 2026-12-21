@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/authcontext';
+import { useNotifications } from '@/contexts/notificationcontext';
 import AuthWrapper from '@/components/auth/authwrapper';
 import DeskScene from '@/components/deskscene';
 import SimplePeopleSearch from '@/components/people/simplepeoplesearch';
@@ -23,7 +24,8 @@ const ROUTED_VIEWS = new Set(['projects', 'kanban', 'timer', 'notes', 'ai', 'ana
 function MainPage() {
   const [selectedView, setSelectedView] = useState<string | null>(null);
   const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
-  const { user } = useAuth();
+  const { user, demoLogin } = useAuth();
+  const { error: notifyError } = useNotifications();
   const navigateToRoute = useAppNav();
 
   // Fire on first mount (whichever view that is) so a sleeping free-tier
@@ -44,9 +46,21 @@ function MainPage() {
     document.title = selectedView ? titles[selectedView] ?? 'Valex' : 'Valex – Real-time project boards for small teams';
   }, [selectedView]);
 
-  const handleNavigation = (view: string, projectId?: string) => {
-    // Board/Focus/Notes/AI/Analytics/Settings now live at real /app/* routes
+  const handleNavigation = async (view: string, projectId?: string) => {
+    // Board/Focus/Notes/AI/Analytics/Settings now live at real /app/* routes,
+    // which are auth-gated - a logged-out visitor clicking a desk object (or
+    // pressing its shortcut) needs a demo session started first, otherwise
+    // the /app layout immediately bounces them back to "/" (looked like the
+    // click "just refreshed the page").
     if (ROUTED_VIEWS.has(view)) {
+      if (!user) {
+        try {
+          await demoLogin();
+        } catch {
+          notifyError('Demo unavailable', 'Could not start the demo right now. Please try again.', { variant: 'center', duration: 2600 });
+          return;
+        }
+      }
       navigateToRoute(view, projectId);
       return;
     }

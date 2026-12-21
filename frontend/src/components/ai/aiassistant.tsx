@@ -1,16 +1,12 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Josefin_Sans } from 'next/font/google';
 import { ArrowLeft, Send, Bot, User, Sparkles, Clock, Users, Target, TrendingUp, Lightbulb, Zap } from 'lucide-react';
-import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
 import { aiAPI, projectAPI, sessionAPI } from '@/lib/api';
 import { useTimer } from '@/contexts/timercontext';
-
-const josefinSans = Josefin_Sans({ subsets: ['latin'] });
 
 const AI_UNAVAILABLE_MESSAGE = "AI Assistant is currently unavailable. This usually means the OpenAI account is out of credits or the API key isn't configured - try again later.";
 
@@ -95,7 +91,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
 
   const loadInsights = async () => {
     if (!user) return;
-    
+
     setLoadingInsights(true);
     try {
       const response = await aiAPI.getInsights();
@@ -233,7 +229,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
           };
         } catch {}
       }
-      
+
       return {
         user: {
           name: `${user?.firstName} ${user?.lastName}`,
@@ -269,7 +265,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         timestamp: new Date().toISOString(),
         location: 'AI Assistant Interface'
       };
-      
+
     } catch (error) {
       return {
         user: { name: user?.firstName || 'User' },
@@ -297,10 +293,10 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
     try {
       // Get comprehensive user context
       const context = await getUserFullContext();
-      
+
       // Call the real AI API with full context
       const response = await aiAPI.chat(currentInput, context);
-      
+
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
         type: 'assistant',
@@ -308,7 +304,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         timestamp: new Date(response.timestamp),
         data: { suggestions: response.suggestions }
       };
-      
+
       setMessages(prev => [...prev, aiResponse]);
     } catch (error) {
       console.error('AI chat error:', error);
@@ -339,10 +335,10 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
     try {
       // Get comprehensive user context
       const context = await getUserFullContext();
-      
+
       // Call the real AI API with full context
       const response = await aiAPI.chat(prompt, context);
-      
+
       const aiResponse: Message = {
         id: (Date.now() + 1).toString(),
         type: 'assistant',
@@ -350,7 +346,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         timestamp: new Date(response.timestamp),
         data: { suggestions: response.suggestions }
       };
-      
+
       setMessages(prev => [...prev, aiResponse]);
     } catch (error) {
       console.error('AI chat error:', error);
@@ -367,21 +363,21 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
 
   const handleInsightAction = async (action: string) => {
     setIsTyping(true);
-    
+
     // Use AI to provide intelligent action handling
     try {
       const context = await getUserFullContext();
       const response = await aiAPI.chat(`Please help me with this action: ${action}. Provide specific recommendations based on my current project data.`, context);
-      
+
       const newMessage: Message = {
         id: Date.now().toString(),
         type: 'assistant',
         content: response.message,
         timestamp: new Date(response.timestamp)
       };
-      
+
       setMessages(prev => [...prev, newMessage]);
-      
+
     } catch (error) {
       console.error('Error handling insight action:', error);
       setMessages(prev => [...prev, {
@@ -397,7 +393,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
 
   const generateSuggestions = async () => {
     setLoadingSuggestions(true);
-    
+
     try {
       const context = await getUserFullContext();
       // Build a project-focused context string
@@ -407,25 +403,25 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       }` : 'No active project';
       const productivity = context.productivity ? `Focus minutes last 7d: ${context.productivity.totalFocusMinutes}, sessions: ${context.productivity.totalSessions}, avg: ${context.productivity.averageSessionMinutes}m` : 'No focus data';
       const contextString = `User: ${context.user.name}. Working project: ${projSummary}. ${productivity}. Suggest next most impactful tasks specific to this project.`;
-      
+
       // Use the actual AI API to generate suggestions
       const response = await aiAPI.suggestTasks(contextString);
-      
+
       setSuggestions(response.suggestions || []);
-      
+
     } catch (error) {
       console.error('Failed to generate AI suggestions:', error);
-      
+
       // Adaptive fallback suggestions based on user's activity level
       const userContext = await getUserFullContext();
       const isNewUser = userContext.projects?.count === 0 || userContext.totalTasks === 0;
-      
+
       if (isNewUser) {
         // Beginner suggestions
         setSuggestions([
           "Create your first project",
           "Add a simple task to get started",
-          "Set up your workspace preferences", 
+          "Set up your workspace preferences",
           "Create a quick note for your ideas",
           "Explore the dashboard features"
         ]);
@@ -433,14 +429,14 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         // Advanced user suggestions
         setSuggestions([
           "Set up automated task workflows",
-          "Implement team collaboration tools", 
+          "Implement team collaboration tools",
           "Create project health monitoring",
           "Add advanced task prioritization",
           "Build comprehensive reporting system"
         ]);
       }
     }
-    
+
     setLoadingSuggestions(false);
   };
 
@@ -454,28 +450,26 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
   // Show login prompt if not authenticated
   if (!user) {
     return (
-      <div className={`min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 relative ${josefinSans.className}`}>
-        <BackgroundAnimation />
-        
+      <div className="min-h-screen bg-bg relative">
         <div className="relative z-10">
           <div className="flex items-center justify-between p-6">
-            <h1 className="text-2xl font-light text-white">AI Assistant</h1>
+            <h1 className="text-2xl font-heading font-bold text-ink">AI Assistant</h1>
             {onBack && (
               <button
                 onClick={onBack}
-                className="flex items-center gap-2 bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 text-white px-4 py-2 rounded-lg hover:bg-slate-700/50"
+                className="flex items-center gap-2 border border-line text-ink px-4 py-2 rounded-btn hover:bg-surface duration transition-colors ease-smooth"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back
               </button>
             )}
           </div>
-          
+
           <div className="max-w-md mx-auto mt-20 p-6">
-            <div className="bg-slate-900/60 backdrop-blur-xl p-8 rounded-2xl border border-slate-700/50 text-center">
-              <Bot className="w-16 h-16 text-cyan-400 mx-auto mb-4" />
-              <h2 className="text-xl font-light text-white mb-4">AI Assistant</h2>
-              <p className="text-gray-300 mb-6 leading-relaxed">
+            <div className="bg-surface p-8 rounded-card border border-line shadow-card text-center">
+              <Bot className="w-16 h-16 text-cta mx-auto mb-4" />
+              <h2 className="text-xl font-heading font-bold text-ink mb-4">AI Assistant</h2>
+              <p className="text-muted mb-6 leading-relaxed text-sm">
                 Sign in to access your personal AI assistant for intelligent task creation, team analysis, and project optimization insights.
               </p>
               <button
@@ -488,7 +482,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
                     }
                   }, 100);
                 }}
-                className="bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-6 py-3 rounded-lg font-light hover:from-cyan-600 hover:to-blue-700 transition-all duration-200"
+                className="rounded-btn bg-cta text-white px-6 py-3 font-semibold hover:opacity-90 transition-opacity duration-150"
               >
                 Sign In to Chat with AI
               </button>
@@ -500,44 +494,42 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
   }
 
   return (
-    <div className={`min-h-screen bg-slate-900 relative overflow-hidden ${josefinSans.className}`}>
-      <BackgroundAnimation />
-      
+    <div className="min-h-screen bg-bg relative">
       {/* Header */}
-      <div className="relative z-10 border-b border-slate-700/30 bg-black/90 backdrop-blur-xl">
+      <div className="relative z-10 border-b border-line bg-surface">
         <div className="max-w-7xl mx-auto px-4 h-12 flex items-center justify-between">
           <div className="flex items-center space-x-3">
             {onBack && (
-              <button 
+              <button
                 onClick={onBack}
-                className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors text-xs font-light"
+                className="flex items-center gap-2 text-muted hover:text-ink transition-colors text-xs font-medium"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 Back
               </button>
             )}
-            <div className="h-4 w-px bg-slate-600"></div>
+            <div className="h-4 w-px bg-line"></div>
             <div className="flex items-center space-x-2">
-              <div className="w-6 h-6 rounded-full bg-gradient-to-r from-lime-400 to-emerald-400 flex items-center justify-center">
+              <div className="w-6 h-6 rounded-full bg-cta flex items-center justify-center">
                 <Bot className="w-3 h-3 text-white" />
               </div>
-              <h1 className="text-lg font-light text-white">AI Assistant</h1>
+              <h1 className="text-lg font-heading font-bold text-ink">AI Assistant</h1>
             </div>
           </div>
-          
+
           <div className="flex items-center space-x-3">
             <div className="flex items-center space-x-1">
-              <div className="w-1.5 h-1.5 bg-green-400 rounded-full animate-pulse"></div>
-              <span className="text-xs text-slate-400 font-light">Online</span>
+              <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse"></div>
+              <span className="text-xs text-muted font-medium">Online</span>
             </div>
           </div>
         </div>
       </div>
 
       <div className="relative z-10 max-w-6xl mx-auto p-6">
-        
+
         {/* View Toggle */}
-        <div className="flex items-center space-x-1 mb-6 bg-slate-800/40 rounded-lg p-1">
+        <div className="flex items-center space-x-1 mb-6 bg-surface border border-line rounded-btn p-1">
           {[
             { key: 'chat', label: 'Chat', icon: Bot },
             { key: 'insights', label: 'Insights', icon: Sparkles },
@@ -546,10 +538,10 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
             <button
               key={key}
               onClick={() => setActiveView(key as 'chat' | 'insights' | 'suggestions')}
-              className={`flex items-center space-x-2 px-4 py-2 rounded-md text-sm font-light transition-all ${
+              className={`flex items-center space-x-2 px-4 py-2 rounded-md text-sm font-medium transition-all ${
                 activeView === key
-                  ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30'
-                  : 'text-slate-400 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-cta/15 text-cta border border-cta/30'
+                  : 'text-muted hover:text-ink hover:bg-bg'
               }`}
             >
               <Icon className="w-4 h-4" />
@@ -561,25 +553,25 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         {/* Chat View */}
         {activeView === 'chat' && (
           <div className="grid grid-cols-1 xl:grid-cols-4 gap-6">
-            
+
             {/* Chat Interface */}
             <div className="xl:col-span-3">
-            <div className="glass-card-minimal h-[600px] flex flex-col">
-                
+            <div className="bg-surface border border-line rounded-card shadow-card h-[600px] flex flex-col">
+
                 {/* Messages */}
-                <div className="flex-1 p-6 overflow-y-auto space-y-4 custom-scrollbar min-h-0">
+                <div className="flex-1 p-6 overflow-y-auto space-y-4 min-h-0">
                   {messages.map((message) => (
                     <div key={message.id} className={`flex items-start space-x-3 ${
                       message.type === 'user' ? 'flex-row-reverse space-x-reverse' : ''
                     }`}>
-                      
+
                       {/* Avatar */}
                       <div className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                        message.type === 'user' 
-                          ? 'bg-gradient-to-r from-green-400 to-cyan-500' 
+                        message.type === 'user'
+                          ? 'bg-cta'
                           : message.type === 'system'
-                          ? 'bg-gradient-to-r from-lime-400 to-emerald-400'
-                          : 'bg-gradient-to-r from-emerald-400 to-green-500'
+                          ? 'bg-emerald-500'
+                          : 'bg-ink'
                       }`}>
                         {message.type === 'user' ? (
                           <User className="w-4 h-4 text-white" />
@@ -587,50 +579,50 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
                           <Bot className="w-4 h-4 text-white" />
                         )}
                       </div>
-                      
+
                       {/* Message Bubble */}
                       <div className={`max-w-2xl ${
                         message.type === 'user' ? 'text-right' : 'text-left'
                       }`}>
                         <div className={`inline-block p-4 rounded-2xl ${
                           message.type === 'user'
-                            ? 'bg-cyan-500/20 text-white border border-cyan-500/30'
+                            ? 'bg-cta/15 text-ink border border-cta/30'
                             : message.type === 'system'
-                            ? 'bg-lime-500/10 text-lime-200 border border-lime-500/20'
-                            : 'bg-slate-700/50 text-white border border-slate-600/30'
+                            ? 'bg-pastel-mint/50 text-ink border border-emerald-500/20'
+                            : 'bg-bg text-ink border border-line'
                         }`}>
                           <div className="text-sm leading-relaxed whitespace-pre-line">
                             {message.content}
                           </div>
-                          <div className="text-xs text-slate-400 mt-2">
+                          <div className="text-xs text-muted mt-2">
                             {message.timestamp.toLocaleTimeString()}
                           </div>
                         </div>
                       </div>
                     </div>
                   ))}
-                  
+
                   {/* Typing Indicator */}
                   {isTyping && (
                     <div className="flex items-start space-x-3">
-                      <div className="w-8 h-8 rounded-full bg-gradient-to-r from-emerald-400 to-green-500 flex items-center justify-center">
+                      <div className="w-8 h-8 rounded-full bg-ink flex items-center justify-center">
                         <Bot className="w-4 h-4 text-white" />
                       </div>
-                      <div className="bg-slate-700/50 border border-slate-600/30 rounded-2xl p-4">
+                      <div className="bg-bg border border-line rounded-2xl p-4">
                         <div className="flex space-x-1">
-                          <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
-                          <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
-                          <div className="w-2 h-2 bg-slate-400 rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
+                          <div className="w-2 h-2 bg-muted rounded-full animate-bounce" style={{ animationDelay: '0s' }}></div>
+                          <div className="w-2 h-2 bg-muted rounded-full animate-bounce" style={{ animationDelay: '0.15s' }}></div>
+                          <div className="w-2 h-2 bg-muted rounded-full animate-bounce" style={{ animationDelay: '0.3s' }}></div>
                         </div>
                       </div>
                     </div>
                   )}
-                  
+
                   <div ref={messagesEndRef} />
                 </div>
-                
+
                 {/* Input Area */}
-                <div className="border-t border-slate-700/30 p-6">
+                <div className="border-t border-line p-6">
                   <div className="flex items-center space-x-3">
                     <div className="flex-1 relative">
                       <textarea
@@ -638,14 +630,14 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
                         onChange={(e) => setInput(e.target.value)}
                         onKeyPress={handleKeyPress}
                         placeholder="Ask me to create tasks, analyze performance, or optimize workflows..."
-                        className="w-full bg-slate-700/50 border border-slate-600/50 rounded-xl px-4 py-3 text-white placeholder-slate-400 focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/20 resize-none"
+                        className="w-full bg-bg border border-line rounded-btn px-4 py-3 text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent resize-none"
                         rows={2}
                       />
                     </div>
                     <button
                       onClick={sendMessage}
                       disabled={!input.trim() || isTyping}
-                      className="w-12 h-12 bg-cyan-500 hover:bg-cyan-600 disabled:bg-slate-600 disabled:cursor-not-allowed rounded-xl flex items-center justify-center transition-colors"
+                      className="w-12 h-12 bg-cta hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed rounded-btn flex items-center justify-center transition-opacity"
                     >
                       <Send className="w-5 h-5 text-white" />
                     </button>
@@ -653,23 +645,23 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
                 </div>
               </div>
             </div>
-            
+
             {/* Quick Actions Sidebar */}
             <div className="space-y-6">
-              
+
               {/* Quick Actions */}
-              <div className="glass-card-minimal p-4">
-                <h3 className="text-sm font-light text-white mb-4">Quick Actions</h3>
+              <div className="bg-surface border border-line rounded-card shadow-card p-4">
+                <h3 className="text-sm font-heading font-bold text-ink mb-4">Quick Actions</h3>
                 <div className="space-y-2">
                   {QUICK_ACTIONS.map((action, index) => (
                     <button
                       key={index}
                       onClick={() => handleQuickAction(action.prompt)}
-                      className="w-full text-left p-3 rounded-lg bg-slate-700/30 hover:bg-slate-700/50 border border-slate-600/30 hover:border-slate-500/50 transition-all group"
+                      className="w-full text-left p-3 rounded-btn bg-bg hover:bg-pastel-gray border border-line transition-all group"
                     >
                       <div className="flex items-center space-x-3">
-                        <action.icon className="w-4 h-4 text-cyan-400 group-hover:text-cyan-300" />
-                        <span className="text-sm text-white">{action.text}</span>
+                        <action.icon className="w-4 h-4 text-cta" />
+                        <span className="text-sm text-ink">{action.text}</span>
                       </div>
                     </button>
                   ))}
@@ -677,29 +669,29 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
               </div>
 
             {/* Current Status */}
-              <div className="glass-card-minimal p-4">
-                <h3 className="text-sm font-light text-white mb-4">Status</h3>
+              <div className="bg-surface border border-line rounded-card shadow-card p-4">
+                <h3 className="text-sm font-heading font-bold text-ink mb-4">Status</h3>
                 {currentProject ? (
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400">Active (In Progress)</span>
-                      <span className="text-sm text-white font-light">
+                      <span className="text-xs text-muted">Active (In Progress)</span>
+                      <span className="text-sm text-ink font-medium">
                         {currentProject.columns?.reduce((acc: number, col: any) => acc + (/(progress|doing|active|working|wip)/i.test(col.name) ? col.tasks.length : 0), 0) || 0}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400">Unassigned</span>
-                      <span className="text-sm text-yellow-400 font-light">
+                      <span className="text-xs text-muted">Unassigned</span>
+                      <span className="text-sm text-amber-600 font-medium">
                         {currentProject.columns?.reduce((acc: number, col: any) => acc + col.tasks.filter((t: any) => !t.assignee).length, 0) || 0}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-slate-400">Projects</span>
-                      <span className="text-sm text-emerald-400 font-light">{projects?.length || 0}</span>
+                      <span className="text-xs text-muted">Projects</span>
+                      <span className="text-sm text-emerald-600 font-medium">{projects?.length || 0}</span>
                     </div>
                   </div>
                 ) : (
-                  <div className="text-xs text-slate-400">Open a project to see live status</div>
+                  <div className="text-xs text-muted">Open a project to see live status</div>
                 )}
               </div>
             </div>
@@ -711,34 +703,34 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
           <div className="space-y-6">
             {loadingInsights ? (
               <div className="text-center py-8">
-                <div className="w-8 h-8 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4"></div>
-                <p className="text-slate-400">Loading insights...</p>
+                <div className="w-8 h-8 border-4 border-cta/30 border-t-cta rounded-full animate-spin mx-auto mb-4"></div>
+                <p className="text-muted">Loading insights...</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                 {(insights || []).map((insight, index) => (
-              <div key={index} className="glass-card-minimal p-6 hover:bg-slate-800/30 transition-all">
+              <div key={index} className="bg-surface border border-line rounded-card shadow-card p-6 hover:bg-bg transition-all">
                 <div className="flex items-start justify-between mb-4">
-                  <div className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                    insight.type === 'performance' ? 'bg-emerald-500/20' :
-                    insight.type === 'workload' ? 'bg-emerald-500/20' :
-                    insight.type === 'optimization' ? 'bg-cyan-500/20' :
-                    'bg-lime-500/20'
+                  <div className={`w-10 h-10 rounded-btn flex items-center justify-center ${
+                    insight.type === 'performance' ? 'bg-emerald-500/15' :
+                    insight.type === 'workload' ? 'bg-emerald-500/15' :
+                    insight.type === 'optimization' ? 'bg-cta/15' :
+                    'bg-amber-500/15'
                   }`}>
-                    {insight.type === 'performance' && <TrendingUp className="w-5 h-5 text-emerald-400" />}
-                    {insight.type === 'workload' && <Clock className="w-5 h-5 text-emerald-400" />}
-                    {insight.type === 'optimization' && <Target className="w-5 h-5 text-cyan-400" />}
-                    {insight.type === 'suggestion' && <Lightbulb className="w-5 h-5 text-lime-400" />}
+                    {insight.type === 'performance' && <TrendingUp className="w-5 h-5 text-emerald-600" />}
+                    {insight.type === 'workload' && <Clock className="w-5 h-5 text-emerald-600" />}
+                    {insight.type === 'optimization' && <Target className="w-5 h-5 text-cta" />}
+                    {insight.type === 'suggestion' && <Lightbulb className="w-5 h-5 text-amber-600" />}
                   </div>
-                  <div className="text-xs text-slate-400 uppercase tracking-wide">
+                  <div className="text-xs text-muted uppercase tracking-wide">
                     {insight.type}
                   </div>
                 </div>
-                
-                <h3 className="text-lg font-light text-white mb-2">
+
+                <h3 className="text-lg font-heading font-bold text-ink mb-2">
                   {insight.title}
                 </h3>
-                <p className="text-sm text-slate-400 mb-4">
+                <p className="text-sm text-muted mb-4">
                   {insight.description}
                 </p>
                 </div>
@@ -754,12 +746,12 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
             {/* Target Project Selector */}
             {projects?.length || 0 > 0 && (
               <div className="flex items-center justify-end">
-                <div className="flex items-center gap-2 bg-slate-800/40 border border-slate-700/40 rounded-md px-3 py-2">
-                  <span className="text-xs text-slate-400">Create in:</span>
+                <div className="flex items-center gap-2 bg-surface border border-line rounded-btn px-3 py-2">
+                  <span className="text-xs text-muted">Create in:</span>
                   <select
                     value={suggestionTargetProjectId}
                     onChange={(e) => setSuggestionTargetProjectId(e.target.value)}
-                    className="bg-transparent text-sm text-white focus:outline-none"
+                    className="bg-transparent text-sm text-ink focus:outline-none"
                   >
                     {projects.map(p => (
                       <option key={p.id} value={p.id}>{p.name}</option>
@@ -771,13 +763,13 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
 
             {/* Theme filters removed */}
             <div className="text-center py-8">
-              <Zap className="w-16 h-16 text-cyan-400 mx-auto mb-4" />
-              <h2 className="text-xl font-light text-white mb-2">Smart Suggestions</h2>
-              <p className="text-slate-400 mb-6">AI-powered recommendations based on your activity</p>
-              <button 
+              <Zap className="w-16 h-16 text-cta mx-auto mb-4" />
+              <h2 className="text-xl font-heading font-bold text-ink mb-2">Smart Suggestions</h2>
+              <p className="text-muted mb-6">AI-powered recommendations based on your activity</p>
+              <button
                 onClick={generateSuggestions}
                 disabled={loadingSuggestions}
-                className="px-6 py-3 bg-cyan-500 hover:bg-cyan-600 disabled:bg-slate-600 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+                className="px-6 py-3 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold transition-opacity"
               >
                 {loadingSuggestions ? 'Generating...' : 'Generate Suggestions'}
               </button>
@@ -785,45 +777,45 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
 
             {loadingSuggestions && (
               <div className="text-center py-8">
-                <div className="w-8 h-8 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4"></div>
-                <p className="text-slate-400">Analyzing your activity...</p>
+                <div className="w-8 h-8 border-4 border-cta/30 border-t-cta rounded-full animate-spin mx-auto mb-4"></div>
+                <p className="text-muted">Analyzing your activity...</p>
               </div>
             )}
 
             {suggestions.length > 0 && !loadingSuggestions && (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {(suggestions || []).map((suggestion, index) => (
-                  <div key={index} className="glass-card-minimal p-6 hover:bg-slate-800/30 transition-all group">
+                  <div key={index} className="bg-surface border border-line rounded-card shadow-card p-6 hover:bg-bg transition-all group">
                     <div className="flex items-start justify-between mb-4">
-                      <div className="w-10 h-10 rounded-xl bg-cyan-500/20 flex items-center justify-center">
-                        <Lightbulb className="w-5 h-5 text-cyan-400" />
+                      <div className="w-10 h-10 rounded-btn bg-cta/15 flex items-center justify-center">
+                        <Lightbulb className="w-5 h-5 text-cta" />
                       </div>
-                      <div className="text-xs text-slate-400 uppercase tracking-wide text-right">AI Suggestion</div>
+                      <div className="text-xs text-muted uppercase tracking-wide text-right">AI Suggestion</div>
                     </div>
-                    
-                    <h3 className="text-lg font-light text-white mb-2">
+
+                    <h3 className="text-lg font-heading font-bold text-ink mb-2">
                       {suggestion}
                     </h3>
-                    <p className="text-sm text-slate-400 mb-4">
-                      {suggestion.toLowerCase().includes('first') || suggestion.toLowerCase().includes('started') || suggestion.toLowerCase().includes('workspace') ? 
-                        'Getting Started • Est: 5-15 min' : 
+                    <p className="text-sm text-muted mb-4">
+                      {suggestion.toLowerCase().includes('first') || suggestion.toLowerCase().includes('started') || suggestion.toLowerCase().includes('workspace') ?
+                        'Getting Started • Est: 5-15 min' :
                         'Priority: MEDIUM • Est: 4-8 hours'}
                     </p>
                     {/* Show target project to avoid confusion */}
-                    <div className="text-xs text-slate-500 mb-3">
+                    <div className="text-xs text-muted mb-3">
                       {projects?.length || 0 > 0 && (
                         <>
                           Project:
-                          <span className="ml-1 text-slate-300">
+                          <span className="ml-1 text-ink">
                             {projects.find(p => p.id === suggestionTargetProjectId)?.name || 'Select a project'}
                           </span>
                         </>
                       )}
                     </div>
-                    
-                    <button 
+
+                    <button
                       onClick={() => handleCreateSuggestedTask(suggestion)}
-                      className="text-xs text-cyan-400 hover:text-cyan-300 font-light group-hover:text-cyan-300 transition-colors"
+                      className="text-xs text-cta hover:opacity-80 font-medium transition-opacity"
                     >
                       Create Task →
                     </button>
@@ -834,33 +826,6 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
           </div>
         )}
       </div>
-
-      <style jsx>{`
-        .glass-card-minimal {
-          background: rgba(15, 23, 42, 0.3);
-          backdrop-filter: blur(8px);
-          border: 1px solid rgba(255, 255, 255, 0.06);
-          border-radius: 12px;
-        }
-        
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 4px;
-        }
-        
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: rgba(15, 23, 42, 0.3);
-          border-radius: 2px;
-        }
-        
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: rgba(6, 182, 212, 0.4);
-          border-radius: 2px;
-        }
-        
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: rgba(6, 182, 212, 0.6);
-        }
-      `}</style>
     </div>
   );
 }

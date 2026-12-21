@@ -202,13 +202,13 @@ function MainPage() {
     
     if (selectedView === 'invitations') {
       return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950/20 to-slate-950 text-white">
+        <div className="min-h-screen bg-bg text-ink">
           <div className="container mx-auto px-6 py-8">
             <div className="flex items-center justify-between mb-8">
-              <h1 className="text-2xl font-bold">Team Invitations</h1>
-              <button 
+              <h1 className="text-2xl font-heading font-bold">Team Invitations</h1>
+              <button
                 onClick={handleBack}
-                className="text-slate-400 hover:text-white transition-colors"
+                className="text-muted hover:text-ink transition-colors"
               >
                 ← Back
               </button>
@@ -240,7 +240,7 @@ function MainPage() {
   } catch (error) {
     console.error('Error in MainPage component:', error);
     return (
-      <div className="min-h-screen flex items-center justify-center text-white">
+      <div className="min-h-screen bg-bg flex items-center justify-center text-ink">
         <div className="text-lg">Error loading page. Check console.</div>
       </div>
     );
@@ -252,10 +252,10 @@ export default function Home() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 flex items-center justify-center">
+      <div className="min-h-screen bg-bg flex items-center justify-center">
         <div className="text-center">
-          <div className="w-12 h-12 border-4 border-cyan-500/30 border-t-cyan-500 rounded-full animate-spin mx-auto mb-4"></div>
-          <div className="text-slate-300 text-lg">Loading your workspace...</div>
+          <div className="w-12 h-12 border-4 border-line border-t-cta rounded-full animate-spin mx-auto mb-4"></div>
+          <div className="text-muted text-lg">Loading your workspace...</div>
         </div>
       </div>
     );

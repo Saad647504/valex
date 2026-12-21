@@ -24,6 +24,7 @@ const config: Config = {
   				DEFAULT: 'hsl(var(--accent))',
   				foreground: 'hsl(var(--accent-foreground))'
   			},
+  			cta: 'rgb(var(--cta) / <alpha-value>)',
   			pastel: {
   				lavender: 'var(--pastel-lavender)',
   				yellow: 'var(--pastel-yellow)',

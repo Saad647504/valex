@@ -101,7 +101,7 @@ export default function Sidebar({ onNavigate, activeProjectId }: SidebarProps) {
       {user && (
         <div className="border-t border-line p-3">
           <div className="flex items-center gap-2.5 rounded-btn px-2 py-2">
-            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-accent text-xs font-bold text-ink">
+            <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-cta text-xs font-bold text-white">
               {initials(user.firstName, user.lastName)}
             </div>
             <div className="min-w-0 flex-1">

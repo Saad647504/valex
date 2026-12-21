@@ -1,15 +1,11 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
-import { Josefin_Sans } from 'next/font/google';
 import { ArrowLeft, Plus, Search, Hash, Pin, Trash2, Edit3, Save, X, Filter, Grid3X3, List, Clock, Star, StickyNote } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
-import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import { useAuth } from '@/contexts/authcontext';
 import { useProjects } from '@/contexts/projectcontext';
 import { notesAPI } from '@/lib/api';
-
-const josefinSans = Josefin_Sans({ subsets: ['latin'] });
 
 interface QuickNotesProps {
   onBack?: () => void;
@@ -57,7 +53,7 @@ function EditNoteModal({ isOpen, note, onClose, onUpdateNote }: {
 
   const handleSubmit = async () => {
     if (!title.trim() && !content.trim()) return;
-    
+
     setLoading(true);
     try {
       await onUpdateNote({
@@ -101,27 +97,27 @@ function EditNoteModal({ isOpen, note, onClose, onUpdateNote }: {
   if (!isOpen) return null;
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-50"
+      className="fixed inset-0 bg-ink/30 flex items-center justify-center z-50"
     >
-      <motion.div 
+      <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
         className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-hidden"
       >
-        <div className="ultra-glass-card p-6">
+        <div className="bg-surface border border-line rounded-card shadow-card p-6">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h2 className="text-xl font-light text-white mb-1">Edit Note</h2>
-              <p className="text-slate-400 text-sm">Update your thoughts</p>
+              <h2 className="text-xl font-heading font-bold text-ink mb-1">Edit Note</h2>
+              <p className="text-muted text-sm">Update your thoughts</p>
             </div>
-            <button 
-              onClick={onClose} 
-              className="w-8 h-8 rounded-full bg-slate-700/50 hover:bg-slate-600/50 flex items-center justify-center text-slate-400 hover:text-white transition-all"
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full border border-line hover:bg-bg flex items-center justify-center text-muted hover:text-ink transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -133,36 +129,36 @@ function EditNoteModal({ isOpen, note, onClose, onUpdateNote }: {
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-4 py-3 bg-transparent border-0 text-white placeholder-slate-400 text-lg font-light focus:outline-none"
+                className="w-full px-4 py-3 bg-transparent border-0 text-ink placeholder-muted text-lg font-medium focus:outline-none"
                 placeholder="Note title (optional)"
               />
             </div>
 
-            <div className="border-t border-slate-600/30 pt-4">
+            <div className="border-t border-line pt-4">
               <textarea
                 ref={contentRef}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 rows={8}
-                className="w-full px-4 py-3 bg-slate-800/30 border border-slate-600/40 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20 resize-none transition-all"
+                className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent resize-none transition-colors"
                 placeholder="Start writing your note..."
               />
             </div>
 
             <div className="flex flex-wrap gap-2">
               <div className="flex items-center space-x-2 flex-1">
-                <Hash className="w-4 h-4 text-slate-400" />
+                <Hash className="w-4 h-4 text-muted" />
                 <input
                   type="text"
                   value={tagInput}
                   onChange={(e) => setTagInput(e.target.value)}
                   onKeyPress={handleKeyPress}
-                  className="flex-1 px-3 py-2 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 text-sm"
+                  className="flex-1 px-3 py-2 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-sm"
                   placeholder="Add tags"
                 />
                 <button
                   onClick={addTag}
-                  className="px-3 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 rounded-lg transition-all text-sm"
+                  className="px-3 py-2 bg-cta/10 hover:bg-cta/20 text-cta rounded-btn transition-colors text-sm font-medium"
                 >
                   Add
                 </button>
@@ -176,12 +172,12 @@ function EditNoteModal({ isOpen, note, onClose, onUpdateNote }: {
                     key={tag}
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    className="inline-flex items-center space-x-1 px-2 py-1 bg-cyan-500/20 text-cyan-300 rounded-md text-xs border border-cyan-500/30"
+                    className="inline-flex items-center space-x-1 px-2 py-1 bg-cta/10 text-cta rounded-md text-xs border border-cta/20"
                   >
                     <span>{tag}</span>
                     <button
                       onClick={() => removeTag(tag)}
-                      className="hover:text-red-400 transition-colors"
+                      className="hover:text-red-600 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -191,15 +187,15 @@ function EditNoteModal({ isOpen, note, onClose, onUpdateNote }: {
             )}
 
             <div>
-              <label className="block text-sm font-light text-slate-300 mb-3">Color</label>
+              <label className="block text-sm font-medium text-muted mb-3">Color</label>
               <div className="flex space-x-2">
                 {NOTE_COLORS.map((color) => (
                   <button
                     key={color.value}
                     onClick={() => setSelectedColor(color.value)}
                     className={`w-8 h-8 rounded-full border-2 transition-all ${
-                      selectedColor === color.value 
-                        ? 'border-white scale-110' 
+                      selectedColor === color.value
+                        ? 'border-cta scale-110'
                         : 'border-transparent hover:scale-105'
                     }`}
                     style={{ backgroundColor: color.value }}
@@ -208,17 +204,17 @@ function EditNoteModal({ isOpen, note, onClose, onUpdateNote }: {
               </div>
             </div>
 
-            <div className="flex justify-end space-x-3 pt-4 border-t border-slate-600/30">
+            <div className="flex justify-end space-x-3 pt-4 border-t border-line">
               <button
                 onClick={onClose}
-                className="px-4 py-2 text-slate-400 hover:text-white transition-colors"
+                className="px-4 py-2 text-muted hover:text-ink transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={loading || (!title.trim() && !content.trim())}
-                className="px-6 py-2 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:from-slate-600 disabled:to-slate-600 text-white rounded-lg transition-all font-light flex items-center space-x-2"
+                className="px-6 py-2 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 text-white transition-opacity font-semibold flex items-center space-x-2"
               >
                 {loading ? (
                   <>
@@ -259,7 +255,7 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
 
   const handleSubmit = async () => {
     if (!title.trim() && !content.trim()) return;
-    
+
     setLoading(true);
     try {
       await onCreateNote({
@@ -268,7 +264,7 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
         tags,
         color: selectedColor
       }, shareWithTeam ? selectedProjectId : undefined);
-      
+
       // Reset form
       setTitle('');
       setContent('');
@@ -313,35 +309,35 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
   if (!isOpen) return null;
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="fixed inset-0 bg-black/70 backdrop-blur-md flex items-center justify-center z-50"
+      className="fixed inset-0 bg-ink/30 flex items-center justify-center z-50"
     >
-      <motion.div 
+      <motion.div
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
         className="w-full max-w-2xl mx-4 max-h-[90vh] overflow-hidden"
       >
-        <div className="ultra-glass-card p-6">
+        <div className="bg-surface border border-line rounded-card shadow-card p-6">
           <div className="flex justify-between items-center mb-6">
             <div>
-              <h2 className="text-xl font-light text-white mb-1">Create Note</h2>
-              <p className="text-slate-400 text-sm">Capture your thoughts instantly</p>
+              <h2 className="text-xl font-heading font-bold text-ink mb-1">Create Note</h2>
+              <p className="text-muted text-sm">Capture your thoughts instantly</p>
             </div>
-            <button 
-              onClick={onClose} 
-              className="w-8 h-8 rounded-full bg-slate-700/50 hover:bg-slate-600/50 flex items-center justify-center text-slate-400 hover:text-white transition-all"
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full border border-line hover:bg-bg flex items-center justify-center text-muted hover:text-ink transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
           <div className="space-y-4">
             {availableProjects.length > 0 && (
-              <div className="flex items-center justify-between bg-slate-800/30 border border-slate-600/40 rounded-xl p-3">
-                <label className="flex items-center gap-2 text-slate-300 text-sm">
+              <div className="flex items-center justify-between bg-bg border border-line rounded-btn p-3">
+                <label className="flex items-center gap-2 text-ink text-sm">
                   <input
                     type="checkbox"
                     checked={shareWithTeam}
@@ -352,7 +348,7 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
                         setSelectedProjectId(availableProjects[0].id);
                       }
                     }}
-                    className="accent-cyan-500"
+                    className="accent-cta"
                   />
                   Share with team
                 </label>
@@ -360,7 +356,7 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
                   <select
                     value={selectedProjectId}
                     onChange={(e) => setSelectedProjectId(e.target.value)}
-                    className="px-3 py-2 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white text-sm focus:outline-none focus:border-cyan-400/60"
+                    className="px-3 py-2 bg-surface border border-line rounded-btn text-ink text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     {availableProjects.map(p => (
                       <option key={p.id} value={p.id}>{p.name}</option>
@@ -374,36 +370,36 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
                 type="text"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                className="w-full px-4 py-3 bg-transparent border-0 text-white placeholder-slate-400 text-lg font-light focus:outline-none"
+                className="w-full px-4 py-3 bg-transparent border-0 text-ink placeholder-muted text-lg font-medium focus:outline-none"
                 placeholder="Note title (optional)"
               />
             </div>
 
-            <div className="border-t border-slate-600/30 pt-4">
+            <div className="border-t border-line pt-4">
               <textarea
                 ref={contentRef}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 rows={8}
-                className="w-full px-4 py-3 bg-slate-800/30 border border-slate-600/40 rounded-xl text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20 resize-none transition-all"
+                className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent resize-none transition-colors"
                 placeholder="Start writing your note..."
               />
             </div>
 
             <div className="flex flex-wrap gap-2">
               <div className="flex items-center space-x-2 flex-1">
-                <Hash className="w-4 h-4 text-slate-400" />
+                <Hash className="w-4 h-4 text-muted" />
                 <input
                   type="text"
                   value={tagInput}
                   onChange={(e) => setTagInput(e.target.value)}
                   onKeyPress={handleKeyPress}
-                  className="flex-1 px-3 py-2 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 text-sm"
+                  className="flex-1 px-3 py-2 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-sm"
                   placeholder="Add tags"
                 />
                 <button
                   onClick={addTag}
-                  className="px-3 py-2 bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 rounded-lg transition-all text-sm"
+                  className="px-3 py-2 bg-cta/10 hover:bg-cta/20 text-cta rounded-btn transition-colors text-sm font-medium"
                 >
                   Add
                 </button>
@@ -417,12 +413,12 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
                     key={tag}
                     initial={{ scale: 0 }}
                     animate={{ scale: 1 }}
-                    className="inline-flex items-center space-x-1 px-2 py-1 bg-cyan-500/20 text-cyan-300 rounded-md text-xs border border-cyan-500/30"
+                    className="inline-flex items-center space-x-1 px-2 py-1 bg-cta/10 text-cta rounded-md text-xs border border-cta/20"
                   >
                     <span>{tag}</span>
                     <button
                       onClick={() => removeTag(tag)}
-                      className="hover:text-red-400 transition-colors"
+                      className="hover:text-red-600 transition-colors"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -432,15 +428,15 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
             )}
 
             <div>
-              <label className="block text-sm font-light text-slate-300 mb-3">Color</label>
+              <label className="block text-sm font-medium text-muted mb-3">Color</label>
               <div className="flex space-x-2">
                 {NOTE_COLORS.map((color) => (
                   <button
                     key={color.value}
                     onClick={() => setSelectedColor(color.value)}
                     className={`w-8 h-8 rounded-full border-2 transition-all ${
-                      selectedColor === color.value 
-                        ? 'border-white scale-110' 
+                      selectedColor === color.value
+                        ? 'border-cta scale-110'
                         : 'border-transparent hover:scale-105'
                     }`}
                     style={{ backgroundColor: color.value }}
@@ -449,17 +445,17 @@ function CreateNoteModal({ isOpen, onClose, onCreateNote, availableProjects, ini
               </div>
             </div>
 
-            <div className="flex justify-end space-x-3 pt-4 border-t border-slate-600/30">
+            <div className="flex justify-end space-x-3 pt-4 border-t border-line">
               <button
                 onClick={onClose}
-                className="px-4 py-2 text-slate-400 hover:text-white transition-colors"
+                className="px-4 py-2 text-muted hover:text-ink transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleSubmit}
                 disabled={loading || (!title.trim() && !content.trim())}
-                className="px-6 py-2 bg-gradient-to-r from-green-500 to-cyan-600 hover:from-green-400 hover:to-cyan-500 disabled:from-slate-600 disabled:to-slate-600 text-white rounded-lg transition-all font-light flex items-center space-x-2"
+                className="px-6 py-2 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 text-white transition-opacity font-semibold flex items-center space-x-2"
               >
                 {loading ? (
                   <>
@@ -495,16 +491,16 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
   const formatRelativeTime = (date: Date) => {
     const now = new Date();
     const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60));
-    
+
     if (diffInMinutes < 1) return 'Just now';
     if (diffInMinutes < 60) return `${diffInMinutes}m ago`;
-    
+
     const diffInHours = Math.floor(diffInMinutes / 60);
     if (diffInHours < 24) return `${diffInHours}h ago`;
-    
+
     const diffInDays = Math.floor(diffInHours / 24);
     if (diffInDays < 7) return `${diffInDays}d ago`;
-    
+
     return date.toLocaleDateString();
   };
 
@@ -517,27 +513,27 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
       whileHover={{ y: -2 }}
       onMouseEnter={() => setShowActions(true)}
       onMouseLeave={() => setShowActions(false)}
-      className={`premium-note-card group cursor-pointer transition-all duration-300 relative overflow-hidden ${
-        note.isPinned ? 'ring-1 ring-yellow-400/30' : ''
+      className={`border rounded-card shadow-card group cursor-pointer transition-all duration-300 relative overflow-hidden ${
+        note.isPinned ? 'ring-1 ring-amber-400/40' : ''
       }`}
-      style={{ 
-        backgroundColor: `${note.color}40`,
-        borderColor: `${note.color}60`
+      style={{
+        backgroundColor: `${note.color}1f`,
+        borderColor: `${note.color}55`
       }}
       onClick={() => setIsExpanded(!isExpanded)}
     >
       {note.isPinned && (
-        <div className="absolute top-2 right-2 w-2 h-2 bg-yellow-400 rounded-full animate-pulse" />
+        <div className="absolute top-2 right-2 w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
       )}
 
       {/* Actions */}
       <AnimatePresence>
         {showActions && canEdit && (
-          <motion.div 
+          <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
-            className="absolute top-3 right-3 flex items-center space-x-1 bg-black/80 backdrop-blur-sm rounded-lg p-1 z-50"
+            className="absolute top-3 right-3 flex items-center space-x-1 bg-surface border border-line rounded-lg p-1 z-50 shadow-card"
             style={{ pointerEvents: 'auto' }}
           >
             <motion.button
@@ -549,9 +545,9 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
             onToggleStar(note.id);
               }}
               className={`p-1.5 rounded-md transition-all cursor-pointer z-10 ${
-                note.isStarred 
-                  ? 'text-yellow-400 hover:text-yellow-300 bg-yellow-400/20' 
-                  : 'text-slate-400 hover:text-yellow-400 hover:bg-yellow-400/10'
+                note.isStarred
+                  ? 'text-amber-500 bg-amber-500/15'
+                  : 'text-muted hover:text-amber-500 hover:bg-amber-500/10'
               }`}
             >
               <Star className={`w-3 h-3 ${note.isStarred ? 'fill-current' : ''}`} />
@@ -565,9 +561,9 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
                 onTogglePin(note.id);
               }}
               className={`p-1.5 rounded-md transition-all cursor-pointer z-10 ${
-                note.isPinned 
-                  ? 'text-yellow-400 hover:text-yellow-300 bg-yellow-400/20' 
-                  : 'text-slate-400 hover:text-yellow-400 hover:bg-yellow-400/10'
+                note.isPinned
+                  ? 'text-amber-500 bg-amber-500/15'
+                  : 'text-muted hover:text-amber-500 hover:bg-amber-500/10'
               }`}
             >
               <Pin className={`w-3 h-3 ${note.isPinned ? 'fill-current' : ''}`} />
@@ -580,7 +576,7 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
                 e.preventDefault();
                 onEdit(note);
               }}
-              className="p-1.5 text-slate-400 hover:text-cyan-400 hover:bg-cyan-400/10 rounded-md transition-all cursor-pointer z-10"
+              className="p-1.5 text-muted hover:text-cta hover:bg-cta/10 rounded-md transition-all cursor-pointer z-10"
             >
               <Edit3 className="w-3 h-3" />
             </motion.button>
@@ -592,7 +588,7 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
                 e.preventDefault();
                 onDelete(note.id);
               }}
-              className="p-1.5 text-slate-400 hover:text-red-400 hover:bg-red-400/10 rounded-md transition-all cursor-pointer z-10"
+              className="p-1.5 text-muted hover:text-red-600 hover:bg-red-500/10 rounded-md transition-all cursor-pointer z-10"
             >
               <Trash2 className="w-3 h-3" />
             </motion.button>
@@ -603,28 +599,28 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
       <div className="p-5">
         <div className="flex items-center justify-between mb-1">
           {note.title && (
-          <h3 className="font-light text-white text-sm mb-2 pr-8 leading-tight">
+          <h3 className="font-semibold text-ink text-sm mb-2 pr-8 leading-tight">
             {note.title}
           </h3>
           )}
           {note.projectId && (
-            <span className="ml-2 px-2 py-0.5 text-[10px] rounded-md bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">Shared</span>
+            <span className="ml-2 px-2 py-0.5 text-[10px] rounded-md bg-cta/10 text-cta border border-cta/20">Shared</span>
           )}
         </div>
-        
-        <div className={`text-slate-300 text-xs leading-relaxed transition-all duration-300 ${
+
+        <div className={`text-muted text-xs leading-relaxed transition-all duration-300 ${
           isExpanded ? '' : 'line-clamp-4'
         }`}>
           {note.content.split('\n').map((line, index) => (
             <div key={index} className="mb-1">
-              {line || '\u00A0'}
+              {line || ' '}
             </div>
           ))}
         </div>
 
         {note.content.length > 150 && (
           <button
-            className="text-cyan-400 hover:text-cyan-300 text-xs mt-2 transition-colors"
+            className="text-cta hover:opacity-80 text-xs mt-2 transition-opacity"
             onClick={(e) => {
               e.stopPropagation();
               setIsExpanded(!isExpanded);
@@ -637,33 +633,33 @@ function NoteCard({ note, onEdit, onDelete, onTogglePin, onToggleStar, canEdit }
         {note.tags.length > 0 && (
           <div className="flex flex-wrap gap-1 mt-4 mb-3">
             {note.tags.slice(0, 3).map((tag) => (
-              <span 
+              <span
                 key={tag}
-                className="text-xs px-2 py-1 bg-white/10 text-white/80 rounded-md"
+                className="text-xs px-2 py-1 bg-pastel-gray text-muted rounded-md"
               >
                 #{tag}
               </span>
             ))}
             {note.tags.length > 3 && (
-              <span className="text-xs px-2 py-1 bg-white/10 text-white/80 rounded-md">
+              <span className="text-xs px-2 py-1 bg-pastel-gray text-muted rounded-md">
                 +{note.tags.length - 3}
               </span>
             )}
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-3 border-t border-white/10">
-          <div className="flex items-center space-x-1 text-slate-400">
+        <div className="flex items-center justify-between pt-3 border-t border-line">
+          <div className="flex items-center space-x-1 text-muted">
             <Clock className="w-3 h-3" />
             <span className="text-xs">{formatRelativeTime(note.updatedAt)}</span>
           </div>
-          
+
           <div className="flex items-center space-x-2">
             {note.isStarred && (
-              <Star className="w-3 h-3 text-yellow-400 fill-current" />
+              <Star className="w-3 h-3 text-amber-500 fill-current" />
             )}
             {note.isPinned && (
-              <Pin className="w-3 h-3 text-yellow-400 fill-current" />
+              <Pin className="w-3 h-3 text-amber-500 fill-current" />
             )}
           </div>
         </div>
@@ -690,12 +686,12 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
   useEffect(() => {
     const loadNotes = async () => {
       if (!user) return;
-      
+
       try {
         setLoading(true);
         const response = await notesAPI.getNotes(searchQuery);
         const notesData = response.notes || [];
-        
+
         // Transform backend notes to frontend format
         const transformedNotes = notesData.map((note: { id: string; title: string; content: string; tags: string[]; isPinned: boolean; isStarred: boolean; color: string; createdAt: string; updatedAt: string; userId?: string; projectId?: string }) => ({
           id: note.id,
@@ -710,7 +706,7 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
           userId: note.userId,
           projectId: note.projectId
         }));
-        
+
         setNotes(transformedNotes);
       } catch (error) {
         console.error('Failed to load notes:', error);
@@ -773,10 +769,10 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
     if (!note) return;
 
     const updatedNote = { ...note, isPinned: !note.isPinned };
-    
+
     // Optimistically update UI
     setNotes(notes.map(n => n.id === id ? updatedNote : n));
-    
+
     try {
       await notesAPI.updateNote(id, {
         title: note.title,
@@ -797,10 +793,10 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
     if (!note) return;
 
     const updatedNote = { ...note, isStarred: !note.isStarred };
-    
+
     // Optimistically update UI
     setNotes(notes.map(n => n.id === id ? updatedNote : n));
-    
+
     try {
       await notesAPI.updateNote(id, {
         title: note.title,
@@ -835,13 +831,13 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
         isPinned: editingNote.isPinned,
         isStarred: editingNote.isStarred
       });
-      
+
       const updatedNote = {
         ...editingNote,
         ...noteData,
         updatedAt: new Date()
       };
-      
+
       setNotes(notes.map(n => n.id === editingNote.id ? updatedNote : n));
       setShowEditModal(false);
       setEditingNote(null);
@@ -854,21 +850,21 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
 
   const filteredNotes = notes
     .filter(note => {
-      const matchesSearch = searchQuery === '' || 
+      const matchesSearch = searchQuery === '' ||
         note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         note.content.toLowerCase().includes(searchQuery.toLowerCase()) ||
         note.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()));
-      
-      const matchesTags = selectedTags.length === 0 || 
+
+      const matchesTags = selectedTags.length === 0 ||
         selectedTags.every(tag => note.tags.includes(tag));
-      
+
       return matchesSearch && matchesTags;
     })
     .sort((a, b) => {
       // Pinned notes always come first
       if (a.isPinned && !b.isPinned) return -1;
       if (!a.isPinned && b.isPinned) return 1;
-      
+
       switch (sortBy) {
         case 'updated':
           return b.updatedAt.getTime() - a.updatedAt.getTime();
@@ -886,28 +882,26 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
   // Show login prompt if not authenticated
   if (!user) {
     return (
-      <div className={`min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 relative ${josefinSans.className}`}>
-        <BackgroundAnimation />
-        
+      <div className="min-h-screen bg-bg relative">
         <div className="relative z-10">
           <div className="flex items-center justify-between p-6">
-            <h1 className="text-2xl font-light text-white">Quick Notes</h1>
+            <h1 className="text-2xl font-heading font-bold text-ink">Quick Notes</h1>
             {onBack && (
               <button
                 onClick={onBack}
-                className="flex items-center gap-2 bg-slate-800/50 backdrop-blur-sm border border-slate-700/50 text-white px-4 py-2 rounded-lg hover:bg-slate-700/50"
+                className="flex items-center gap-2 border border-line text-ink px-4 py-2 rounded-btn hover:bg-surface duration transition-colors ease-smooth"
               >
                 <ArrowLeft className="w-4 h-4" />
                 Back
               </button>
             )}
           </div>
-          
+
           <div className="max-w-md mx-auto mt-20 p-6">
-            <div className="bg-slate-900/60 backdrop-blur-xl p-8 rounded-2xl border border-slate-700/50 text-center">
-              <Edit3 className="w-16 h-16 text-cyan-400 mx-auto mb-4" />
-              <h2 className="text-xl font-light text-white mb-4">Quick Notes</h2>
-              <p className="text-gray-300 mb-6 leading-relaxed">
+            <div className="bg-surface p-8 rounded-card border border-line shadow-card text-center">
+              <Edit3 className="w-16 h-16 text-cta mx-auto mb-4" />
+              <h2 className="text-xl font-heading font-bold text-ink mb-4">Quick Notes</h2>
+              <p className="text-muted mb-6 leading-relaxed text-sm">
                 Sign in to capture ideas instantly, organize with tags, and never lose important thoughts again.
               </p>
               <button
@@ -921,7 +915,7 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
                     }
                   }, 100);
                 }}
-                className="bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-6 py-3 rounded-lg font-light hover:from-cyan-600 hover:to-blue-700 transition-all duration-200"
+                className="rounded-btn bg-cta text-white px-6 py-3 font-semibold hover:opacity-90 transition-opacity duration-150"
               >
                 Sign In to Take Notes
               </button>
@@ -933,61 +927,59 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
   }
 
   return (
-    <div className={`min-h-screen bg-slate-900 relative overflow-hidden ${josefinSans.className}`}>
-      <BackgroundAnimation />
-      
+    <div className="min-h-screen bg-bg relative">
       {/* Header */}
-      <div className="relative z-10 border-b border-slate-700/30 bg-black/90 backdrop-blur-xl">
+      <div className="relative z-10 border-b border-line bg-surface">
         <div className="max-w-7xl mx-auto px-4 py-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               {onBack && (
-                <motion.button 
+                <motion.button
                   whileHover={{ x: -2 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={onBack}
-                  className="flex items-center gap-2 text-slate-400 hover:text-white transition-all text-xs font-light group"
+                  className="flex items-center gap-2 text-muted hover:text-ink transition-colors text-xs font-medium group"
                 >
-                  <ArrowLeft className="w-3.5 h-3.5 group-hover:text-cyan-400 transition-colors" />
+                  <ArrowLeft className="w-3.5 h-3.5 group-hover:text-cta transition-colors" />
                   <span>Back</span>
                 </motion.button>
               )}
-              
-              <div className="h-4 w-px bg-slate-600/50" />
-              
+
+              <div className="h-4 w-px bg-line" />
+
               <div className="flex items-center space-x-3">
                 <div>
-                  <h1 className="text-lg font-light text-white">Quick Notes</h1>
+                  <h1 className="text-lg font-heading font-bold text-ink">Quick Notes</h1>
                   <div className="flex items-center space-x-3 text-xs">
-                    <span className="text-slate-400 font-light">Capture & Organize</span>
-                    <div className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse"></div>
-                    <span className="text-cyan-400 font-light">{notes.length} Notes</span>
+                    <span className="text-muted">Capture & Organize</span>
+                    <div className="w-1.5 h-1.5 rounded-full bg-cta animate-pulse"></div>
+                    <span className="text-cta font-medium">{notes.length} Notes</span>
                   </div>
                 </div>
               </div>
             </div>
-            
+
             <div className="flex items-center space-x-3">
               {/* Search */}
               <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                <Search className="absolute left-2.5 top-1/2 transform -translate-y-1/2 w-3.5 h-3.5 text-muted" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 bg-slate-800/50 border border-slate-600/40 rounded-md text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20 text-xs w-48 font-light"
+                  className="pl-8 pr-3 py-1.5 bg-bg border border-line rounded-md text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent text-xs w-48"
                   placeholder="Search notes..."
                 />
               </div>
-              
+
               {/* View Mode Toggle */}
-              <div className="flex items-center bg-slate-800/40 rounded-md p-0.5">
+              <div className="flex items-center bg-bg border border-line rounded-md p-0.5">
                 <button
                   onClick={() => setViewMode('grid')}
                   className={`p-1.5 rounded-sm transition-all ${
-                    viewMode === 'grid' 
-                      ? 'bg-cyan-500/20 text-cyan-300' 
-                      : 'text-slate-400 hover:text-white'
+                    viewMode === 'grid'
+                      ? 'bg-cta/15 text-cta'
+                      : 'text-muted hover:text-ink'
                   }`}
                 >
                   <Grid3X3 className="w-3.5 h-3.5" />
@@ -995,35 +987,35 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
                 <button
                   onClick={() => setViewMode('list')}
                   className={`p-1.5 rounded-sm transition-all ${
-                    viewMode === 'list' 
-                      ? 'bg-cyan-500/20 text-cyan-300' 
-                      : 'text-slate-400 hover:text-white'
+                    viewMode === 'list'
+                      ? 'bg-cta/15 text-cta'
+                      : 'text-muted hover:text-ink'
                   }`}
                 >
                   <List className="w-3.5 h-3.5" />
                 </button>
               </div>
-              
+
               {/* Filters */}
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setShowFilters(!showFilters)}
-                className={`p-2.5 rounded-xl transition-all ${
+                className={`p-2.5 rounded-btn transition-all ${
                   showFilters || selectedTags.length > 0
-                    ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30' 
-                    : 'bg-slate-700/50 hover:bg-slate-600/50 text-slate-300 hover:text-white'
+                    ? 'bg-cta/15 text-cta border border-cta/30'
+                    : 'border border-line text-muted hover:text-ink hover:bg-bg'
                 }`}
               >
                 <Filter className="w-4 h-4" />
               </motion.button>
-              
+
               {/* Create Note */}
               <motion.button
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setShowCreateModal(true)}
-                className="px-4 py-2.5 bg-gradient-to-r from-green-500 to-cyan-600 hover:from-green-400 hover:to-cyan-500 text-white rounded-xl transition-all font-light flex items-center space-x-2 shadow-lg hover:shadow-green-500/25"
+                className="px-4 py-2.5 rounded-btn bg-cta text-white transition-opacity hover:opacity-90 font-semibold flex items-center space-x-2"
               >
                 <Plus className="w-4 h-4" />
                 <span>New Note</span>
@@ -1036,16 +1028,16 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
       {/* Filter Bar */}
       <AnimatePresence>
         {showFilters && (
-          <motion.div 
+          <motion.div
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="relative z-10 border-b border-slate-700/30 bg-black/85 backdrop-blur-xl overflow-hidden"
+            className="relative z-10 border-b border-line bg-surface overflow-hidden"
           >
             <div className="max-w-7xl mx-auto px-4 py-2">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-4">
-                  <span className="text-xs text-slate-400 font-light">Tags:</span>
+                  <span className="text-xs text-muted">Tags:</span>
                   <div className="flex items-center flex-wrap gap-2">
                     {allTags.slice(0, 8).map((tag) => (
                       <motion.button
@@ -1053,14 +1045,14 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
                         whileHover={{ scale: 1.05 }}
                         whileTap={{ scale: 0.95 }}
                         onClick={() => setSelectedTags(
-                          selectedTags.includes(tag) 
+                          selectedTags.includes(tag)
                             ? selectedTags.filter(t => t !== tag)
                             : [...selectedTags, tag]
                         )}
-                        className={`px-3 py-1.5 text-xs font-light rounded-lg border transition-all ${
+                        className={`px-3 py-1.5 text-xs font-medium rounded-btn border transition-all ${
                           selectedTags.includes(tag)
-                            ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30'
-                            : 'bg-slate-700/30 hover:bg-slate-600/40 text-slate-300 hover:text-white border-slate-600/30'
+                            ? 'bg-cta/15 text-cta border-cta/30'
+                            : 'bg-bg hover:bg-surface text-muted hover:text-ink border-line'
                         }`}
                       >
                         #{tag}
@@ -1068,13 +1060,13 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
                     ))}
                   </div>
                 </div>
-                
+
                 <div className="flex items-center space-x-4">
-                  <span className="text-sm text-slate-400">Sort by:</span>
+                  <span className="text-sm text-muted">Sort by:</span>
                   <select
                     value={sortBy}
                     onChange={(e) => setSortBy(e.target.value as any)}
-                    className="px-3 py-1.5 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white text-sm focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20">
+                    className="px-3 py-1.5 bg-bg border border-line rounded-btn text-ink text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                     <option value="updated">Last Updated</option>
                     <option value="created">Date Created</option>
                     <option value="title">Title</option>
@@ -1090,14 +1082,14 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
       <div className="relative z-10 p-6">
         <AnimatePresence>
           {filteredNotes.length === 0 ? (
-            <motion.div 
+            <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               className="text-center py-20"
             >
-              <StickyNote className="w-12 h-12 mb-4 mx-auto opacity-30" />
-              <h3 className="text-xl font-light text-white mb-2">No notes found</h3>
-              <p className="text-slate-400 mb-6">
+              <StickyNote className="w-12 h-12 mb-4 mx-auto text-muted opacity-50" />
+              <h3 className="text-xl font-heading font-bold text-ink mb-2">No notes found</h3>
+              <p className="text-muted mb-6">
                 {searchQuery || selectedTags.length > 0
                   ? 'Try adjusting your search or filters'
                   : 'Create your first note to get started'
@@ -1107,7 +1099,7 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
                 onClick={() => setShowCreateModal(true)}
-                className="px-6 py-3 bg-gradient-to-r from-green-500 to-cyan-600 hover:from-green-400 hover:to-cyan-500 text-white rounded-xl transition-all font-light inline-flex items-center space-x-2"
+                className="px-6 py-3 rounded-btn bg-cta text-white hover:opacity-90 transition-opacity font-semibold inline-flex items-center space-x-2"
               >
                 <Plus className="w-4 h-4" />
                 <span>Create Your First Note</span>
@@ -1115,8 +1107,8 @@ export default function QuickNotes({ onBack }: QuickNotesProps) {
             </motion.div>
           ) : (
             <div className={`grid gap-6 ${
-              viewMode === 'grid' 
-                ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4' 
+              viewMode === 'grid'
+                ? 'grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4'
                 : 'grid-cols-1 max-w-4xl mx-auto'
             }`}>
               <AnimatePresence>

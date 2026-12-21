@@ -1,14 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Josefin_Sans } from 'next/font/google';
 import { ArrowLeft, Bell, UserPlus, Zap, CheckCircle2, Clock, User, Check, CheckCheck } from 'lucide-react';
-import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import InvitationAccept from '@/components/team/invitationaccept';
 import { notificationsAPI } from '@/lib/api';
 import { useAuth } from '@/contexts/authcontext';
-
-const josefinSans = Josefin_Sans({ subsets: ['latin'] });
 
 interface NotificationsPageProps {
   onBack?: () => void;
@@ -26,7 +22,7 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
   // Fetch notifications
   const fetchNotifications = async () => {
     if (!user) return;
-    
+
     setLoading(true);
     try {
       const response = await notificationsAPI.getNotifications(false, 50);
@@ -47,7 +43,7 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
     const now = new Date();
     const date = new Date(dateStr);
     const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60));
-    
+
     if (diffInMinutes < 1) return 'Just now';
     if (diffInMinutes < 60) return `${diffInMinutes} minutes ago`;
     const diffInHours = Math.floor(diffInMinutes / 60);
@@ -58,30 +54,30 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
 
   const getNotificationIcon = (type: string) => {
     switch (type) {
-      case 'TEAM_INVITE': return <UserPlus className="w-5 h-5 text-blue-400" />;
-      case 'AI_INSIGHT': return <Zap className="w-5 h-5 text-purple-400" />;
-      case 'TASK_COMPLETED': return <CheckCircle2 className="w-5 h-5 text-green-400" />;
-      case 'TASK_ASSIGNED': return <User className="w-5 h-5 text-orange-400" />;
-      case 'SESSION_COMPLETED': return <Clock className="w-5 h-5 text-yellow-400" />;
-      default: return <Bell className="w-5 h-5 text-blue-400" />;
+      case 'TEAM_INVITE': return <UserPlus className="w-5 h-5 text-cta" />;
+      case 'AI_INSIGHT': return <Zap className="w-5 h-5 text-[#6b5ca8]" />;
+      case 'TASK_COMPLETED': return <CheckCircle2 className="w-5 h-5 text-emerald-600" />;
+      case 'TASK_ASSIGNED': return <User className="w-5 h-5 text-orange-600" />;
+      case 'SESSION_COMPLETED': return <Clock className="w-5 h-5 text-amber-600" />;
+      default: return <Bell className="w-5 h-5 text-cta" />;
     }
   };
 
   const getNotificationBgColor = (type: string) => {
     switch (type) {
-      case 'TEAM_INVITE': return 'bg-blue-500/10 border-blue-500/20';
-      case 'AI_INSIGHT': return 'bg-purple-500/10 border-purple-500/20';
-      case 'TASK_COMPLETED': return 'bg-green-500/10 border-green-500/20';
+      case 'TEAM_INVITE': return 'bg-cta/10 border-cta/20';
+      case 'AI_INSIGHT': return 'bg-pastel-lavender/60 border-[rgba(107,92,168,0.2)]';
+      case 'TASK_COMPLETED': return 'bg-emerald-500/10 border-emerald-500/20';
       case 'TASK_ASSIGNED': return 'bg-orange-500/10 border-orange-500/20';
-      case 'SESSION_COMPLETED': return 'bg-yellow-500/10 border-yellow-500/20';
-      default: return 'bg-slate-500/10 border-slate-500/20';
+      case 'SESSION_COMPLETED': return 'bg-amber-500/10 border-amber-500/20';
+      default: return 'bg-bg border-line';
     }
   };
 
   const markAsRead = async (notificationId: string) => {
     try {
       await notificationsAPI.markAsRead(notificationId);
-      setNotifications(prev => 
+      setNotifications(prev =>
         prev.map(n => n.id === notificationId ? { ...n, isRead: true } : n)
       );
     } catch (error) {
@@ -102,7 +98,7 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
     // Mark as read and remove from list
     await markAsRead(notification.id);
     setNotifications(prev => prev.filter(n => n.id !== notification.id));
-    
+
     // Show invitation accept page
     // Backend stores token under data.token
     setSelectedInviteToken(notification.data?.token || notification.id);
@@ -127,7 +123,7 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
   // Show invitation accept page if needed
   if (showInviteAccept && selectedInviteToken) {
     return (
-      <InvitationAccept 
+      <InvitationAccept
         invitationToken={selectedInviteToken}
         onBack={handleBackFromInvite}
         onNavigate={onNavigate}
@@ -136,31 +132,29 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
   }
 
   return (
-    <div className={`relative min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 overflow-hidden ${josefinSans.className}`}>
-      <BackgroundAnimation />
-      
+    <div className="relative min-h-screen bg-bg overflow-hidden">
       <div className="relative z-10 min-h-screen">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-slate-700/30">
+        <div className="flex items-center justify-between p-6 border-b border-line bg-surface">
           <div className="flex items-center gap-4">
-            <button 
+            <button
               onClick={onBack}
-              className="p-2 hover:bg-slate-800/50 rounded-lg transition-colors text-white"
+              className="p-2 hover:bg-bg rounded-btn transition-colors text-ink"
             >
               <ArrowLeft className="w-5 h-5" />
             </button>
             <div>
-              <h1 className="text-2xl font-bold text-white">Notifications</h1>
-              <p className="text-slate-400 text-sm">
+              <h1 className="text-2xl font-heading font-bold text-ink">Notifications</h1>
+              <p className="text-muted text-sm">
                 {unreadCount} unread • {notifications.length} total
               </p>
             </div>
           </div>
-          
+
           {unreadCount > 0 && (
             <button
               onClick={markAllAsRead}
-              className="flex items-center gap-2 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium transition-colors"
+              className="flex items-center gap-2 px-3 py-2 bg-cta hover:opacity-90 text-white rounded-btn text-sm font-medium transition-opacity"
             >
               <CheckCheck className="w-4 h-4" />
               Mark All Read
@@ -175,10 +169,10 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
               <button
                 key={filterType}
                 onClick={() => setFilter(filterType)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                className={`px-4 py-2 rounded-btn text-sm font-medium transition-colors ${
                   filter === filterType
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-slate-800/50 text-slate-400 hover:text-white hover:bg-slate-700/50'
+                    ? 'bg-cta text-white'
+                    : 'bg-surface border border-line text-muted hover:text-ink hover:bg-bg'
                 }`}
               >
                 {filterType.charAt(0).toUpperCase() + filterType.slice(1)}
@@ -194,17 +188,17 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
           {/* Notifications List */}
           {loading ? (
             <div className="flex items-center justify-center py-12">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400"></div>
-              <span className="ml-3 text-slate-400">Loading notifications...</span>
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cta"></div>
+              <span className="ml-3 text-muted">Loading notifications...</span>
             </div>
           ) : filteredNotifications.length === 0 ? (
             <div className="text-center py-12">
-              <Bell className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-              <h3 className="text-slate-300 text-lg font-medium mb-2">
-                {filter === 'unread' ? 'No unread notifications' : 
+              <Bell className="w-16 h-16 text-muted mx-auto mb-4 opacity-50" />
+              <h3 className="text-ink text-lg font-medium mb-2">
+                {filter === 'unread' ? 'No unread notifications' :
                  filter === 'read' ? 'No read notifications' : 'No notifications'}
               </h3>
-              <p className="text-slate-500">
+              <p className="text-muted">
                 {filter === 'unread' ? "You're all caught up!" : 'Notifications will appear here'}
               </p>
             </div>
@@ -218,13 +212,13 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
                       handleInviteClick(notification);
                     }
                   }}
-                  className={`p-4 rounded-lg border transition-all ${
-                    notification.type === 'TEAM_INVITE' && !notification.isRead 
-                      ? 'cursor-pointer hover:bg-slate-800/50 hover:border-cyan-400/30' 
-                      : 'hover:bg-slate-800/30'
+                  className={`p-4 rounded-card border transition-all ${
+                    notification.type === 'TEAM_INVITE' && !notification.isRead
+                      ? 'cursor-pointer hover:bg-bg'
+                      : 'hover:bg-bg'
                   } ${
                     getNotificationBgColor(notification.type)
-                  } ${!notification.isRead ? 'ring-2 ring-blue-500/20' : ''}`}
+                  } ${!notification.isRead ? 'ring-2 ring-cta/20' : ''}`}
                 >
                   <div className="flex items-start gap-4">
                     <div className="mt-1">
@@ -233,16 +227,16 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
                     <div className="flex-1">
                       <div className="flex items-start justify-between">
                         <div>
-                          <h4 className="text-white font-medium flex items-center gap-2">
+                          <h4 className="text-ink font-medium flex items-center gap-2">
                             {notification.title}
                             {notification.type === 'AI_INSIGHT' && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-purple-500/15 text-purple-300 border border-purple-500/30" title="AI Insight" aria-label="AI Insight">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-pastel-lavender/60 text-[#6b5ca8] border border-[rgba(107,92,168,0.3)]" title="AI Insight" aria-label="AI Insight">
                                 <Zap className="w-3 h-3" /> AI
                               </span>
                             )}
                           </h4>
-                          <p className="text-slate-300 text-sm mt-1">{notification.message}</p>
-                          <p className="text-slate-500 text-xs mt-2">
+                          <p className="text-muted text-sm mt-1">{notification.message}</p>
+                          <p className="text-muted text-xs mt-2 opacity-70">
                             {formatTimeAgo(notification.createdAt)}
                           </p>
                         </div>
@@ -250,29 +244,29 @@ export default function NotificationsPage({ onBack, onNavigate }: NotificationsP
                           {!notification.isRead && (
                             <button
                               onClick={() => markAsRead(notification.id)}
-                              className="p-1 text-slate-400 hover:text-blue-400 transition-colors"
+                              className="p-1 text-muted hover:text-cta transition-colors"
                               title="Mark as read"
                             >
                               <Check className="w-4 h-4" />
                             </button>
                           )}
                           {!notification.isRead && (
-                            <div className="w-2 h-2 bg-blue-400 rounded-full flex-shrink-0"></div>
+                            <div className="w-2 h-2 bg-cta rounded-full flex-shrink-0"></div>
                           )}
                         </div>
                       </div>
-                      
+
                       {/* Visual indicator for clickable notifications */}
                       {notification.type === 'TEAM_INVITE' && !notification.isRead && (
-                        <div className="flex items-center gap-2 mt-3 text-cyan-400 text-sm">
-                          <div className="w-2 h-2 bg-cyan-400 rounded-full animate-pulse"></div>
+                        <div className="flex items-center gap-2 mt-3 text-cta text-sm">
+                          <div className="w-2 h-2 bg-cta rounded-full animate-pulse"></div>
                           Click to view invitation
                         </div>
                       )}
                       {notification.type === 'AI_INSIGHT' && (
-                        <button 
+                        <button
                           onClick={() => onNavigate?.('ai')}
-                          className="text-purple-400 hover:text-purple-300 text-xs mt-2 underline"
+                          className="text-[#6b5ca8] hover:opacity-80 text-xs mt-2 underline"
                         >
                           View AI suggestions
                         </button>

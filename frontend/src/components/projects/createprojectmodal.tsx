@@ -175,7 +175,7 @@ export default function CreateProjectModal({ isOpen, onClose, onProjectCreated }
               <button
                 type="submit"
                 disabled={loading || !projectName.trim() || !projectKey.trim()}
-                className="flex-1 px-4 py-2.5 rounded-btn bg-ink text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="flex-1 px-4 py-2.5 rounded-btn bg-cta text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center gap-2"
               >
                 {loading ? (
                   <>

@@ -2,14 +2,10 @@
 
 import { useState, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ArrowLeft, User, Lock, Bell, Palette, Globe, Trash2, Upload, Camera, Save, X, Eye, EyeOff, Settings } from 'lucide-react';
-import { Josefin_Sans } from 'next/font/google';
+import { ArrowLeft, User, Lock, Bell, Palette, Globe, Trash2, Upload, Camera, Save, Eye, EyeOff, Settings } from 'lucide-react';
 import { useAuth } from '@/contexts/authcontext';
-import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import { userAPI } from '@/lib/api';
 import { useNotifications } from '@/contexts/notificationcontext';
-
-const josefinSans = Josefin_Sans({ subsets: ['latin'] });
 
 interface UserSettingsProps {
   onBack?: () => void;
@@ -30,7 +26,7 @@ interface PasswordData {
 }
 
 const AVATAR_COLORS = [
-  '#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6', 
+  '#3B82F6', '#EF4444', '#10B981', '#F59E0B', '#8B5CF6',
   '#06B6D4', '#F97316', '#84CC16', '#EC4899', '#6B7280'
 ];
 
@@ -67,13 +63,13 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         notifyError('File Too Large', 'Please select a file under 2MB', { variant: 'center', duration: 2500 });
         return;
       }
-      
+
       // Check file type
       if (!file.type.startsWith('image/')) {
         notifyError('Invalid File', 'Please select an image file', { variant: 'center', duration: 2500 });
         return;
       }
-      
+
       const reader = new FileReader();
       reader.onload = (e) => {
         setProfileData(prev => ({ ...prev, avatar: e.target?.result as string }));
@@ -92,9 +88,9 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         email: profileData.email,
         avatar: profileData.avatar
       });
-      
+
       notifySuccess('Profile Updated', 'Your profile was saved.', { variant: 'center', duration: 2200 });
-      
+
       // Force page reload to update navbar with new user info
       window.location.reload();
     } catch (error: any) {
@@ -122,7 +118,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         currentPassword: passwordData.currentPassword,
         newPassword: passwordData.newPassword
       });
-      
+
       notifySuccess('Password Updated', 'Your password was changed.', { variant: 'center', duration: 2200 });
       setPasswordData({ currentPassword: '', newPassword: '', confirmPassword: '' });
     } catch (error: any) {
@@ -147,15 +143,14 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
 
   if (!user) {
     return (
-      <div className={`min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 relative ${josefinSans.className}`}>
-        <BackgroundAnimation />
+      <div className="min-h-screen bg-bg relative">
         <div className="relative z-10 flex items-center justify-center min-h-screen">
           <div className="text-center">
-            <h1 className="text-2xl font-light text-white mb-4">Access Denied</h1>
-            <p className="text-slate-400 mb-6">Please sign in to access your settings.</p>
+            <h1 className="text-2xl font-heading font-bold text-ink mb-4">Access Denied</h1>
+            <p className="text-muted mb-6">Please sign in to access your settings.</p>
             <button
               onClick={onBack}
-              className="bg-gradient-to-r from-cyan-500 to-blue-600 text-white px-6 py-3 rounded-lg font-light hover:from-cyan-600 hover:to-blue-700 transition-all duration-200"
+              className="rounded-btn bg-cta text-white px-6 py-3 font-semibold hover:opacity-90 transition-opacity duration-150"
             >
               Go Back
             </button>
@@ -166,38 +161,36 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
   }
 
   return (
-    <div className={`min-h-screen bg-slate-900 relative overflow-hidden ${josefinSans.className}`}>
-      <BackgroundAnimation />
-      
+    <div className="min-h-screen bg-bg relative">
       {/* Header */}
-      <div className="relative z-10 border-b border-slate-700/30 bg-black/90 backdrop-blur-xl">
+      <div className="relative z-10 border-b border-line bg-surface">
         <div className="max-w-7xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-4">
               {onBack && (
-                <motion.button 
+                <motion.button
                   whileHover={{ x: -2 }}
                   whileTap={{ scale: 0.95 }}
                   onClick={onBack}
-                  className="flex items-center gap-2 text-slate-400 hover:text-white transition-all text-sm font-light group"
+                  className="flex items-center gap-2 text-muted hover:text-ink transition-colors text-sm font-medium group"
                 >
-                  <ArrowLeft className="w-4 h-4 group-hover:text-cyan-400 transition-colors" />
+                  <ArrowLeft className="w-4 h-4 group-hover:text-cta transition-colors" />
                   <span>Back</span>
                 </motion.button>
               )}
-              
-              <div className="h-6 w-px bg-slate-600/50" />
-              
+
+              <div className="h-6 w-px bg-line" />
+
               <div>
-                <h1 className="text-xl font-light text-white">Account Settings</h1>
-                <p className="text-slate-400 text-sm">Manage your profile and preferences</p>
+                <h1 className="text-xl font-heading font-bold text-ink">Account Settings</h1>
+                <p className="text-muted text-sm">Manage your profile and preferences</p>
               </div>
             </div>
-            
+
             <div className="flex items-center space-x-4">
               <button
                 onClick={logout}
-                className="px-4 py-2 bg-red-600/20 hover:bg-red-600/30 text-red-400 border border-red-600/30 rounded-lg transition-all font-light"
+                className="px-4 py-2 bg-red-500/10 hover:bg-red-500/15 text-red-600 border border-red-500/30 rounded-btn transition-colors font-medium"
               >
                 Sign Out
               </button>
@@ -210,7 +203,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           {/* Sidebar Navigation */}
           <div className="lg:col-span-1">
-            <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-xl p-1">
+            <div className="bg-surface border border-line rounded-card shadow-card p-1">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -218,14 +211,14 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                     key={tab.id}
                     whileHover={{ x: 2 }}
                     onClick={() => setActiveTab(tab.id as any)}
-                    className={`w-full flex items-center space-x-3 px-4 py-3 text-left rounded-lg transition-all ${
-                      activeTab === tab.id 
-                        ? 'bg-cyan-500/20 text-cyan-300 border-l-2 border-cyan-400' 
-                        : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                    className={`w-full flex items-center space-x-3 px-4 py-3 text-left rounded-btn transition-all ${
+                      activeTab === tab.id
+                        ? 'bg-cta/15 text-cta border-l-2 border-cta'
+                        : 'text-muted hover:text-ink hover:bg-bg'
                     }`}
                   >
                     <Icon className="w-4 h-4" />
-                    <span className="font-light">{tab.label}</span>
+                    <span className="font-medium">{tab.label}</span>
                   </motion.button>
                 );
               })}
@@ -234,7 +227,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
 
           {/* Main Content */}
           <div className="lg:col-span-3">
-            <div className="bg-slate-800/40 backdrop-blur-xl border border-slate-700/50 rounded-xl p-8">
+            <div className="bg-surface border border-line rounded-card shadow-card p-8">
               <AnimatePresence mode="wait">
                 {activeTab === 'profile' && (
                   <motion.div
@@ -245,22 +238,22 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                   >
                     <div className="space-y-8">
                       <div>
-                        <h2 className="text-2xl font-light text-white mb-2">Profile Information</h2>
-                        <p className="text-slate-400">Update your personal information and profile picture.</p>
+                        <h2 className="text-2xl font-heading font-bold text-ink mb-2">Profile Information</h2>
+                        <p className="text-muted">Update your personal information and profile picture.</p>
                       </div>
 
                       {/* Avatar Section */}
                       <div className="flex items-center space-x-6">
                         <div className="relative">
                           {profileData.avatar ? (
-                            <img 
-                              src={profileData.avatar} 
-                              alt="Profile" 
-                              className="w-20 h-20 rounded-full object-cover border-2 border-slate-600"
+                            <img
+                              src={profileData.avatar}
+                              alt="Profile"
+                              className="w-20 h-20 rounded-full object-cover border-2 border-line"
                             />
                           ) : (
-                            <div 
-                              className="w-20 h-20 rounded-full flex items-center justify-center text-white font-semibold text-xl border-2 border-slate-600"
+                            <div
+                              className="w-20 h-20 rounded-full flex items-center justify-center text-white font-semibold text-xl border-2 border-line"
                               style={{ backgroundColor: avatarColor }}
                             >
                               {generateInitials(profileData.firstName, profileData.lastName)}
@@ -268,7 +261,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                           )}
                           <button
                             onClick={handleAvatarUpload}
-                            className="absolute -bottom-1 -right-1 bg-cyan-500 hover:bg-cyan-600 text-white p-2 rounded-full transition-colors"
+                            className="absolute -bottom-1 -right-1 bg-cta hover:opacity-90 text-white p-2 rounded-full transition-opacity"
                           >
                             <Camera className="w-3 h-3" />
                           </button>
@@ -276,12 +269,12 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                         <div>
                           <button
                             onClick={handleAvatarUpload}
-                            className="bg-slate-700/50 hover:bg-slate-600/50 text-white px-4 py-2 rounded-lg transition-all font-light flex items-center space-x-2"
+                            className="border border-line hover:bg-bg text-ink px-4 py-2 rounded-btn transition-colors font-medium flex items-center space-x-2"
                           >
                             <Upload className="w-4 h-4" />
                             <span>Change Avatar</span>
                           </button>
-                          <p className="text-slate-400 text-sm mt-2">JPG, PNG up to 2MB</p>
+                          <p className="text-muted text-sm mt-2">JPG, PNG up to 2MB</p>
                         </div>
                         <input
                           ref={fileInputRef}
@@ -294,15 +287,15 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
 
                       {/* Avatar Colors */}
                       <div>
-                        <label className="block text-sm font-light text-slate-300 mb-3">Avatar Color</label>
+                        <label className="block text-sm font-medium text-muted mb-3">Avatar Color</label>
                         <div className="flex space-x-2">
                           {AVATAR_COLORS.map((color) => (
                             <button
                               key={color}
                               onClick={() => setAvatarColor(color)}
                               className={`w-8 h-8 rounded-full border-2 transition-all ${
-                                avatarColor === color 
-                                  ? 'border-white scale-110' 
+                                avatarColor === color
+                                  ? 'border-cta scale-110'
                                   : 'border-transparent hover:scale-105'
                               }`}
                               style={{ backgroundColor: color }}
@@ -314,39 +307,39 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                       {/* Form Fields */}
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                         <div>
-                          <label className="block text-sm font-light text-slate-300 mb-2">First Name</label>
+                          <label className="block text-sm font-medium text-muted mb-2">First Name</label>
                           <input
                             type="text"
                             value={profileData.firstName}
                             onChange={(e) => setProfileData(prev => ({ ...prev, firstName: e.target.value }))}
-                            className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+                            className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-light text-slate-300 mb-2">Last Name</label>
+                          <label className="block text-sm font-medium text-muted mb-2">Last Name</label>
                           <input
                             type="text"
                             value={profileData.lastName}
                             onChange={(e) => setProfileData(prev => ({ ...prev, lastName: e.target.value }))}
-                            className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+                            className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-light text-slate-300 mb-2">Username</label>
+                          <label className="block text-sm font-medium text-muted mb-2">Username</label>
                           <input
                             type="text"
                             value={profileData.username}
                             onChange={(e) => setProfileData(prev => ({ ...prev, username: e.target.value }))}
-                            className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+                            className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-light text-slate-300 mb-2">Email</label>
+                          <label className="block text-sm font-medium text-muted mb-2">Email</label>
                           <input
                             type="email"
                             value={profileData.email}
                             onChange={(e) => setProfileData(prev => ({ ...prev, email: e.target.value }))}
-                            className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+                            className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           />
                         </div>
                       </div>
@@ -355,7 +348,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                         <button
                           onClick={handleProfileSave}
                           disabled={loading}
-                          className="px-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:from-slate-600 disabled:to-slate-600 text-white rounded-lg transition-all font-light flex items-center space-x-2"
+                          className="px-6 py-3 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 text-white transition-opacity font-semibold flex items-center space-x-2"
                         >
                           {loading ? (
                             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -378,48 +371,48 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                   >
                     <div className="space-y-8">
                       <div>
-                        <h2 className="text-2xl font-light text-white mb-2">Security Settings</h2>
-                        <p className="text-slate-400">Manage your password and account security.</p>
+                        <h2 className="text-2xl font-heading font-bold text-ink mb-2">Security Settings</h2>
+                        <p className="text-muted">Manage your password and account security.</p>
                       </div>
 
                       <div className="space-y-6">
                         <div>
-                          <label className="block text-sm font-light text-slate-300 mb-2">Current Password</label>
+                          <label className="block text-sm font-medium text-muted mb-2">Current Password</label>
                           <div className="relative">
                             <input
                               type={showPasswords ? "text" : "password"}
                               value={passwordData.currentPassword}
                               onChange={(e) => setPasswordData(prev => ({ ...prev, currentPassword: e.target.value }))}
-                              className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20 pr-12"
+                              className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent pr-12"
                               placeholder="Enter current password"
                             />
                             <button
                               onClick={() => setShowPasswords(!showPasswords)}
-                              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-slate-400 hover:text-white"
+                              className="absolute right-3 top-1/2 transform -translate-y-1/2 text-muted hover:text-ink"
                             >
                               {showPasswords ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                             </button>
                           </div>
                         </div>
-                        
+
                         <div>
-                          <label className="block text-sm font-light text-slate-300 mb-2">New Password</label>
+                          <label className="block text-sm font-medium text-muted mb-2">New Password</label>
                           <input
                             type={showPasswords ? "text" : "password"}
                             value={passwordData.newPassword}
                             onChange={(e) => setPasswordData(prev => ({ ...prev, newPassword: e.target.value }))}
-                            className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+                            className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             placeholder="Enter new password (min 6 characters)"
                           />
                         </div>
-                        
+
                         <div>
-                          <label className="block text-sm font-light text-slate-300 mb-2">Confirm New Password</label>
+                          <label className="block text-sm font-medium text-muted mb-2">Confirm New Password</label>
                           <input
                             type={showPasswords ? "text" : "password"}
                             value={passwordData.confirmPassword}
                             onChange={(e) => setPasswordData(prev => ({ ...prev, confirmPassword: e.target.value }))}
-                            className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/40 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20"
+                            className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                             placeholder="Confirm new password"
                           />
                         </div>
@@ -429,7 +422,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                         <button
                           onClick={handlePasswordSave}
                           disabled={loading || !passwordData.currentPassword || !passwordData.newPassword || !passwordData.confirmPassword}
-                          className="px-6 py-3 bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 disabled:from-slate-600 disabled:to-slate-600 text-white rounded-lg transition-all font-light flex items-center space-x-2"
+                          className="px-6 py-3 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 text-white transition-opacity font-semibold flex items-center space-x-2"
                         >
                           {loading ? (
                             <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -452,48 +445,48 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                   >
                     <div className="space-y-8">
                       <div>
-                        <h2 className="text-2xl font-light text-white mb-2">Preferences</h2>
-                        <p className="text-slate-400">Customize your experience and notifications.</p>
+                        <h2 className="text-2xl font-heading font-bold text-ink mb-2">Preferences</h2>
+                        <p className="text-muted">Customize your experience and notifications.</p>
                       </div>
 
                       <div className="space-y-6">
-                        <div className="flex items-center justify-between p-4 bg-slate-700/30 rounded-lg border border-slate-600/40">
+                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line">
                           <div className="flex items-center space-x-3">
-                            <Bell className="w-5 h-5 text-slate-400" />
+                            <Bell className="w-5 h-5 text-muted" />
                             <div>
-                              <h3 className="text-white font-light">Email Notifications</h3>
-                              <p className="text-slate-400 text-sm">Receive email updates about your projects</p>
+                              <h3 className="text-ink font-medium">Email Notifications</h3>
+                              <p className="text-muted text-sm">Receive email updates about your projects</p>
                             </div>
                           </div>
                           <label className="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" className="sr-only peer" defaultChecked />
-                            <div className="w-11 h-6 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                            <div className="w-11 h-6 bg-line peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cta"></div>
                           </label>
                         </div>
 
-                        <div className="flex items-center justify-between p-4 bg-slate-700/30 rounded-lg border border-slate-600/40">
+                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line">
                           <div className="flex items-center space-x-3">
-                            <Palette className="w-5 h-5 text-slate-400" />
+                            <Palette className="w-5 h-5 text-muted" />
                             <div>
-                              <h3 className="text-white font-light">Dark Mode</h3>
-                              <p className="text-slate-400 text-sm">Use dark theme (currently enabled)</p>
+                              <h3 className="text-ink font-medium">Dark Mode</h3>
+                              <p className="text-muted text-sm">Use dark theme (currently disabled)</p>
                             </div>
                           </div>
                           <label className="relative inline-flex items-center cursor-pointer">
-                            <input type="checkbox" className="sr-only peer" defaultChecked />
-                            <div className="w-11 h-6 bg-slate-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500"></div>
+                            <input type="checkbox" className="sr-only peer" />
+                            <div className="w-11 h-6 bg-line peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cta"></div>
                           </label>
                         </div>
 
-                        <div className="flex items-center justify-between p-4 bg-slate-700/30 rounded-lg border border-slate-600/40">
+                        <div className="flex items-center justify-between p-4 bg-bg rounded-btn border border-line">
                           <div className="flex items-center space-x-3">
-                            <Globe className="w-5 h-5 text-slate-400" />
+                            <Globe className="w-5 h-5 text-muted" />
                             <div>
-                              <h3 className="text-white font-light">Language</h3>
-                              <p className="text-slate-400 text-sm">Choose your preferred language</p>
+                              <h3 className="text-ink font-medium">Language</h3>
+                              <p className="text-muted text-sm">Choose your preferred language</p>
                             </div>
                           </div>
-                          <select className="bg-slate-700/50 border border-slate-600/40 rounded-lg text-white px-3 py-2 focus:outline-none focus:border-cyan-400/60">
+                          <select className="bg-surface border border-line rounded-btn text-ink px-3 py-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent">
                             <option>English</option>
                             <option>French</option>
                             <option>Spanish</option>
@@ -514,21 +507,21 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                   >
                     <div className="space-y-8">
                       <div>
-                        <h2 className="text-2xl font-light text-white mb-2">Danger Zone</h2>
-                        <p className="text-slate-400">Irreversible actions that affect your account.</p>
+                        <h2 className="text-2xl font-heading font-bold text-ink mb-2">Danger Zone</h2>
+                        <p className="text-muted">Irreversible actions that affect your account.</p>
                       </div>
 
                       <div className="space-y-4">
-                        <div className="p-6 border-2 border-red-600/30 bg-red-600/10 rounded-lg">
+                        <div className="p-6 border-2 border-red-500/30 bg-red-500/5 rounded-card">
                           <div className="flex items-start space-x-4">
-                            <Trash2 className="w-6 h-6 text-red-400 mt-1" />
+                            <Trash2 className="w-6 h-6 text-red-600 mt-1" />
                             <div className="flex-1">
-                              <h3 className="text-red-400 font-light text-lg mb-2">Delete Account</h3>
-                              <p className="text-slate-400 mb-4">
-                                Once you delete your account, there is no going back. This will permanently delete your 
+                              <h3 className="text-red-600 font-semibold text-lg mb-2">Delete Account</h3>
+                              <p className="text-muted mb-4">
+                                Once you delete your account, there is no going back. This will permanently delete your
                                 profile, projects, tasks, and all associated data.
                               </p>
-                              <button className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-all font-light">
+                              <button className="px-4 py-2 bg-red-600 hover:opacity-90 text-white rounded-btn transition-opacity font-semibold">
                                 Delete My Account
                               </button>
                             </div>

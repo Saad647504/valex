@@ -1,14 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Josefin_Sans } from 'next/font/google';
 import { ArrowLeft, Search, FileText, Users, FolderOpen, Clock, Zap } from 'lucide-react';
-import BackgroundAnimation from '@/components/shared/backgroundanimation';
 import { searchAPI, userAPI } from '@/lib/api';
 import UserSearch from './usersearch';
 import TaskSearch from './tasksearch';
-
-const josefinSans = Josefin_Sans({ subsets: ['latin'] });
 
 interface GlobalSearchProps {
   onBack?: () => void;
@@ -41,7 +37,7 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
   // Save search query to recent searches
   const saveRecentSearch = (query: string) => {
     if (query.trim().length < 2) return;
-    
+
     const updated = [query, ...recentSearches.filter(q => q !== query)].slice(0, 5);
     setRecentSearches(updated);
     localStorage.setItem('recent_searches', JSON.stringify(updated));
@@ -85,50 +81,48 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
 
   const getResultIcon = (type: string) => {
     switch (type) {
-      case 'task': return <FileText className="w-4 h-4 text-blue-400" />;
-      case 'project': return <FolderOpen className="w-4 h-4 text-green-400" />;
-      case 'user': return <Users className="w-4 h-4 text-purple-400" />;
-      case 'note': return <Clock className="w-4 h-4 text-yellow-400" />;
-      default: return <Search className="w-4 h-4 text-gray-400" />;
+      case 'task': return <FileText className="w-4 h-4 text-cta" />;
+      case 'project': return <FolderOpen className="w-4 h-4 text-emerald-600" />;
+      case 'user': return <Users className="w-4 h-4 text-[#6b5ca8]" />;
+      case 'note': return <Clock className="w-4 h-4 text-amber-600" />;
+      default: return <Search className="w-4 h-4 text-muted" />;
     }
   };
 
   const getResultBgColor = (type: string) => {
     switch (type) {
-      case 'task': return 'bg-blue-500/10 border-blue-500/20';
-      case 'project': return 'bg-green-500/10 border-green-500/20';
-      case 'user': return 'bg-purple-500/10 border-purple-500/20';
-      case 'note': return 'bg-yellow-500/10 border-yellow-500/20';
-      default: return 'bg-gray-500/10 border-gray-500/20';
+      case 'task': return 'bg-cta/10 border-cta/20';
+      case 'project': return 'bg-emerald-500/10 border-emerald-500/20';
+      case 'user': return 'bg-pastel-lavender/60 border-[rgba(107,92,168,0.2)]';
+      case 'note': return 'bg-amber-500/10 border-amber-500/20';
+      default: return 'bg-bg border-line';
     }
   };
 
   return (
-    <div className={`relative min-h-screen bg-gradient-to-br from-slate-950 via-blue-950 to-slate-950 overflow-hidden ${josefinSans.className}`}>
-      <BackgroundAnimation />
-      
+    <div className="relative min-h-screen bg-bg overflow-hidden">
       <div className="relative z-10 min-h-screen">
         {/* Header */}
-        <div className="flex items-center gap-4 p-6 border-b border-slate-700/30">
-          <button 
+        <div className="flex items-center gap-4 p-6 border-b border-line bg-surface">
+          <button
             onClick={onBack}
-            className="p-2 hover:bg-slate-800/50 rounded-lg transition-colors text-white"
+            className="p-2 hover:bg-bg rounded-btn transition-colors text-ink"
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
-          <h1 className="text-2xl font-bold text-white">Global Search</h1>
+          <h1 className="text-2xl font-heading font-bold text-ink">Global Search</h1>
         </div>
 
         <div className="max-w-4xl mx-auto p-6">
           {/* Search Input */}
           <div className="relative mb-6">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-slate-400" />
+            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-muted" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search tasks, projects, people, and notes..."
-              className="w-full pl-12 pr-4 py-3 bg-slate-800/50 border border-slate-600/50 rounded-lg text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50"
+              className="w-full pl-12 pr-4 py-3 bg-surface border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               autoFocus
             />
           </div>
@@ -139,10 +133,10 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                className={`px-4 py-2 rounded-btn text-sm font-medium transition-colors ${
                   activeTab === tab
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-slate-800/50 text-slate-400 hover:text-white hover:bg-slate-700/50'
+                    ? 'bg-cta text-white'
+                    : 'bg-surface border border-line text-muted hover:text-ink hover:bg-bg'
                 }`}
               >
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
@@ -153,13 +147,13 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
           {/* Recent Searches */}
           {!searchQuery && recentSearches.length > 0 && (
             <div className="mb-6">
-              <h3 className="text-slate-300 font-medium mb-3">Recent Searches</h3>
+              <h3 className="text-ink font-medium mb-3">Recent Searches</h3>
               <div className="flex flex-wrap gap-2">
                 {recentSearches.map((recent, index) => (
                   <button
                     key={index}
                     onClick={() => setSearchQuery(recent)}
-                    className="px-3 py-1 bg-slate-800/50 text-slate-300 rounded-full text-sm hover:bg-slate-700/50 transition-colors"
+                    className="px-3 py-1 bg-surface border border-line text-muted rounded-full text-sm hover:bg-bg hover:text-ink transition-colors"
                   >
                     {recent}
                   </button>
@@ -172,18 +166,18 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
           <div>
             {loading ? (
               <div className="flex items-center justify-center py-12">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-400"></div>
-                <span className="ml-3 text-slate-400">Searching...</span>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-cta"></div>
+                <span className="ml-3 text-muted">Searching...</span>
               </div>
             ) : results.length > 0 ? (
               <div className="space-y-3">
-                <h3 className="text-slate-300 font-medium">
+                <h3 className="text-ink font-medium">
                   {results.length} result{results.length !== 1 ? 's' : ''} found
                 </h3>
                 {results.map((result) => (
                   <div
                     key={result.id}
-                    className={`p-4 rounded-lg border cursor-pointer hover:bg-slate-800/30 transition-colors ${getResultBgColor(result.type)}`}
+                    className={`p-4 rounded-card border cursor-pointer hover:bg-bg transition-colors ${getResultBgColor(result.type)}`}
                   >
                     <div className="flex items-start gap-3">
                       <div className="mt-1">
@@ -191,19 +185,19 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
                       </div>
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
-                          <h4 className="text-white font-medium">{result.title}</h4>
-                          <span className="px-2 py-0.5 bg-slate-700/50 text-slate-300 text-xs rounded capitalize">
+                          <h4 className="text-ink font-medium">{result.title}</h4>
+                          <span className="px-2 py-0.5 bg-surface border border-line text-muted text-xs rounded capitalize">
                             {result.type}
                           </span>
                         </div>
                         {result.description && (
-                          <p className="text-slate-400 text-sm mt-1">{result.description}</p>
+                          <p className="text-muted text-sm mt-1">{result.description}</p>
                         )}
                         {result.subtitle && (
-                          <p className="text-slate-500 text-xs mt-1">{result.subtitle}</p>
+                          <p className="text-muted text-xs mt-1">{result.subtitle}</p>
                         )}
                         {result.projectName && (
-                          <p className="text-blue-400 text-xs mt-1 flex items-center gap-1">
+                          <p className="text-cta text-xs mt-1 flex items-center gap-1">
                             <FolderOpen className="w-3 h-3" />
                             {result.projectName}
                           </p>
@@ -215,15 +209,15 @@ export default function GlobalSearch({ onBack }: GlobalSearchProps) {
               </div>
             ) : searchQuery ? (
               <div className="text-center py-12">
-                <Search className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-                <h3 className="text-slate-300 text-lg font-medium mb-2">No results found</h3>
-                <p className="text-slate-500">Try adjusting your search terms or filters</p>
+                <Search className="w-16 h-16 text-muted mx-auto mb-4 opacity-50" />
+                <h3 className="text-ink text-lg font-medium mb-2">No results found</h3>
+                <p className="text-muted">Try adjusting your search terms or filters</p>
               </div>
             ) : (
               <div className="text-center py-12">
-                <Zap className="w-16 h-16 text-slate-600 mx-auto mb-4" />
-                <h3 className="text-slate-300 text-lg font-medium mb-2">Start searching</h3>
-                <p className="text-slate-500">Find tasks, projects, people, and notes across your workspace</p>
+                <Zap className="w-16 h-16 text-muted mx-auto mb-4 opacity-50" />
+                <h3 className="text-ink text-lg font-medium mb-2">Start searching</h3>
+                <p className="text-muted">Find tasks, projects, people, and notes across your workspace</p>
               </div>
             )}
           </div>

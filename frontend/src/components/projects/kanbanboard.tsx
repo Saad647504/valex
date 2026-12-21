@@ -308,7 +308,7 @@ function CreateTaskModal({ isOpen, onClose, columnId, projectId }: {
               <button
                 onClick={handleSubmit}
                 disabled={loading || (!title.trim() && !description.trim())}
-                className="px-5 py-2 rounded-btn bg-ink text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
+                className="px-5 py-2 rounded-btn bg-cta text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-2"
               >
                 {loading ? (
                   <>
@@ -597,7 +597,7 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
           </p>
           <button
             onClick={() => (onNavigate ? onNavigate('login') : onBack?.())}
-            className="rounded-btn bg-ink px-5 py-2.5 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="rounded-btn bg-cta px-5 py-2.5 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Sign in
           </button>
@@ -813,7 +813,7 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
                     notifyError('Create Failed', error?.body?.error || 'Failed to create project', { variant: 'center', duration: 2600 });
                   }
                 }}
-                className="w-full px-5 py-2.5 rounded-btn bg-ink text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 flex items-center justify-center gap-2"
+                className="w-full px-5 py-2.5 rounded-btn bg-cta text-white text-sm font-semibold duration transition-opacity ease-smooth hover:opacity-90 flex items-center justify-center gap-2"
               >
                 <FolderPlus className="w-4 h-4" />
                 Create sample project

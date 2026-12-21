@@ -97,7 +97,7 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
           </p>
           <button
             onClick={() => onNavigate?.('login')}
-            className="rounded-btn bg-ink px-5 py-2.5 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            className="rounded-btn bg-cta px-5 py-2.5 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Sign in
           </button>
@@ -117,7 +117,7 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
             <GithubBadge />
             <button
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-2 rounded-btn bg-ink px-4 py-2 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="flex items-center gap-2 rounded-btn bg-cta px-4 py-2 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Plus className="w-4 h-4" />
               New project
@@ -145,7 +145,7 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
               <p className="text-muted text-sm mb-6">Create a project to start organizing your work.</p>
               <button
                 onClick={() => setShowCreateModal(true)}
-                className="inline-flex items-center gap-2 rounded-btn bg-ink px-5 py-2.5 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="inline-flex items-center gap-2 rounded-btn bg-cta px-5 py-2.5 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
                 <Plus className="w-4 h-4" />
                 Create your first project

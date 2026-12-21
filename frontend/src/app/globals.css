@@ -4,13 +4,18 @@
 
 :root {
 
-  /* Light warm theme - the app's default theme everywhere except the desk scene */
-  --bg: #f5f0e6;
-  --surface: #fffcf5;
+  /* Light warm theme - the app's default theme everywhere except the desk scene.
+     bg/surface match the landing's bento app-window cream (#F7F3EC) exactly, so
+     the logged-in app reads as the same product as the landing mockups. */
+  --bg: #f7f3ec;
+  --surface: #fffdf8;
   --ink: #1a1a1a;
   --muted: #6b6b6b;
   --line: #e5dfd3;
   --accent: #f6dd84;
+  /* True amber CTA - matches herolaptop/theme.ts THEME.amber, used for primary
+     buttons/pills/progress so the app's calls-to-action match the landing's. */
+  --cta: 217 140 63;
   --pastel-lavender: #e4defa;
   --pastel-yellow: #fdf0c4;
   --pastel-mint: #d9f2e3;

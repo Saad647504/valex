@@ -67,19 +67,19 @@ export default function SignupForm({ onBack, onSwitchToLogin }: SignupFormProps)
   };
 
   return (
-    <div className="min-h-screen bg-bg flex items-center justify-center p-6">
+    <div className="min-h-screen bg-page1-bg flex items-center justify-center p-6">
       <div className="w-full max-w-md">
         {onBack && (
           <button
             onClick={onBack}
-            className="flex items-center gap-2 mb-8 text-muted hover:text-ink duration transition-colors ease-smooth"
+            className="flex items-center gap-2 mb-8 text-page1-muted hover:text-page1-ink duration transition-colors ease-smooth"
           >
             <ArrowLeft className="w-4 h-4" />
             Back to home
           </button>
         )}
 
-        <div className="bg-surface p-8 rounded-card border border-line">
+        <div className="bg-surface p-8 rounded-card border border-line shadow-[0_20px_40px_rgba(0,0,0,0.45)]">
           <div className="text-center mb-8">
             <h1 className="font-heading font-extrabold text-2xl text-ink mb-2">Create your account</h1>
             <p className="text-muted text-sm">Get started with Valex</p>
@@ -196,7 +196,7 @@ export default function SignupForm({ onBack, onSwitchToLogin }: SignupFormProps)
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-btn bg-ink py-2.5 px-4 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent mt-2"
+              className="w-full rounded-btn bg-cta py-2.5 px-4 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent mt-2"
             >
               {loading ? 'Creating account...' : 'Create account'}
             </button>

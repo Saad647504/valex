@@ -106,7 +106,7 @@ export default function TaskSearch({ projectId, onClose }: TaskSearchProps) {
               <button
                 onClick={handleSearch}
                 disabled={loading}
-                className="px-5 py-2.5 rounded-btn bg-ink text-white font-semibold text-sm duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 flex items-center gap-2"
+                className="px-5 py-2.5 rounded-btn bg-cta text-white font-semibold text-sm duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40 flex items-center gap-2"
               >
                 {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                 Search

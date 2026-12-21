@@ -93,7 +93,7 @@ export default function PendingInvitations() {
   if (loading) {
     return (
       <div className="flex items-center justify-center p-8">
-        <div className="w-6 h-6 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
+        <div className="w-6 h-6 border-2 border-line border-t-cta rounded-full animate-spin"></div>
       </div>
     );
   }
@@ -101,18 +101,18 @@ export default function PendingInvitations() {
   if (invitations.length === 0) {
     return (
       <div className="text-center p-8">
-        <Users className="w-12 h-12 text-slate-600 mx-auto mb-4" />
-        <p className="text-slate-400">No pending team invitations</p>
+        <Users className="w-12 h-12 text-muted mx-auto mb-4 opacity-50" />
+        <p className="text-muted">No pending team invitations</p>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center space-x-2 px-4 py-2 border-b border-slate-700/50">
-        <Mail className="w-4 h-4 text-cyan-400" />
-        <h3 className="font-medium text-white">Team Invitations</h3>
-        <span className="text-xs text-slate-400">({invitations.length})</span>
+      <div className="flex items-center space-x-2 px-4 py-2 border-b border-line">
+        <Mail className="w-4 h-4 text-cta" />
+        <h3 className="font-medium text-ink">Team Invitations</h3>
+        <span className="text-xs text-muted">({invitations.length})</span>
       </div>
 
       <AnimatePresence>
@@ -127,21 +127,21 @@ export default function PendingInvitations() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -20, height: 0 }}
-              className="mx-4 bg-slate-800/50 border border-slate-700/50 rounded-lg p-4"
+              className="mx-4 bg-surface border border-line rounded-card shadow-card p-4"
             >
               <div className="flex items-start justify-between mb-3">
                 <div className="flex-1">
                   <div className="flex items-center space-x-2 mb-1">
-                    <h4 className="font-medium text-white">{invitation.project.name}</h4>
-                    <span className="text-xs bg-cyan-500/20 text-cyan-400 px-2 py-0.5 rounded-full">
+                    <h4 className="font-medium text-ink">{invitation.project.name}</h4>
+                    <span className="text-xs bg-cta/10 text-cta px-2 py-0.5 rounded-full">
                       {invitation.role}
                     </span>
                   </div>
-                  <p className="text-sm text-slate-400">
+                  <p className="text-sm text-muted">
                     Invited by {invitation.inviter.firstName} {invitation.inviter.lastName}
                   </p>
                   {invitation.project.description && (
-                    <p className="text-xs text-slate-500 mt-1">
+                    <p className="text-xs text-muted mt-1 opacity-70">
                       {invitation.project.description}
                     </p>
                   )}
@@ -149,12 +149,12 @@ export default function PendingInvitations() {
               </div>
 
               <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-4 text-xs text-slate-500">
+                <div className="flex items-center space-x-4 text-xs text-muted">
                   <div className="flex items-center space-x-1">
                     <Clock className="w-3 h-3" />
                     <span>{formatTimeAgo(invitation.createdAt)}</span>
                   </div>
-                  <div className={`flex items-center space-x-1 ${isExpired ? 'text-red-400' : 'text-amber-400'}`}>
+                  <div className={`flex items-center space-x-1 ${isExpired ? 'text-red-600' : 'text-amber-600'}`}>
                     <Clock className="w-3 h-3" />
                     <span>{expiresIn}</span>
                   </div>
@@ -165,7 +165,7 @@ export default function PendingInvitations() {
                     <button
                       onClick={() => handleInvitation(invitation.token, 'decline')}
                       disabled={isProcessing}
-                      className="flex items-center space-x-1 px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-600 text-slate-300 hover:text-white border border-slate-600 hover:border-slate-500 rounded transition-colors disabled:opacity-50"
+                      className="flex items-center space-x-1 px-3 py-1.5 text-xs border border-line hover:bg-bg text-muted hover:text-ink rounded-btn transition-colors disabled:opacity-50"
                     >
                       <X className="w-3 h-3" />
                       <span>Decline</span>
@@ -173,7 +173,7 @@ export default function PendingInvitations() {
                     <button
                       onClick={() => handleInvitation(invitation.token, 'accept')}
                       disabled={isProcessing}
-                      className="flex items-center space-x-1 px-3 py-1.5 text-xs bg-cyan-600 hover:bg-cyan-700 text-white rounded transition-colors disabled:opacity-50"
+                      className="flex items-center space-x-1 px-3 py-1.5 text-xs bg-cta hover:opacity-90 text-white rounded-btn transition-opacity disabled:opacity-50"
                     >
                       {isProcessing ? (
                         <div className="w-3 h-3 border border-white border-t-transparent rounded-full animate-spin"></div>
@@ -188,7 +188,7 @@ export default function PendingInvitations() {
 
               {isExpired && (
                 <div className="mt-3 text-center">
-                  <span className="text-xs text-red-400">This invitation has expired</span>
+                  <span className="text-xs text-red-600">This invitation has expired</span>
                 </div>
               )}
             </motion.div>

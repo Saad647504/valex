@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/authcontext';
 import { ArrowLeft, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 
@@ -18,6 +19,7 @@ export default function LoginForm({ onBack, onSwitchToSignup }: LoginFormProps) 
   const [demoLoading, setDemoLoading] = useState(false);
 
   const { login, demoLogin } = useAuth();
+  const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -26,9 +28,7 @@ export default function LoginForm({ onBack, onSwitchToSignup }: LoginFormProps) 
 
     try {
       await login(email, password);
-      if (onBack) {
-        onBack();
-      }
+      router.push('/app/board');
     } catch (err: any) {
       console.error('Login error:', err);
       setError(err.body?.error || err.response?.data?.error || 'Could not sign in. Check your email and password.');
@@ -42,7 +42,7 @@ export default function LoginForm({ onBack, onSwitchToSignup }: LoginFormProps) 
     setError('');
     try {
       await demoLogin();
-      if (onBack) onBack();
+      router.push('/app/board');
     } catch {
       setError('Demo is unavailable right now. Please try again.');
     } finally {

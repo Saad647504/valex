@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/authcontext';
 import { ArrowLeft, User, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 
@@ -24,6 +25,7 @@ export default function SignupForm({ onBack, onSwitchToLogin }: SignupFormProps)
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const { register } = useAuth();
+  const router = useRouter();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,9 +53,7 @@ export default function SignupForm({ onBack, onSwitchToLogin }: SignupFormProps)
         password: formData.password
       });
       setError('');
-      if (onBack) {
-        onBack();
-      }
+      router.push('/app/board');
     } catch (err: any) {
       console.error('Signup form error:', err);
       setError(err.body?.error || 'Could not create your account. Please try again.');

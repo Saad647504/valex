@@ -4,29 +4,27 @@ import { useEffect, useState } from 'react';
 import { useAuth } from '@/contexts/authcontext';
 import AuthWrapper from '@/components/auth/authwrapper';
 import DeskScene from '@/components/deskscene';
-import FocusTimer from '@/components/timer/focustimer';
-import AnalyticsDashboard from '@/components/analytics/analyticsdashboard';
-import AIAssistant from '@/components/ai/aiassistant';
-import KanbanBoard from '@/components/projects/kanbanboard';
-import QuickNotes from '@/components/notes/quicknotes';
 import SimplePeopleSearch from '@/components/people/simplepeoplesearch';
-import UserSettings from '@/components/profile/usersettings';
 import GlobalSearch from '@/components/search/globalsearch';
 import NotificationsPage from '@/components/notifications/notificationspage';
 import Colleagues from '@/components/team/colleagues';
 import LandingSections from '@/components/landing/landingsections';
 import RealtimeDive from '@/components/landing/realtimedive';
 import PendingInvitations from '@/components/team/pendinginvitations';
-import ProjectsDashboard from '@/components/projects/projectsdashboard';
 import { pingBackendHealth } from '@/lib/api';
+import { useAppNav } from '@/lib/appnav';
+
+// Views that now live at their own /app/* route (board, focus timer, notes,
+// AI, analytics, settings) - handleNavigation redirects to those instead of
+// flipping local state. Everything else below still uses the legacy
+// selectedView state machine.
+const ROUTED_VIEWS = new Set(['projects', 'kanban', 'timer', 'notes', 'ai', 'analytics', 'profile']);
 
 function MainPage() {
   const [selectedView, setSelectedView] = useState<string | null>(null);
-  const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [navigationHistory, setNavigationHistory] = useState<string[]>([]);
-  // Track where the user launched the Focus Timer from so Back can return correctly
-  const [timerEntryFrom, setTimerEntryFrom] = useState<string | null>(null);
   const { user } = useAuth();
+  const navigateToRoute = useAppNav();
 
   // Fire on first mount (whichever view that is) so a sleeping free-tier
   // backend starts waking before Try demo/login is even clicked.
@@ -36,17 +34,10 @@ function MainPage() {
 
   useEffect(() => {
     const titles: Record<string, string> = {
-      timer: 'Focus Timer – Valex',
-      analytics: 'Analytics – Valex',
-      ai: 'AI Assistant – Valex',
-      projects: 'Projects – Valex',
-      kanban: 'Board – Valex',
-      notes: 'Quick Notes – Valex',
       people: 'Find People – Valex',
       colleagues: 'Colleagues – Valex',
       search: 'Search – Valex',
       notifications: 'Notifications – Valex',
-      profile: 'Settings – Valex',
       invitations: 'Team Invitations – Valex',
       login: 'Sign in – Valex',
     };
@@ -54,45 +45,22 @@ function MainPage() {
   }, [selectedView]);
 
   const handleNavigation = (view: string, projectId?: string) => {
+    // Board/Focus/Notes/AI/Analytics/Settings now live at real /app/* routes
+    if (ROUTED_VIEWS.has(view)) {
+      navigateToRoute(view, projectId);
+      return;
+    }
+
     // Update navigation history and view together
     if (selectedView && selectedView !== view) {
       const newHistory = [...navigationHistory, selectedView];
       setNavigationHistory(newHistory);
     }
 
-    // Remember where Timer was launched from
-    if (view === 'timer') {
-      // If coming from landing, selectedView is null; encode that explicitly
-      setTimerEntryFrom(selectedView ?? 'landing');
-    } else if (selectedView === 'timer' && view !== 'timer') {
-      // Leaving timer, clear entry point so future sessions re-evaluate origin
-      setTimerEntryFrom(null);
-    }
-    
     setSelectedView(view);
-    if (projectId) {
-      setSelectedProjectId(projectId);
-    } else if (view !== 'kanban' && view !== 'timer') {
-      // Clear project ID when not navigating to kanban or timer
-      setSelectedProjectId(null);
-    }
   };
 
   const handleBack = () => {
-    // Special handling: exiting Focus Timer should return to where it was launched from
-    if (selectedView === 'timer') {
-      if (timerEntryFrom === 'landing' || timerEntryFrom === null) {
-        setSelectedView(null);
-        setSelectedProjectId(null);
-      } else {
-        setSelectedView(timerEntryFrom);
-        if (timerEntryFrom !== 'kanban' && timerEntryFrom !== 'timer') {
-          setSelectedProjectId(null);
-        }
-      }
-      return;
-    }
-
     if (navigationHistory.length > 0) {
       // Go back to the previous view in history
       const previousView = navigationHistory[navigationHistory.length - 1];
@@ -100,32 +68,9 @@ function MainPage() {
 
       setNavigationHistory(newHistory);
       setSelectedView(previousView);
-
-      // Clear project ID when going back to non-project views
-      if (previousView !== 'kanban' && previousView !== 'timer') {
-        setSelectedProjectId(null);
-      }
     } else {
-      // No history - provide smart defaults based on current view
-      // Improve logic: if we are in timer, return to where we came from
-      if (selectedView === 'timer') {
-        if (timerEntryFrom === 'landing' || timerEntryFrom === null) {
-          setSelectedView(null);
-          setSelectedProjectId(null);
-        } else {
-          setSelectedView(timerEntryFrom);
-          if (timerEntryFrom !== 'kanban' && timerEntryFrom !== 'timer') {
-            setSelectedProjectId(null);
-          }
-        }
-      } else if (selectedView === 'kanban') {
-        // Keep existing behavior for kanban fallback
-        setSelectedView('projects');
-      } else {
-        // Otherwise go to landing
-        setSelectedView(null);
-        setSelectedProjectId(null);
-      }
+      // No history - go back to landing
+      setSelectedView(null);
     }
   };
 
@@ -152,34 +97,6 @@ function MainPage() {
 
   try {
     // Handle different views
-    if (selectedView === 'timer') {
-      return <FocusTimer onBack={handleBack} onNavigate={handleNavigation} projectId={selectedProjectId || undefined} />;
-    }
-    
-    if (selectedView === 'analytics') {
-      // Show personal analytics for the logged-in user
-      return <AnalyticsDashboard userId={user?.id} onBack={handleBack} />;
-    }
-    if (selectedView === 'ai') {
-      return <AIAssistant onBack={handleBack} />;
-    }
-    if (selectedView === 'projects') {
-      return <ProjectsDashboard 
-        onBack={handleBack} 
-        onNavigate={handleNavigation} 
-      />;
-    }
-    if (selectedView === 'kanban') {
-      return <KanbanBoard 
-        onBack={handleBack} 
-        projectId={selectedProjectId || undefined}
-        onNavigate={handleNavigation}
-      />;
-    }
-    if (selectedView === 'notes') {
-      return <QuickNotes onBack={handleBack} />;
-    }
-    
     if (selectedView === 'people') {
       return <SimplePeopleSearch onBack={handleBack} onNavigate={handleNavigation} />;
     }
@@ -195,11 +112,7 @@ function MainPage() {
     if (selectedView === 'notifications') {
       return <NotificationsPage onBack={handleBack} onNavigate={handleNavigation} />;
     }
-    
-    if (selectedView === 'profile') {
-      return <UserSettings onBack={handleBack} />;
-    }
-    
+
     if (selectedView === 'invitations') {
       return (
         <div className="min-h-screen bg-bg text-ink">

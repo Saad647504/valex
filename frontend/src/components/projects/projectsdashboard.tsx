@@ -8,7 +8,6 @@ import { useAuth } from '@/contexts/authcontext';
 import { projectAPI } from '@/lib/api';
 import CreateProjectModal from './createprojectmodal';
 import { useNotifications } from '@/contexts/notificationcontext';
-import Sidebar from '@/components/shared/sidebar';
 
 interface Project {
   id: string;
@@ -107,10 +106,8 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
   }
 
   return (
-    <div className="flex min-h-screen bg-bg">
-      <Sidebar onNavigate={onNavigate || (() => {})} />
-
-      <div className="flex-1 min-w-0">
+    <>
+      <div className="flex-1 min-w-0 min-h-screen">
         <div className="flex items-center justify-between border-b border-line bg-surface px-6 sm:px-8 py-5">
           <h1 className="text-xl font-bold text-ink font-heading">Projects</h1>
           <div className="flex items-center gap-3">
@@ -260,6 +257,6 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
           </>
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }

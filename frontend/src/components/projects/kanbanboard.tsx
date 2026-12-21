@@ -28,7 +28,6 @@ import { useNotifications } from '@/contexts/notificationcontext';
 import { useSocket } from '@/hooks/usesocket';
 import TaskSearch from '@/components/search/tasksearch';
 import TeamMembersModal from '@/components/team/teammembersmodal';
-import Sidebar from '@/components/shared/sidebar';
 
 interface Task {
   id: string;
@@ -610,13 +609,10 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
   // updated yet (or is from a different project), show a safe loader.
   if ((projectId && currentProject?.id !== projectId) || !currentProject) {
     return (
-      <div className="flex min-h-screen bg-bg">
-        <Sidebar onNavigate={onNavigate || (() => {})} activeProjectId={projectId} />
-        <div className="flex-1 flex items-center justify-center">
-          <div className="flex items-center gap-3 text-muted text-sm">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Loading project...
-          </div>
+      <div className="flex-1 flex items-center justify-center min-h-screen">
+        <div className="flex items-center gap-3 text-muted text-sm">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          Loading project...
         </div>
       </div>
     );
@@ -764,21 +760,18 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
 
   if (loading) {
     return (
-      <div className="flex min-h-screen bg-bg">
-        <Sidebar onNavigate={onNavigate || (() => {})} activeProjectId={projectId} />
-        <div className="flex-1">
-          <div className="border-b border-line bg-surface px-6 py-4">
-            <div className="h-5 w-40 rounded bg-bg animate-pulse" />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-6">
-            {[0, 1, 2].map(i => (
-              <div key={i} className="rounded-card border border-line bg-surface p-4 space-y-3">
-                <div className="h-4 w-20 rounded bg-bg animate-pulse" />
-                <div className="h-16 rounded-card bg-bg animate-pulse" />
-                <div className="h-16 rounded-card bg-bg animate-pulse" />
-              </div>
-            ))}
-          </div>
+      <div className="flex-1 min-h-screen">
+        <div className="border-b border-line bg-surface px-6 py-4">
+          <div className="h-5 w-40 rounded bg-bg animate-pulse" />
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 p-6">
+          {[0, 1, 2].map(i => (
+            <div key={i} className="rounded-card border border-line bg-surface p-4 space-y-3">
+              <div className="h-4 w-20 rounded bg-bg animate-pulse" />
+              <div className="h-16 rounded-card bg-bg animate-pulse" />
+              <div className="h-16 rounded-card bg-bg animate-pulse" />
+            </div>
+          ))}
         </div>
       </div>
     );
@@ -786,9 +779,7 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
 
   if (!currentProject) {
     return (
-      <div className="flex min-h-screen bg-bg">
-        <Sidebar onNavigate={onNavigate || (() => {})} />
-        <div className="flex-1 flex items-center justify-center p-6">
+      <div className="flex-1 flex items-center justify-center p-6 min-h-screen">
           <div className="text-center max-w-md">
             <div className="w-16 h-16 bg-pastel-lavender rounded-card mx-auto mb-5 flex items-center justify-center">
               <FolderPlus className="w-7 h-7 text-ink" />
@@ -829,15 +820,12 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
             </div>
           </div>
         </div>
-      </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen bg-bg">
-      <Sidebar onNavigate={onNavigate || (() => {})} activeProjectId={currentProject.id} />
-
-      <div className="flex-1 min-w-0">
+    <>
+      <div className="flex-1 min-w-0 min-h-screen">
         <div className="border-b border-line bg-surface px-6 sm:px-8 py-4">
           <div className="flex items-center justify-between gap-4 flex-wrap">
             <div className="flex items-center gap-3 min-w-0">
@@ -978,6 +966,6 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
           </>
         )}
       </AnimatePresence>
-    </div>
+    </>
   );
 }

@@ -2079,12 +2079,12 @@ app.get('/api/notes', async (req, res) => {
           }
         }
       },
-      orderBy: { 
-        createdAt: 'desc' 
+      orderBy: {
+        createdAt: 'desc'
       }
     });
-    
-    res.json(notes);
+
+    res.json({ notes });
   } catch (error) {
     console.error('Notes error:', error);
     res.status(500).json({ error: 'Failed to fetch notes' });

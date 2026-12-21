@@ -99,8 +99,15 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
       console.error('API: Request timed out:', fullUrl);
       throw timeoutErr;
     }
-    // eslint-disable-next-line no-console
-    console.error('API: Fetch failed:', fetchError);
+    // A 4xx here is an expected, already-handled outcome (wrong password,
+    // duplicate email, validation failure, etc.) - the caller shows
+    // fetchError.body.error to the user, so logging it as a console error
+    // would misreport normal user-input rejection as a bug. Only genuine
+    // faults (network failure, no status at all, or a 5xx) get logged.
+    if (typeof fetchError?.status !== 'number' || fetchError.status >= 500) {
+      // eslint-disable-next-line no-console
+      console.error('API: Fetch failed:', fetchError);
+    }
     throw fetchError;
   } finally {
     clearTimeout(slowTimer);
@@ -192,6 +199,12 @@ export const projectAPI = {
   deleteProject: (projectId: string) => apiRequest(`/api/projects/${projectId}`, {
     method: 'DELETE',
   }),
+
+  updateProject: (projectId: string, projectData: { name?: string; description?: string; key?: string }) =>
+    apiRequest(`/api/projects/${projectId}`, {
+      method: 'PUT',
+      body: JSON.stringify(projectData),
+    }),
 };
 
 // Task APIs

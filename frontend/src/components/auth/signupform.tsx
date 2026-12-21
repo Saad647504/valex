@@ -55,7 +55,6 @@ export default function SignupForm({ onBack, onSwitchToLogin }: SignupFormProps)
       setError('');
       router.push('/app/board');
     } catch (err: any) {
-      console.error('Signup form error:', err);
       setError(err.body?.error || 'Could not create your account. Please try again.');
     } finally {
       setLoading(false);

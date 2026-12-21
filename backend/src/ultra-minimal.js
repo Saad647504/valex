@@ -724,7 +724,7 @@ app.patch('/api/tasks/:id', async (req, res) => {
     const userId = decoded.userId;
     
     const { id } = req.params;
-    const { title, description, columnId, position, status, priority, assigneeId } = req.body;
+    const { title, description, columnId, position, status, priority, assigneeId, dueDate } = req.body;
 
     const existingTask = await prisma.task.findFirst({
       where: {
@@ -751,7 +751,9 @@ app.patch('/api/tasks/:id', async (req, res) => {
         ...(position !== undefined && { position }),
         ...(status && { status }),
         ...(priority && { priority }),
-        ...(assigneeId !== undefined && { assigneeId }),
+        // Empty string means "unassign" from the edit form's "Unassigned" option
+        ...(assigneeId !== undefined && { assigneeId: assigneeId || null }),
+        ...(dueDate !== undefined && { dueDate: dueDate ? new Date(dueDate) : null }),
         ...(status === 'DONE' && { completedAt: new Date() })
       },
       include: {
@@ -2960,6 +2962,16 @@ app.post('/api/auth/register', async (req, res) => {
     });
     
   } catch (error) {
+    if (error?.code === 'P2002') {
+      // Unique constraint violation - expected user-input conflict, not a
+      // server fault. Identify which field so the UI can show something
+      // actionable instead of a generic "registration failed".
+      const field = Array.isArray(error?.meta?.target) ? error.meta.target[0] : error?.meta?.target;
+      const message = field === 'username'
+        ? 'That username is already taken.'
+        : 'An account with that email already exists.';
+      return res.status(409).json({ error: message });
+    }
     console.error('Registration error:', error);
     res.status(500).json({
       error: 'Registration failed',

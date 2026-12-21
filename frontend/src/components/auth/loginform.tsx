@@ -30,7 +30,6 @@ export default function LoginForm({ onBack, onSwitchToSignup }: LoginFormProps) 
       await login(email, password);
       router.push('/app/board');
     } catch (err: any) {
-      console.error('Login error:', err);
       setError(err.body?.error || err.response?.data?.error || 'Could not sign in. Check your email and password.');
     } finally {
       setLoading(false);

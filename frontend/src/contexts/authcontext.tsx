@@ -66,16 +66,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = async (email: string, password: string) => {
-    try {
-      const response = await authAPI.login(email, password);
-      const { user, token } = response;
-      setUser(user);
-      setToken(token);
-      setAuthToken(token); // Save token to localStorage
-    } catch (error) {
-      console.error('AuthContext: Login failed:', error);
-      throw error;
-    }
+    // Errors (wrong password, etc.) are already logged by lib/api.ts when
+    // they're genuine faults - re-thrown here as-is for the form to display.
+    const response = await authAPI.login(email, password);
+    const { user, token } = response;
+    setUser(user);
+    setToken(token);
+    setAuthToken(token); // Save token to localStorage
   };
 
   const demoLogin = async () => {
@@ -86,21 +83,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const register = async (userData: RegisterData) => {
-    try {
-      const response = await authAPI.register(userData);
+    const response = await authAPI.register(userData);
 
-      if (!response || !response.user || !response.token) {
-        throw new Error('Invalid response format from registration');
-      }
-
-      const { user, token } = response;
-      setUser(user);
-      setToken(token);
-      setAuthToken(token); // Save token to localStorage
-    } catch (error) {
-      console.error('AuthContext: Registration failed:', error);
-      throw error;
+    if (!response || !response.user || !response.token) {
+      throw new Error('Invalid response format from registration');
     }
+
+    const { user, token } = response;
+    setUser(user);
+    setToken(token);
+    setAuthToken(token); // Save token to localStorage
   };
 
   const logout = () => {

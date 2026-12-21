@@ -91,8 +91,10 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
 
       notifySuccess('Profile Updated', 'Your profile was saved.', { variant: 'center', duration: 2200 });
 
-      // Force page reload to update navbar with new user info
-      window.location.reload();
+      // Reload to refresh the sidebar's name/avatar with the saved values -
+      // delayed so the success toast is actually visible first instead of
+      // being wiped by an instant reload.
+      setTimeout(() => window.location.reload(), 900);
     } catch (error: any) {
       console.error('Failed to update profile:', error);
       const errorMessage = error.body?.error || 'Failed to update profile. Please try again.';

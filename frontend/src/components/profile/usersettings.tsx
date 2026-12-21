@@ -89,12 +89,13 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         avatar: profileData.avatar
       });
 
-      notifySuccess('Profile Updated', 'Your profile was saved.', { variant: 'center', duration: 2200 });
+      const TOAST_DURATION_MS = 2200;
+      notifySuccess('Profile Updated', 'Your profile was saved.', { variant: 'center', duration: TOAST_DURATION_MS });
 
       // Reload to refresh the sidebar's name/avatar with the saved values -
-      // delayed so the success toast is actually visible first instead of
-      // being wiped by an instant reload.
-      setTimeout(() => window.location.reload(), 900);
+      // delayed past the toast's own duration so it's fully visible first
+      // instead of being wiped by an early reload.
+      setTimeout(() => window.location.reload(), TOAST_DURATION_MS + 300);
     } catch (error: any) {
       console.error('Failed to update profile:', error);
       const errorMessage = error.body?.error || 'Failed to update profile. Please try again.';

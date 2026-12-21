@@ -270,6 +270,7 @@ app.get('/api/users/me', async (req, res) => {
         role: true,
         avatar: true,
         isActive: true,
+        isDemo: true,
         createdAt: true
       }
     });
@@ -2843,6 +2844,7 @@ app.get('/api/auth/me', async (req, res) => {
         role: true,
         avatar: true,
         isActive: true,
+        isDemo: true,
         createdAt: true
       }
     });
@@ -2966,40 +2968,101 @@ app.post('/api/auth/register', async (req, res) => {
   }
 });
 
-// Demo login - idempotently ensures a shared demo account (with a sample
-// project and tasks) exists, then logs the caller into it. Lets "Try demo"
-// on the landing page show a real, populated board instead of an empty one.
+// Demo login - creates a fresh, isolated demo account (own projects, tasks,
+// notes, focus-session history) for this visitor every time, so concurrent
+// visitors never collide on one shared account. Flagged isDemo so
+// cleanupExpiredDemoUsers() (below) can find and delete it after 24h.
+const DEMO_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
 app.post('/api/auth/demo', async (req, res) => {
   try {
     const bcrypt = require('bcryptjs');
-    const DEMO_EMAIL = 'demo@valex.app';
+    const crypto = require('crypto');
+    const slug = crypto.randomBytes(5).toString('hex');
+    const hashedPassword = await bcrypt.hash(crypto.randomBytes(24).toString('hex'), 10);
 
-    let user = await prisma.user.findUnique({ where: { email: DEMO_EMAIL } });
+    const user = await prisma.user.create({
+      data: {
+        email: `demo-${slug}@valex.app`,
+        username: `demo_${slug}`,
+        firstName: 'Demo',
+        lastName: 'User',
+        password: hashedPassword,
+        isDemo: true
+      }
+    });
 
-    if (!user) {
-      const hashedPassword = await bcrypt.hash(require('crypto').randomBytes(24).toString('hex'), 10);
-      user = await prisma.user.create({
+    // Two seeded teammates sharing the sandbox, so boards show real-looking
+    // assignee variety instead of every task pointing at the one demo user.
+    const teammates = [];
+    for (const t of [{ firstName: 'Maya', lastName: 'Chen' }, { firstName: 'Jordan', lastName: 'Park' }]) {
+      teammates.push(await prisma.user.create({
         data: {
-          email: DEMO_EMAIL,
-          username: 'demo',
-          firstName: 'Demo',
-          lastName: 'Account',
-          password: hashedPassword
+          email: `${t.firstName.toLowerCase()}-${slug}@valex.app`,
+          username: `${t.firstName.toLowerCase()}_${slug}`,
+          firstName: t.firstName,
+          lastName: t.lastName,
+          password: hashedPassword,
+          isDemo: true
+        }
+      }));
+    }
+    const assignees = [user.id, teammates[0].id, teammates[1].id];
+
+    const dayMs = 24 * 60 * 60 * 1000;
+    const offsetDate = (days) => new Date(Date.now() + days * dayMs);
+
+    // [title, columnIndex, priority, assigneeIndex|null, dueOffsetDays, isDone]
+    const PROJECT_DEFS = [
+      {
+        name: 'Product Launch',
+        color: '#D98C3F',
+        description: 'Coordinating the v2 launch across eng, design and marketing.',
+        tasks: [
+          ['Finalize pricing tiers', 0, 'URGENT', 0, 1, false],
+          ['Design new landing page', 0, 'HIGH', 1, 3, false],
+          ['Set up analytics tracking', 0, 'MEDIUM', 2, 5, false],
+          ['Write onboarding emails', 0, 'LOW', null, 7, false],
+          ['QA pass on checkout flow', 1, 'HIGH', 0, 0, false],
+          ['Fix mobile nav overflow bug', 1, 'URGENT', 1, -1, false],
+          ['Implement dark mode toggle', 1, 'MEDIUM', 2, 2, false],
+          ['Record product demo video', 2, 'LOW', 0, -2, true],
+          ['Migrate database to new schema', 2, 'HIGH', 1, -4, true],
+          ['Launch beta waitlist', 2, 'MEDIUM', 2, -6, true]
+        ]
+      },
+      {
+        name: 'Website Redesign',
+        color: '#6B8CFF',
+        description: 'Refreshing the marketing site to match the new brand.',
+        tasks: [
+          ['Rebuild footer component', 0, 'MEDIUM', 0, -1, false],
+          ['Draft new homepage wireframes', 0, 'HIGH', 1, 2, false],
+          ['Pick a new font pairing', 1, 'LOW', null, 6, false],
+          ['Audit existing page performance', 1, 'MEDIUM', 2, 4, false],
+          ['Ship new homepage', 2, 'HIGH', 1, -3, true]
+        ]
+      }
+    ];
+
+    const STATUS_BY_COLUMN = ['TODO', 'IN_PROGRESS', 'DONE'];
+    const createdProjects = [];
+    let taskCounter = 0;
+
+    for (const def of PROJECT_DEFS) {
+      const project = await prisma.project.create({
+        data: {
+          name: def.name,
+          key: `D${slug.toUpperCase()}${createdProjects.length}`,
+          color: def.color,
+          description: def.description,
+          ownerId: user.id
         }
       });
-    }
+      createdProjects.push(project);
 
-    let project = await prisma.project.findFirst({ where: { ownerId: user.id } });
-
-    if (!project) {
-      project = await prisma.project.create({
-        data: {
-          name: 'Product Launch',
-          key: 'DEMO',
-          color: '#3B82F6',
-          ownerId: user.id,
-          description: 'Sample project for exploring Valex'
-        }
+      await prisma.projectMember.createMany({
+        data: teammates.map(tm => ({ userId: tm.id, projectId: project.id, role: 'MEMBER' }))
       });
 
       await prisma.column.createMany({
@@ -3009,38 +3072,55 @@ app.post('/api/auth/demo', async (req, res) => {
           { name: 'Done', position: 3, color: '#10B981', isDefault: true, projectId: project.id }
         ]
       });
-      const [todo, inProgress, done] = await prisma.column.findMany({
-        where: { projectId: project.id },
-        orderBy: { position: 'asc' }
-      });
+      const columns = await prisma.column.findMany({ where: { projectId: project.id }, orderBy: { position: 'asc' } });
 
-      const sampleTasks = [
-        { title: 'Design new landing page', columnId: todo.id, priority: 'HIGH', status: 'TODO' },
-        { title: 'Set up analytics tracking', columnId: todo.id, priority: 'MEDIUM', status: 'TODO' },
-        { title: 'Write onboarding emails', columnId: todo.id, priority: 'LOW', status: 'TODO' },
-        { title: 'Fix mobile nav overflow bug', columnId: inProgress.id, priority: 'URGENT', status: 'IN_PROGRESS' },
-        { title: 'Implement dark mode toggle', columnId: inProgress.id, priority: 'MEDIUM', status: 'IN_PROGRESS' },
-        { title: 'Migrate database to new schema', columnId: done.id, priority: 'HIGH', status: 'DONE' },
-        { title: 'Launch beta waitlist', columnId: done.id, priority: 'MEDIUM', status: 'DONE' },
-      ];
-
-      for (let i = 0; i < sampleTasks.length; i++) {
-        const t = sampleTasks[i];
+      for (const [title, colIdx, priority, assigneeIdx, dueOffsetDays, isDone] of def.tasks) {
+        taskCounter += 1;
         await prisma.task.create({
           data: {
-            title: t.title,
-            key: `DEMO-${i + 1}`,
-            columnId: t.columnId,
+            title,
+            key: `${project.key}-${taskCounter}`,
+            columnId: columns[colIdx].id,
             projectId: project.id,
             creatorId: user.id,
-            priority: t.priority,
-            position: i,
-            status: t.status,
-            completedAt: t.status === 'DONE' ? new Date() : null
+            assigneeId: assigneeIdx === null ? null : assignees[assigneeIdx],
+            priority,
+            position: taskCounter,
+            status: isDone ? 'DONE' : STATUS_BY_COLUMN[colIdx],
+            dueDate: offsetDate(dueOffsetDays),
+            completedAt: isDone ? offsetDate(Math.min(dueOffsetDays, -1)) : null
           }
         });
       }
     }
+
+    const NOTES = [
+      { title: 'Launch checklist', content: 'Double-check App Store screenshots and the press kit before Friday.', color: '#1e293b', tags: ['launch'] },
+      { title: 'Ask Sarah about API limits', content: 'Rate limit for the public API tier - confirm before we document it.', color: '#0f172a', tags: ['api'] },
+      { title: 'Design review notes', content: 'Spacing on the pricing cards feels tight on mobile. Revisit paddings.', color: '#1e293b', tags: ['design'] },
+      { title: 'Standup follow-ups', content: 'Jordan to pair with Maya on the checkout QA pass tomorrow.', color: '#0f172a', tags: [] }
+    ];
+    await prisma.note.createMany({
+      data: NOTES.map((n, i) => ({ ...n, userId: user.id, projectId: createdProjects[i % createdProjects.length].id }))
+    });
+
+    // Focus-session history for the last ~10 days, so the timer/analytics
+    // pages have real numbers instead of an empty-state on first look.
+    const FOCUS_DURATIONS = [1500, 1500, 1200, 1500, 900, 1500, 1500, 1500, 1200, 1500];
+    const focusData = FOCUS_DURATIONS.map((duration, i) => {
+      const startedAt = new Date(Date.now() - (i + 1) * (dayMs * 0.9) - i * 1700 * 1000);
+      return {
+        userId: user.id,
+        projectId: createdProjects[i % createdProjects.length].id,
+        duration,
+        actualDuration: duration,
+        sessionType: 'FOCUS',
+        status: 'COMPLETED',
+        startedAt,
+        endedAt: new Date(startedAt.getTime() + duration * 1000)
+      };
+    });
+    await prisma.focusSession.createMany({ data: focusData });
 
     const token = signToken(user.id);
     res.json({
@@ -3051,7 +3131,8 @@ app.post('/api/auth/demo', async (req, res) => {
         username: user.username,
         firstName: user.firstName,
         lastName: user.lastName,
-        role: user.role
+        role: user.role,
+        isDemo: true
       },
       token
     });
@@ -3060,6 +3141,31 @@ app.post('/api/auth/demo', async (req, res) => {
     res.status(500).json({ error: 'Demo login failed' });
   }
 });
+
+// Demo accounts (and everything they own, via FK cascade) get deleted 24h
+// after creation - run on startup and hourly after that. Deleting the
+// owned projects first cascades columns/tasks/comments/time-entries;
+// deleting the users then cascades their notes/focus-sessions/memberships,
+// and clears the RESTRICT constraints (project owner, task creator) that
+// would otherwise block the user delete.
+async function cleanupExpiredDemoUsers() {
+  try {
+    const cutoff = new Date(Date.now() - DEMO_LIFETIME_MS);
+    const expired = await prisma.user.findMany({
+      where: { isDemo: true, createdAt: { lt: cutoff } },
+      select: { id: true }
+    });
+    if (expired.length === 0) return;
+    const ids = expired.map(u => u.id);
+    await prisma.project.deleteMany({ where: { ownerId: { in: ids } } });
+    await prisma.user.deleteMany({ where: { id: { in: ids } } });
+    console.log(`Demo cleanup: removed ${ids.length} expired demo user(s)`);
+  } catch (error) {
+    console.error('Demo cleanup error:', error);
+  }
+}
+setInterval(cleanupExpiredDemoUsers, 60 * 60 * 1000);
+cleanupExpiredDemoUsers();
 
 server.listen(PORT, '0.0.0.0', () => {
   const address = server.address();

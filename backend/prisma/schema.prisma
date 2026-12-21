@@ -17,6 +17,7 @@ model User {
   avatar      String?
   role        Role     @default(MEMBER)
   isActive    Boolean  @default(true)
+  isDemo      Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

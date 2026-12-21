@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Plus, Folder, Users, Calendar, Trash2 } from 'lucide-react';
+import { Plus, Folder, Users, Calendar, Trash2, Pencil } from 'lucide-react';
 import GithubBadge from '@/components/integrations/githubbadge';
 import { useAuth } from '@/contexts/authcontext';
 import { projectAPI } from '@/lib/api';
@@ -41,6 +41,9 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
   const { user } = useAuth();
   const { error: notifyError } = useNotifications();
   const [deleteState, setDeleteState] = useState<{ id: string; name: string } | null>(null);
+  const [renameState, setRenameState] = useState<{ id: string; name: string } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renaming, setRenaming] = useState(false);
 
   const loadProjects = async () => {
     setLoading(true);
@@ -70,6 +73,26 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
   const handleDeleteProject = async (project: Project, e: React.MouseEvent) => {
     e.stopPropagation();
     setDeleteState({ id: project.id, name: project.name });
+  };
+
+  const handleRenameProject = (project: Project, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setRenameValue(project.name);
+    setRenameState({ id: project.id, name: project.name });
+  };
+
+  const submitRename = async () => {
+    if (!renameState || !renameValue.trim()) return;
+    setRenaming(true);
+    try {
+      await projectAPI.updateProject(renameState.id, { name: renameValue.trim() });
+      setRenameState(null);
+      await loadProjects();
+    } catch (e: any) {
+      notifyError('Rename Failed', e?.body?.error || 'Could not rename project', { variant: 'center', duration: 2600 });
+    } finally {
+      setRenaming(false);
+    }
   };
 
   const formatDate = (dateString: string) => {
@@ -173,13 +196,22 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
                     </div>
 
                     {isOwner(project) && (
-                      <button
-                        onClick={(e) => handleDeleteProject(project, e)}
-                        aria-label={`Delete ${project.name}`}
-                        className="p-1 text-muted opacity-0 duration transition-opacity ease-smooth hover:text-red-600 group-hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center gap-0.5 opacity-0 duration transition-opacity ease-smooth group-hover:opacity-100 focus-within:opacity-100">
+                        <button
+                          onClick={(e) => handleRenameProject(project, e)}
+                          aria-label={`Rename ${project.name}`}
+                          className="p-1 text-muted hover:text-ink focus-visible:outline-none"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={(e) => handleDeleteProject(project, e)}
+                          aria-label={`Delete ${project.name}`}
+                          className="p-1 text-muted hover:text-red-600 focus-visible:outline-none"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     )}
                   </div>
 
@@ -215,6 +247,52 @@ export default function ProjectsDashboard({ onNavigate }: ProjectsDashboardProps
         onClose={() => setShowCreateModal(false)}
         onProjectCreated={handleProjectCreated}
       />
+
+      <AnimatePresence>
+        {renameState && (
+          <>
+            <motion.div
+              className="fixed inset-0 bg-ink/20 z-40"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+              onClick={() => setRenameState(null)}
+            />
+            <motion.div
+              className="fixed inset-0 z-50 flex items-center justify-center px-4"
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 8 }}
+              transition={{ duration: 0.18 }}
+              onKeyDown={(e) => { if (e.key === 'Escape') setRenameState(null); if (e.key === 'Enter') submitRename(); }}
+              tabIndex={-1}
+            >
+              <div className="w-full max-w-md rounded-card border border-line bg-surface shadow-card p-6">
+                <div className="text-ink text-base font-bold mb-3 font-heading">Rename project</div>
+                <input
+                  type="text"
+                  value={renameValue}
+                  onChange={(e) => setRenameValue(e.target.value)}
+                  autoFocus
+                  maxLength={50}
+                  className="w-full px-3 py-2.5 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus:ring-2 focus:ring-accent"
+                />
+                <div className="mt-6 flex justify-end gap-3">
+                  <button onClick={() => setRenameState(null)} className="rounded-btn border border-line px-4 py-2 text-sm font-medium text-ink duration transition-colors ease-smooth hover:bg-bg">Cancel</button>
+                  <button
+                    onClick={submitRename}
+                    disabled={renaming || !renameValue.trim()}
+                    className="rounded-btn bg-cta px-4 py-2 text-sm font-semibold text-white duration transition-opacity ease-smooth hover:opacity-90 disabled:opacity-40"
+                  >
+                    {renaming ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
         {deleteState && (

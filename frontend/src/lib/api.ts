@@ -30,14 +30,21 @@ export const getAuthToken = (): string | null => {
 // of inactivity and take up to ~a minute to wake back up on the next
 // request. Rather than let that look like a hang or a broken app, flag any
 // request that's still pending past SLOW_REQUEST_MS so the UI can show a
-// "waking up the server" message instead of silence.
+// "waking up the server" screen instead of silence, with a hard timeout so
+// a truly dead backend fails with a clear message instead of hanging forever.
 export const SLOW_REQUEST_EVENT = 'api:slow-request';
 const SLOW_REQUEST_MS = 3000;
+export const REQUEST_TIMEOUT_MS = 60000;
 let activeSlowRequests = 0;
 
-const setSlowRequestState = (slow: boolean) => {
+export interface SlowRequestDetail {
+  slow: boolean;
+  elapsedMs?: number;
+}
+
+const dispatchSlowState = (detail: SlowRequestDetail) => {
   if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(SLOW_REQUEST_EVENT, { detail: { slow } }));
+    window.dispatchEvent(new CustomEvent<SlowRequestDetail>(SLOW_REQUEST_EVENT, { detail }));
   }
 };
 
@@ -45,6 +52,8 @@ const setSlowRequestState = (slow: boolean) => {
 const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
   const token = getAuthToken();
   const fullUrl = `${API_BASE}${endpoint}`;
+  const startedAt = Date.now();
+  const controller = new AbortController();
 
   const config: RequestInit = {
     headers: {
@@ -53,14 +62,22 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
       ...options.headers,
     },
     ...options,
+    signal: controller.signal,
   };
 
   let countedAsSlow = false;
+  let progressTimer: ReturnType<typeof setInterval> | undefined;
   const slowTimer = setTimeout(() => {
     countedAsSlow = true;
     activeSlowRequests += 1;
-    if (activeSlowRequests === 1) setSlowRequestState(true);
+    if (activeSlowRequests === 1) {
+      dispatchSlowState({ slow: true, elapsedMs: Date.now() - startedAt });
+      progressTimer = setInterval(() => {
+        dispatchSlowState({ slow: true, elapsedMs: Date.now() - startedAt });
+      }, 250);
+    }
   }, SLOW_REQUEST_MS);
+  const timeoutTimer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch(fullUrl, config);
@@ -74,17 +91,35 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     }
 
     return await response.json();
-  } catch (fetchError) {
+  } catch (fetchError: any) {
+    if (fetchError?.name === 'AbortError') {
+      const timeoutErr: any = new Error('The server is taking too long to respond. Please try again in a moment.');
+      timeoutErr.code = 'TIMEOUT';
+      // eslint-disable-next-line no-console
+      console.error('API: Request timed out:', fullUrl);
+      throw timeoutErr;
+    }
     // eslint-disable-next-line no-console
     console.error('API: Fetch failed:', fetchError);
     throw fetchError;
   } finally {
     clearTimeout(slowTimer);
+    clearTimeout(timeoutTimer);
+    if (progressTimer) clearInterval(progressTimer);
     if (countedAsSlow) {
       activeSlowRequests -= 1;
-      if (activeSlowRequests === 0) setSlowRequestState(false);
+      if (activeSlowRequests === 0) dispatchSlowState({ slow: false });
     }
   }
+};
+
+// Fire-and-forget ping to start waking a sleeping free-tier backend as early
+// as possible (e.g. on landing page load), well before the user takes any
+// action that actually needs it. Deliberately bypasses apiRequest - this
+// should never trigger the slow-request UI on its own.
+export const pingBackendHealth = () => {
+  if (typeof window === 'undefined') return;
+  fetch(`${API_BASE}/health`).catch(() => {});
 };
 
 // Auth APIs

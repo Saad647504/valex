@@ -7,6 +7,7 @@ import { ProjectProvider } from "@/contexts/projectcontext";
 import { TimerProvider } from "@/contexts/timercontext";
 import { NotificationProvider } from "@/contexts/notificationcontext";
 import WakingServerBanner from "@/components/shared/wakingserverbanner";
+import DemoBanner from "@/components/shared/demobanner";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 const interTight = Inter_Tight({ subsets: ["latin"], variable: "--font-inter-tight" });
@@ -57,6 +58,7 @@ export default function RootLayout({
                   <div className="relative z-10">
                     {children}
                   </div>
+                  <DemoBanner />
                 </NotificationProvider>
               </TimerProvider>
             </ProjectProvider>

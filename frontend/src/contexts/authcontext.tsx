@@ -11,6 +11,7 @@ interface User {
   lastName: string;
   role: string;
   avatar?: string;
+  isDemo?: boolean;
 }
 
 interface AuthContextType {

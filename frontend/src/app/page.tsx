@@ -18,6 +18,7 @@ import LandingSections from '@/components/landing/landingsections';
 import RealtimeDive from '@/components/landing/realtimedive';
 import PendingInvitations from '@/components/team/pendinginvitations';
 import ProjectsDashboard from '@/components/projects/projectsdashboard';
+import { pingBackendHealth } from '@/lib/api';
 
 function MainPage() {
   const [selectedView, setSelectedView] = useState<string | null>(null);
@@ -26,6 +27,12 @@ function MainPage() {
   // Track where the user launched the Focus Timer from so Back can return correctly
   const [timerEntryFrom, setTimerEntryFrom] = useState<string | null>(null);
   const { user } = useAuth();
+
+  // Fire on first mount (whichever view that is) so a sleeping free-tier
+  // backend starts waking before Try demo/login is even clicked.
+  useEffect(() => {
+    pingBackendHealth();
+  }, []);
 
   useEffect(() => {
     const titles: Record<string, string> = {

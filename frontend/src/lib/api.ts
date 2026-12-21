@@ -143,25 +143,16 @@ export const authAPI = {
     return response;
   },
 
-  register: async (userData: {
+  register: (userData: {
     firstName: string;
     lastName: string;
     email: string;
     username: string;
     password: string;
-  }) => {
-    try {
-      const response = await apiRequest('/api/auth/register', {
-        method: 'POST',
-        body: JSON.stringify(userData),
-      });
-      return response;
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error('API: Registration request failed:', error);
-      throw error;
-    }
-  },
+  }) => apiRequest('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(userData),
+  }),
 
   logout: () => {
     setAuthToken(null);

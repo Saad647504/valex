@@ -1,14 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import Image, { type StaticImageData } from 'next/image';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Pause, SkipForward } from 'lucide-react';
+import { Check, Pause, Plus, SkipForward } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
-import headphones from '@/images/headphonesfinal-bento.webp';
-import stickynote from '@/images/stickynotefinal-bento.webp';
-import coffee from '@/images/coffeecupfinal-bento.webp';
-import tablet from '@/images/tabletfinal-bento.webp';
 
 const WINDOW_BG = '#F7F3EC';
 const WINDOW_SHADOW = '0 20px 40px rgba(0,0,0,0.35)';
@@ -35,6 +30,11 @@ function Pill({ children, tone }: { children: React.ReactNode; tone: 'amberSoft'
 // reduced motion instead of looping. ----
 
 const FOCUS_TOTAL_SECONDS = 25 * 60;
+const FOCUS_SESSION = { current: 2, total: 4 };
+const UP_NEXT = [
+  { title: 'Write release notes', est: '20m' },
+  { title: 'Reply to design review', est: '10m' },
+];
 
 function FocusWindow({ active }: { active: boolean }) {
   const [secondsLeft, setSecondsLeft] = useState(FOCUS_TOTAL_SECONDS - 180);
@@ -45,7 +45,7 @@ function FocusWindow({ active }: { active: boolean }) {
   }, [active]);
 
   const size = 168;
-  const stroke = 10;
+  const stroke = 8;
   const r = (size - stroke) / 2;
   const c = 2 * Math.PI * r;
   const progress = 1 - secondsLeft / FOCUS_TOTAL_SECONDS;
@@ -54,6 +54,21 @@ function FocusWindow({ active }: { active: boolean }) {
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
+      <div className="flex flex-col items-center gap-2">
+        <div className="flex items-center gap-1.5">
+          {Array.from({ length: FOCUS_SESSION.total }).map((_, i) => (
+            <span
+              key={i}
+              className="h-1.5 w-1.5 rounded-full"
+              style={{ background: i < FOCUS_SESSION.current ? THEME.amber : THEME.line }}
+            />
+          ))}
+        </div>
+        <span className="text-[12px] font-medium" style={{ color: THEME.muted }}>
+          Session {FOCUS_SESSION.current} of {FOCUS_SESSION.total}
+        </span>
+      </div>
+
       {/* Ring + centered time, stacked via CSS grid (both children share
           the same grid cell) rather than position:absolute. */}
       <div className="grid" style={{ width: size, height: size }}>
@@ -95,40 +110,54 @@ function FocusWindow({ active }: { active: boolean }) {
           <SkipForward size={13} /> Skip
         </div>
       </div>
+
+      <div className="w-full max-w-[260px]">
+        <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: THEME.muted }}>Up next</div>
+        <div className="flex flex-col gap-1.5">
+          {UP_NEXT.map(task => (
+            <div
+              key={task.title}
+              className="flex items-center justify-between rounded-md px-2.5 py-1.5"
+              style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}
+            >
+              <span className="truncate text-[12px] font-medium" style={{ color: THEME.ink }}>{task.title}</span>
+              <span className="flex-shrink-0 text-[11px]" style={{ color: THEME.muted }}>{task.est}</span>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }
 
-const NOTE_LINES = ['Ask Sarah about API limits', 'Check Figma for new icons'];
+const NOTE_ROWS = [
+  { label: 'Today', active: true },
+  { label: 'Sprint retro', active: false },
+  { label: 'Ideas', active: false },
+  { label: 'Standup notes', active: false },
+  { label: 'Launch checklist', active: false },
+];
+
+const NOTE_STATIC_LINES = ['Ship the mobile nav fix today', '[x] Reply to design review'];
+const NOTE_TYPED_LINE = 'Ask Sarah about API limits';
 
 function NotesWindow({ active }: { active: boolean }) {
-  const [lineIndex, setLineIndex] = useState(0);
-  const [text, setText] = useState(NOTE_LINES[0]);
+  const [text, setText] = useState('');
 
   useEffect(() => {
-    if (!active) { setText(NOTE_LINES[0]); setLineIndex(0); return; }
+    if (!active) { setText(''); return; }
     let cancelled = false;
     let i = 0;
-    const full = NOTE_LINES[lineIndex];
-    setText('');
     let typeTimer: ReturnType<typeof setTimeout>;
-    let holdTimer: ReturnType<typeof setTimeout>;
     const typeNext = () => {
       if (cancelled) return;
       i += 1;
-      setText(full.slice(0, i));
-      if (i < full.length) typeTimer = setTimeout(typeNext, 42);
-      else holdTimer = setTimeout(() => { if (!cancelled) setLineIndex(p => (p + 1) % NOTE_LINES.length); }, 1500);
+      setText(NOTE_TYPED_LINE.slice(0, i));
+      if (i < NOTE_TYPED_LINE.length) typeTimer = setTimeout(typeNext, 42);
     };
-    const start = setTimeout(typeNext, 250);
-    return () => { cancelled = true; clearTimeout(start); clearTimeout(typeTimer); clearTimeout(holdTimer); };
-  }, [active, lineIndex]);
-
-  const NOTE_ROWS = [
-    { label: 'Today', active: true },
-    { label: 'Sprint retro', active: false },
-    { label: 'Ideas', active: false },
-  ];
+    const start = setTimeout(typeNext, 400);
+    return () => { cancelled = true; clearTimeout(start); clearTimeout(typeTimer); };
+  }, [active]);
 
   return (
     <div className="flex h-full items-stretch gap-4" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
@@ -146,14 +175,27 @@ function NotesWindow({ active }: { active: boolean }) {
         ))}
       </div>
       <div className="min-h-[96px] flex-1 rounded-lg p-3.5" style={{ background: THEME.surface, border: `1px solid ${THEME.line}` }}>
-        <div className="text-[13px] leading-relaxed" style={{ color: THEME.ink }}>
-          {text}
-          <motion.span
-            className="ml-0.5 inline-block"
-            style={{ width: 2, height: 13, background: THEME.ink, verticalAlign: 'text-bottom' }}
-            animate={active ? { opacity: [1, 1, 0, 0] } : { opacity: 1 }}
-            transition={{ duration: 0.9, repeat: Infinity, times: [0, 0.5, 0.5, 1] }}
-          />
+        <div className="text-[14px] font-semibold" style={{ color: THEME.ink }}>Today</div>
+        <div className="mt-2 flex flex-col gap-1.5 text-[13px] leading-relaxed" style={{ color: THEME.ink }}>
+          <div>{NOTE_STATIC_LINES[0]}</div>
+          <div className="flex items-center gap-1.5">
+            <span
+              className="flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded-[4px]"
+              style={{ background: THEME.amber }}
+            >
+              <Check size={10} className="text-white" strokeWidth={3} />
+            </span>
+            <span style={{ color: THEME.muted, textDecoration: 'line-through' }}>Reply to design review</span>
+          </div>
+          <div>
+            {text}
+            <motion.span
+              className="ml-0.5 inline-block"
+              style={{ width: 2, height: 13, background: THEME.ink, verticalAlign: 'text-bottom' }}
+              animate={active ? { opacity: [1, 1, 0, 0] } : { opacity: 1 }}
+              transition={{ duration: 0.9, repeat: Infinity, times: [0, 0.5, 0.5, 1] }}
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -168,14 +210,7 @@ const AI_SUBTASKS = [
 ];
 
 function AiWindow({ active }: { active: boolean }) {
-  const [count, setCount] = useState(AI_SUBTASKS.length);
-  useEffect(() => {
-    if (!active) { setCount(AI_SUBTASKS.length); return; }
-    setCount(0);
-    const id = setInterval(() => setCount(c => (c >= AI_SUBTASKS.length ? 0 : c + 1)), 800);
-    return () => clearInterval(id);
-  }, [active]);
-
+  const shouldReduceMotion = useReducedMotion();
   return (
     <div className="flex h-full flex-col justify-center gap-3" style={{ fontFamily: 'Inter, system-ui, sans-serif' }}>
       <div className="flex justify-end">
@@ -187,8 +222,10 @@ function AiWindow({ active }: { active: boolean }) {
         {AI_SUBTASKS.map((task, i) => (
           <motion.div
             key={task.title}
-            animate={{ opacity: i < count ? 1 : 0, y: i < count ? 0 : -6 }}
-            transition={{ duration: 0.3 }}
+            initial={shouldReduceMotion ? false : { opacity: 0, y: -6 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.4 }}
+            transition={{ duration: 0.3, delay: i * 0.25 }}
             className="flex items-center justify-between rounded-lg px-3.5"
             style={{ height: 40, background: THEME.surface, border: `1px solid ${THEME.line}` }}
           >
@@ -196,6 +233,12 @@ function AiWindow({ active }: { active: boolean }) {
             <Pill tone="gray">{task.est}</Pill>
           </motion.div>
         ))}
+      </div>
+      <div className="flex items-center justify-between">
+        <span className="text-[12px]" style={{ color: THEME.muted }}>3 tasks &middot; 2h total</span>
+        <div className="flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12px] font-bold" style={{ background: THEME.amber, color: '#fff' }}>
+          <Plus size={13} /> Add all to board
+        </div>
       </div>
     </div>
   );
@@ -283,20 +326,19 @@ function AnalyticsWindow({ active }: { active: boolean }) {
   );
 }
 
-// ---- Tile shell: a small object cut-out + headline + muted line in
-// normal flow, then a cream app window below - no absolute positioning,
-// no gradients, no clipping. ----
+// ---- Tile shell: headline + muted line in normal flow, then a cream app
+// window below - no absolute positioning, no gradients, no clipping, no
+// object cut-out (the window content speaks for itself). ----
 
 interface TileProps {
   index: number;
-  objectSrc: StaticImageData;
   headline: string;
   sub: string;
   className?: string;
   children: React.ReactNode;
 }
 
-function Tile({ index, objectSrc, headline, sub, className = '', children }: TileProps) {
+function Tile({ index, headline, sub, className = '', children }: TileProps) {
   const shouldReduceMotion = useReducedMotion();
   return (
     <motion.div
@@ -307,20 +349,7 @@ function Tile({ index, objectSrc, headline, sub, className = '', children }: Til
       transition={{ duration: 0.5, delay: index * 0.08 }}
       whileHover={{ y: -2 }}
     >
-      <div className="flex min-w-0 items-center gap-2.5">
-        <div className="relative flex h-9 flex-shrink-0 items-center">
-          {/* Static soft glow standing in for lighting - no outline/drop-shadow,
-              never animates, so it reads as ambient light, not an effect. */}
-          <div
-            className="pointer-events-none absolute -inset-2 rounded-full"
-            style={{ background: 'radial-gradient(ellipse 70% 70% at center, rgba(255,255,255,0.08) 0%, transparent 70%)' }}
-          />
-          <Image src={objectSrc} alt="" className="relative h-9 w-auto object-contain" sizes="72px" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h3 className="truncate font-heading text-[22px] font-semibold text-white">{headline}</h3>
-        </div>
-      </div>
+      <h3 className="truncate font-heading text-[22px] font-semibold text-white">{headline}</h3>
       <p className="mt-1 truncate text-[15px]" style={{ color: 'rgba(255,255,255,0.6)' }}>{sub}</p>
 
       <div
@@ -334,9 +363,9 @@ function Tile({ index, objectSrc, headline, sub, className = '', children }: Til
 }
 
 // "Everything else on the desk" - the bento grid between Real-time and
-// Built with. Each tile pairs a tiny desk-object cut-out with a real,
-// fully-visible light-theme app window - gated on `active`
-// (IntersectionObserver on the whole section) so nothing loops offscreen.
+// Built with. Each tile pairs a headline with a real, fully-visible
+// light-theme app window - gated on `active` (IntersectionObserver on the
+// whole section) so nothing loops offscreen.
 export default function FeaturesBento() {
   const shouldReduceMotion = useReducedMotion();
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -362,19 +391,19 @@ export default function FeaturesBento() {
         </div>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-12">
-          <Tile index={0} objectSrc={headphones} headline="Stay in the zone" sub="25-minute sessions, tied to the task you're on." className="md:col-span-5 md:row-span-2">
+          <Tile index={0} headline="Stay in the zone" sub="25-minute sessions, tied to the task you're on." className="md:col-span-5 md:row-span-2">
             <FocusWindow active={active} />
           </Tile>
 
-          <Tile index={1} objectSrc={stickynote} headline="Capture it before it's gone" sub="A place for the half-formed idea." className="md:col-span-7 md:min-h-[360px]">
+          <Tile index={1} headline="Capture it before it's gone" sub="A place for the half-formed idea." className="md:col-span-7 md:min-h-[360px]">
             <NotesWindow active={active} />
           </Tile>
 
-          <Tile index={2} objectSrc={coffee} headline="Let AI handle the busywork" sub="Ask for a breakdown, get real estimates." className="md:col-span-7 md:min-h-[360px]">
+          <Tile index={2} headline="Let AI handle the busywork" sub="Ask for a breakdown, get real estimates." className="md:col-span-7 md:min-h-[360px]">
             <AiWindow active={active} />
           </Tile>
 
-          <Tile index={3} objectSrc={tablet} headline="See where time goes" sub="Completion, focus hours and on-time rate." className="md:col-span-12 md:min-h-[420px]">
+          <Tile index={3} headline="See where time goes" sub="Completion, focus hours and on-time rate." className="md:col-span-12 md:min-h-[420px]">
             <AnalyticsWindow active={active} />
           </Tile>
         </div>

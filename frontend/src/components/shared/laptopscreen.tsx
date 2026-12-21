@@ -9,7 +9,6 @@ import TimerScreen from '@/components/herolaptop/timerscreen';
 import AnalyticsScreen from '@/components/herolaptop/analyticsscreen';
 import AiScreen from '@/components/herolaptop/aiscreen';
 import WelcomeScreen from '@/components/herolaptop/welcomescreen';
-import ReadyScreen from '@/components/herolaptop/readyscreen';
 import AppChrome, { CHROME_HEIGHT } from '@/components/herolaptop/appchrome';
 import { Wallpaper, MenuBar, Dock, MENU_BAR_HEIGHT } from '@/components/herolaptop/macdesktop';
 import { THEME } from '@/components/herolaptop/theme';
@@ -30,7 +29,7 @@ const WINDOW_H = 460;
 const WINDOW_LEFT = (STAGE_W - WINDOW_W) / 2;
 const WINDOW_TOP = MENU_BAR_HEIGHT + (STAGE_H - MENU_BAR_HEIGHT - 66 - WINDOW_H) / 2;
 
-export type Phase = 'boot' | 'welcome' | 'board' | 'timer' | 'analytics' | 'ai' | 'ready';
+export type Phase = 'boot' | 'welcome' | 'board' | 'timer' | 'analytics' | 'ai';
 const CYCLE: Phase[] = ['board', 'timer', 'analytics', 'ai'];
 const CYCLE_MS = 3500;
 const WINDOW_OPEN_DELAY = 300;
@@ -63,13 +62,6 @@ interface LaptopScreenProps {
      left undefined wherever that transition doesn't apply (the mobile
      standalone laptop, the logged-in app shell). */
   sleepOpacity?: MotionValue<number>;
-  /* When set, the screen mounts directly in this phase with the window
-     already open - no boot animation, no welcome detour, no auto-cycle.
-     Used by the ending "lights back on" scene, which holds one static
-     screen rather than replaying the hero's demo cycle. */
-  startPhase?: Phase;
-  /* Click handler for the 'ready' screen's "Try demo" button. */
-  onReadyAction?: () => void;
 }
 
 const SWIPE_VARIANTS = {
@@ -85,11 +77,11 @@ const SWIPE_VARIANTS = {
   },
 };
 
-export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = false, sleepOpacity, startPhase, onReadyAction }: LaptopScreenProps) {
+export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = false, sleepOpacity }: LaptopScreenProps) {
   const shouldReduceMotion = useReducedMotion();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [matrix, setMatrix] = useState<string | null>(null);
-  const [phase, setPhase] = useState<Phase>(startPhase ?? (shouldReduceMotion ? 'board' : 'boot'));
+  const [phase, setPhase] = useState<Phase>(shouldReduceMotion ? 'board' : 'boot');
   const [cycleIndex, setCycleIndex] = useState(0);
   const [hovered, setHovered] = useState(false);
 
@@ -133,10 +125,10 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = fals
   // only real content beyond text is the drifting cursor, not worth a
   // dedicated detour once motion is off.
   useEffect(() => {
-    if (shouldReduceMotion || startPhase) return;
+    if (shouldReduceMotion) return;
     const bootTimer = setTimeout(() => setPhase('welcome'), WINDOW_OPEN_DELAY + WINDOW_OPEN_DURATION);
     return () => clearTimeout(bootTimer);
-  }, [shouldReduceMotion, startPhase]);
+  }, [shouldReduceMotion]);
 
   // Welcome is shown once, right after boot, then swipes into the normal
   // cycle on its own timer - never re-entered afterward, since nothing ever
@@ -148,7 +140,7 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = fals
   }, [phase]);
 
   useEffect(() => {
-    if (shouldReduceMotion || paused || startPhase || phase === 'boot' || phase === 'welcome' || hovered || forcedPhase) return;
+    if (shouldReduceMotion || paused || phase === 'boot' || phase === 'welcome' || hovered || forcedPhase) return;
     const timer = setTimeout(() => {
       setCycleIndex(prev => {
         const next = (prev + 1) % CYCLE.length;
@@ -157,7 +149,7 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = fals
       });
     }, CYCLE_MS);
     return () => clearTimeout(timer);
-  }, [phase, cycleIndex, hovered, shouldReduceMotion, forcedPhase, paused, startPhase]);
+  }, [phase, cycleIndex, hovered, shouldReduceMotion, forcedPhase, paused]);
 
   // The takeover itself - swipes straight to the forced phase the instant
   // an object is hovered, and lets the effect above resume the normal
@@ -178,10 +170,9 @@ export default function LaptopScreen({ onPhaseChange, forcedPhase, paused = fals
       case 'timer': return <TimerScreen active={phase === 'timer' && !paused} />;
       case 'analytics': return <AnalyticsScreen active={phase === 'analytics' && !paused} />;
       case 'ai': return <AiScreen active={phase === 'ai' && !paused} />;
-      case 'ready': return <ReadyScreen active={phase === 'ready' && !paused} onTryDemo={onReadyAction} />;
       default: return null;
     }
-  }, [phase, shouldReduceMotion, paused, onReadyAction]);
+  }, [phase, shouldReduceMotion, paused]);
 
   return (
     <div

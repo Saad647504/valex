@@ -1,8 +1,9 @@
 'use client';
 
 import { Github } from 'lucide-react';
-import ExplodedStack from '@/components/landing/explodedstack';
-import LightsBackOn from '@/components/landing/lightsbackon';
+import FeaturesBento from '@/components/landing/featuresbento';
+import BuiltWith from '@/components/landing/builtwith';
+import GetStarted from '@/components/landing/getstarted';
 
 interface LandingSectionsProps {
   onNavigate: (view: string) => void;
@@ -11,8 +12,9 @@ interface LandingSectionsProps {
 export default function LandingSections({ onNavigate }: LandingSectionsProps) {
   return (
     <main className="bg-page1-bg">
-      <ExplodedStack />
-      <LightsBackOn onNavigate={onNavigate} />
+      <FeaturesBento />
+      <BuiltWith />
+      <GetStarted onNavigate={onNavigate} />
 
       <footer className="border-t border-page1-line">
         <div className="max-w-6xl mx-auto px-6 py-6 flex items-center justify-between gap-4 text-sm">

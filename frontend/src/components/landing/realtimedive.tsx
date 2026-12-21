@@ -391,11 +391,9 @@ function AmbientCursor({ name, color, path, offset = 0, zone, flying, appear, ac
   );
 }
 
-// A single SVG stroke carries the "synced" light across the WHOLE gap
-// between the two windows - a bright head with a fading tail, driven by
-// stroke-dashoffset - one one-shot pulse per sync event (remounted via
-// `pulseKey` as its React key), not an infinite loop anymore now that
-// syncing is event-driven.
+// A single SVG stroke carries the "synced" light across the seam - one
+// one-shot pulse per sync event (remounted via `pulseKey` as its React key),
+// not an infinite loop anymore now that syncing is event-driven.
 function SyncStream({ pulseKey }: { pulseKey: number }) {
   return (
     <svg
@@ -407,42 +405,24 @@ function SyncStream({ pulseKey }: { pulseKey: number }) {
       <defs>
         <linearGradient id="syncStreamGrad" x1="0%" y1="0%" x2="100%" y2="0%">
           <stop offset="0%" stopColor={THEME.amber} stopOpacity="0" />
-          <stop offset="78%" stopColor={THEME.amber} stopOpacity="1" />
-          <stop offset="100%" stopColor="#fff6e0" stopOpacity="1" />
+          <stop offset="50%" stopColor={THEME.amber} stopOpacity="1" />
+          <stop offset="100%" stopColor={THEME.amber} stopOpacity="0" />
         </linearGradient>
       </defs>
       {pulseKey > 0 && (
-        <>
-          {/* Soft wide pass underneath the bright core - a second, lower-
-              opacity stroke (no blur filter, per the no-filter-on-animated-
-              elements rule) standing in for the glow. */}
-          <motion.path
-            key={`${pulseKey}-glow`}
-            d="M 8 52 Q 50 18 92 52"
-            fill="none"
-            stroke={THEME.amber}
-            strokeWidth={2.2}
-            strokeLinecap="round"
-            strokeDasharray="18 160"
-            vectorEffect="non-scaling-stroke"
-            initial={{ strokeDashoffset: 18, opacity: 0 }}
-            animate={{ strokeDashoffset: -178, opacity: [0, 0.35, 0.35, 0] }}
-            transition={{ duration: 0.85, ease: 'linear', times: [0, 0.2, 0.75, 1] }}
-          />
-          <motion.path
-            key={pulseKey}
-            d="M 8 52 Q 50 18 92 52"
-            fill="none"
-            stroke="url(#syncStreamGrad)"
-            strokeWidth={0.9}
-            strokeLinecap="round"
-            strokeDasharray="14 160"
-            vectorEffect="non-scaling-stroke"
-            initial={{ strokeDashoffset: 14, opacity: 0 }}
-            animate={{ strokeDashoffset: -174, opacity: [0, 1, 1, 0] }}
-            transition={{ duration: 0.85, ease: 'linear', times: [0, 0.2, 0.75, 1] }}
-          />
-        </>
+        <motion.path
+          key={pulseKey}
+          d="M 46 54 Q 50 46 54 54"
+          fill="none"
+          stroke="url(#syncStreamGrad)"
+          strokeWidth={0.6}
+          strokeLinecap="round"
+          strokeDasharray="8 80"
+          vectorEffect="non-scaling-stroke"
+          initial={{ strokeDashoffset: 8, opacity: 0 }}
+          animate={{ strokeDashoffset: -88, opacity: [0, 1, 1, 0] }}
+          transition={{ duration: 0.9, ease: 'linear', times: [0, 0.25, 0.75, 1] }}
+        />
       )}
     </svg>
   );
@@ -634,7 +614,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   return (
     <div className="relative flex w-full flex-col px-6 py-12 md:px-16 md:py-20" style={{ background: PAGE1.bg, zIndex: 33 }}>
       <div>
-        <h2 data-headline-anchor className="font-heading text-[3.2rem] font-extrabold leading-[0.98] tracking-tight md:text-[6rem] lg:text-[7.2rem]">
+        <h2 data-headline-anchor className="font-heading text-[2.4rem] font-extrabold leading-[1.1] tracking-tight md:text-[3.6rem]">
           <span style={{ display: 'block' }}>
             <HeadlineWord text="Real-time." color={PAGE1.ink} delay={0} started={started} instant={instant} />
           </span>
@@ -645,7 +625,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
           </span>
         </h2>
         <motion.p
-          className="mt-4 max-w-md text-base md:text-lg"
+          className="mt-3 max-w-md text-[15px]"
           style={{ color: PAGE1.muted }}
           initial={instant ? false : { opacity: 0 }}
           animate={instant || started ? { opacity: 1 } : undefined}
@@ -655,13 +635,8 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
         </motion.p>
       </div>
 
-      <div className="relative mt-10 grid grid-cols-1 gap-10 md:min-h-[68vh] md:grid-cols-2 md:items-center md:gap-10 lg:min-h-[76vh]" style={{ perspective: desktop ? 1400 : undefined }}>
-        <motion.div
-          ref={mayaWrapRef}
-          className="relative"
-          style={desktop ? { transform: 'rotateY(8deg) scale(1.08)', transformOrigin: 'center center' } : undefined}
-          {...(desktop ? {} : windowFadeUp(0.2))}
-        >
+      <div className="relative mt-10 grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" style={{ perspective: desktop ? 1200 : undefined }}>
+        <motion.div ref={mayaWrapRef} className="relative" {...(desktop ? {} : windowFadeUp(0.2))}>
           <BrowserWindow name="Maya" initials="M" standUp={desktop ? { delay: 0.5, started, instant } : undefined} toolbarAccessory={<ToolbarSearch />}>
             <BoardColumns
               columns={mayaColumns}
@@ -676,12 +651,7 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
           ]} />
         </motion.div>
 
-        <motion.div
-          ref={jordanWrapRef}
-          className="relative"
-          style={desktop ? { transform: 'rotateY(-8deg) scale(1.08)', transformOrigin: 'center center' } : undefined}
-          {...(desktop ? {} : windowFadeUp(0.35))}
-        >
+        <motion.div ref={jordanWrapRef} className="relative" {...(desktop ? {} : windowFadeUp(0.35))}>
           <BrowserWindow name="Jordan" initials="J" standUp={desktop ? { delay: 0.65, started, instant } : undefined}>
             <BoardColumns
               columns={jordanColumns}
@@ -693,19 +663,6 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
               typingCardId={jordanTyping ? 'c2' : null}
               flashCardId={flashCardId}
             />
-            {/* Window-level brighten as the synced card lands - one-shot,
-                remounted via the same syncPulse key as the beam so the two
-                land in the same instant. */}
-            {syncPulse > 0 && (
-              <motion.div
-                key={syncPulse}
-                className="pointer-events-none absolute inset-0 z-20"
-                style={{ background: PAGE1.amberSoft }}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: [0, 0.8, 0] }}
-                transition={{ duration: 0.7, ease: EASE }}
-              />
-            )}
             {/* One toast at a time, bottom-right, inside the window - never
                 past its edges, so it never collides with a card's own text.
                 All three rotations (move/assign/comment) share this one

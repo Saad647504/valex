@@ -12,7 +12,6 @@ import { useNotifications } from '@/contexts/notificationcontext';
 import { notificationsAPI } from '@/lib/api';
 import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight, Github, LayoutGrid, BarChart3, StickyNote, Mouse, type LucideIcon } from 'lucide-react';
 import desk1 from '../images/deskfinal.png';
-export { desk1 };
 import tablet1 from '../images/tabletfinal.png';
 import coffee from '../images/coffeecupfinal.png';
 import headphones from '../images/headphonesfinal.png';
@@ -26,7 +25,7 @@ interface DeskSceneProps {
   isLoggedIn?: boolean;
 }
 
-export interface DeskObjectConfig {
+interface DeskObjectConfig {
   id: string;
   image: StaticImageData;
   icon: LucideIcon;
@@ -168,17 +167,17 @@ const LAPTOP_CENTER_FRAC = { x: 0.33 + 0.318 / 2, y: 0.176 + 0.272 / 2 };
 // seam sitting right on top of the first (invisible at rest since nothing
 // is dimmed yet, but a visible vertical line the instant anything is
 // hovered).
-export const EDGE_FADE_MASK = 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)';
+const EDGE_FADE_MASK = 'linear-gradient(to right, transparent 0%, black 10%, black 90%, transparent 100%)';
 
 // deskfinal.png's own native, unmodified size - the stage below is sized
 // to height:100% + this aspect-ratio, so the photo is always shown whole
 // (scaled to fit the available height), centered, never cropped.
-export const DESK_IMG_RATIO = '1536 / 1024';
+const DESK_IMG_RATIO = '1536 / 1024';
 
 // The photo's own darkest corners, sampled directly from its pixels - used
 // to fill the space outside the centered photo on wide screens so there's
 // no visible box around it, just more of the same dark room.
-export const DESK_DARK_BG = '#000000';
+const DESK_DARK_BG = '#000000';
 
 // Discovery hint - shown once per visitor, timed to start right as the
 // laptop's welcome screen hands off to the board screen: the desk objects
@@ -190,7 +189,7 @@ const DISCOVERY_ORDER = ['headphones', 'notepad', 'coffee', 'tablet', 'sticky'];
 const DISCOVERY_STEP_MS = 350;
 const DISCOVERY_LIFT = -2;
 
-export const DESK_OBJECTS: DeskObjectConfig[] = [
+const DESK_OBJECTS: DeskObjectConfig[] = [
   {
     id: 'notepad',
     image: notepad,
@@ -876,6 +875,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
 
   const scrollLinks = [
     { label: 'Real-time', id: 'features' },
+    { label: 'Features', id: 'features-bento' },
     { label: 'Built with', id: 'built-with' },
   ];
 

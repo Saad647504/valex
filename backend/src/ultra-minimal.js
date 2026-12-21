@@ -92,11 +92,15 @@ app.use((err, req, res, next) => {
 });
 
 // CORS setup - comma-separated origins from CORS_ORIGIN, e.g.
-// "https://myapp.vercel.app,http://localhost:3000"
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000')
-  .split(',')
-  .map(origin => origin.trim())
-  .filter(Boolean);
+// "https://myapp.vercel.app,http://localhost:3000". Local dev origins are
+// always allowed in addition to that list (not just as a fallback when
+// CORS_ORIGIN is unset) so local frontend dev never depends on the Render
+// env var being kept in sync - no wildcard, still an exact-match allowlist.
+const LOCAL_DEV_ORIGINS = ['http://localhost:3000', 'http://localhost:3001'];
+const allowedOrigins = Array.from(new Set([
+  ...(process.env.CORS_ORIGIN || '').split(',').map(origin => origin.trim()).filter(Boolean),
+  ...LOCAL_DEV_ORIGINS,
+]));
 
 app.use(cors({ 
   origin: allowedOrigins,

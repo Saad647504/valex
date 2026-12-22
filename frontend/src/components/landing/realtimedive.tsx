@@ -2,7 +2,7 @@
 
 import { isValidElement, useCallback, useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence, useScroll, useTransform, useSpring, useReducedMotion, useMotionValueEvent } from 'framer-motion';
-import { MousePointer2, MessageSquare, Search, Bell } from 'lucide-react';
+import { MousePointer2, Search, Bell } from 'lucide-react';
 import { THEME } from '@/components/herolaptop/theme';
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -72,14 +72,13 @@ interface CardData {
   label: 'frontend' | 'backend' | 'design';
   assignee: string;
   due: string;
-  comments: number;
 }
 
 const ALL_CARDS: CardData[] = [
-  { id: 'c1', title: 'Design onboarding flow', priority: 'medium', label: 'design', assignee: 'AM', due: 'Oct 12', comments: 2 },
-  { id: 'c2', title: 'Refactor auth middleware', priority: 'medium', label: 'backend', assignee: 'JD', due: 'Oct 11', comments: 1 },
-  { id: 'c3', title: 'Ship v1.2', priority: 'low', label: 'frontend', assignee: 'AM', due: 'Oct 8', comments: 4 },
-  { id: 'drag', title: 'Fix mobile nav overflow', priority: 'high', label: 'frontend', assignee: 'SK', due: 'Oct 9', comments: 3 },
+  { id: 'c1', title: 'Design onboarding flow', priority: 'medium', label: 'design', assignee: 'AM', due: 'Oct 12' },
+  { id: 'c2', title: 'Refactor auth middleware', priority: 'medium', label: 'backend', assignee: 'JD', due: 'Oct 11' },
+  { id: 'c3', title: 'Ship v1.2', priority: 'low', label: 'frontend', assignee: 'AM', due: 'Oct 8' },
+  { id: 'drag', title: 'Fix mobile nav overflow', priority: 'high', label: 'frontend', assignee: 'SK', due: 'Oct 9' },
 ];
 const CARDS_BY_ID: Record<string, CardData> = Object.fromEntries(ALL_CARDS.map(c => [c.id, c]));
 
@@ -152,13 +151,7 @@ function MiniCard({
       </div>
       <div className="mt-1.5 flex items-center justify-between">
         <span className="text-[10px]" style={{ color: THEME.muted }}>{card.due}</span>
-        <div className="flex items-center gap-2">
-          <span className="flex items-center gap-0.5 text-[10px]" style={{ color: THEME.muted }}>
-            <MessageSquare size={10} />
-            {card.comments}
-          </span>
-          <Avatar initials={card.assignee} size={16} />
-        </div>
+        <Avatar initials={card.assignee} size={16} />
       </div>
     </div>
   );
@@ -473,10 +466,10 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   const [flashCardId, setFlashCardId] = useState<string | null>(null);
   const [syncPulse, setSyncPulse] = useState(0);
   // One toast at a time, bottom-right inside Jordan's window - 'move' is
-  // the sync-driven "Maya moved X" message, 'assign' and 'comment' are the
-  // independent notifications. Sharing one piece of state is what
-  // guarantees only one is ever visible at once.
-  const [toast, setToast] = useState<{ text: string; variant: 'move' | 'assign' | 'comment' } | null>(null);
+  // the sync-driven "Maya moved X" message, 'assign' is the independent
+  // notification. Sharing one piece of state is what guarantees only one
+  // is ever visible at once.
+  const [toast, setToast] = useState<{ text: string; variant: 'move' | 'assign' } | null>(null);
   const [jordanEditedC2, setJordanEditedC2] = useState(false);
   const [jordanTyping, setJordanTyping] = useState(false);
 
@@ -513,12 +506,12 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
   const flashTimerRef = useRef<ReturnType<typeof setTimeout>>();
   const toastTimerRef = useRef<ReturnType<typeof setTimeout>>();
   // Mirrors whether a toast is currently showing, checked synchronously -
-  // guarantees the 3 rotations (move/assign/comment) never overlap even
-  // during their own exit-fade: a new one is simply skipped (not queued)
-  // if one is already up, rather than replacing it mid-animation.
+  // guarantees the 2 rotations (move/assign) never overlap even during
+  // their own exit-fade: a new one is simply skipped (not queued) if one
+  // is already up, rather than replacing it mid-animation.
   const toastActiveRef = useRef(false);
 
-  const showToast = useCallback((text: string, variant: 'move' | 'assign' | 'comment', duration: number) => {
+  const showToast = useCallback((text: string, variant: 'move' | 'assign', duration: number) => {
     if (toastActiveRef.current) return;
     toastActiveRef.current = true;
     setToast({ text, variant });
@@ -589,17 +582,6 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
     return () => clearInterval(interval);
   }, [instant, loopActive, showToast]);
 
-  // "Jordan commented..." - the third rotation in Jordan's one toast slot,
-  // staggered from the move-sync and assign toasts so the three rarely
-  // collide (if they do, the later one simply replaces the earlier one -
-  // still only ever one toast visible at a time).
-  useEffect(() => {
-    if (instant || !loopActive) return;
-    const kickoff = setTimeout(() => showToast('Jordan commented: looks good, ship it', 'comment', 2400), 5500);
-    const interval = setInterval(() => showToast('Jordan commented: looks good, ship it', 'comment', 2400), 11000);
-    return () => { clearTimeout(kickoff); clearInterval(interval); };
-  }, [instant, loopActive, showToast]);
-
   const jordanTitleOverrides = jordanEditedC2 ? { c2: 'Refactor auth middleware v2' } : undefined;
 
   const subDelay = instant ? 0 : 0.7;
@@ -665,8 +647,8 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
             />
             {/* One toast at a time, bottom-right, inside the window - never
                 past its edges, so it never collides with a card's own text.
-                All three rotations (move/assign/comment) share this one
-                slot, so they're never shown at once. */}
+                Both rotations (move/assign) share this one slot, so
+                they're never shown at once. */}
             <AnimatePresence>
               {toast && (
                 <motion.div
@@ -683,7 +665,6 @@ function Section01Content({ entrance }: { entrance: Entrance }) {
                       <Bell size={11} color={PAGE1.amber} />
                     </span>
                   )}
-                  {toast.variant === 'comment' && <Avatar initials="J" size={18} />}
                   <span className="leading-snug">{toast.text}</span>
                 </motion.div>
               )}

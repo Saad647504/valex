@@ -18,6 +18,8 @@ model User {
   role        Role     @default(MEMBER)
   isActive    Boolean  @default(true)
   isDemo      Boolean  @default(false)
+  aiRequestCount   Int      @default(0)
+  aiRequestResetAt DateTime @default(now())
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

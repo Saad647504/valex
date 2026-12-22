@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "public"."users" ADD COLUMN     "aiRequestCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "aiRequestResetAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP;

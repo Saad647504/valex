@@ -67,6 +67,58 @@ const AI_UNAVAILABLE_RESPONSE = {
   message: 'AI features are temporarily unavailable. Please try again later.'
 };
 
+// Rate limit for OpenAI-backed routes (chat/suggest-tasks/analyze-task) -
+// demo sandboxes (cleaned up after 24h anyway) get a small lifetime cap;
+// real accounts get a daily cap that rolls over every 24h. Not rule-based
+// /api/ai/insights, which never calls OpenAI.
+const AI_DEMO_LIMIT = 5;
+const AI_DAILY_LIMIT = 30;
+const AI_RESET_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+async function checkAiQuota(userId) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { isDemo: true, aiRequestCount: true, aiRequestResetAt: true }
+  });
+  if (!user) return { allowed: false, message: 'User not found' };
+
+  const limit = user.isDemo ? AI_DEMO_LIMIT : AI_DAILY_LIMIT;
+  const now = new Date();
+  let { aiRequestCount } = user;
+
+  // Real accounts roll over to a fresh window every 24h - demo accounts
+  // never reset (the cap is for the sandbox's whole lifetime).
+  if (!user.isDemo && now.getTime() - user.aiRequestResetAt.getTime() >= AI_RESET_WINDOW_MS) {
+    await prisma.user.update({ where: { id: userId }, data: { aiRequestCount: 0, aiRequestResetAt: now } });
+    aiRequestCount = 0;
+  }
+
+  const limitMessage = user.isDemo
+    ? `You've used all ${limit} AI requests available in this demo sandbox. Sign up for a free account to get ${AI_DAILY_LIMIT} AI requests per day.`
+    : `You've reached your daily limit of ${limit} AI requests. It resets in 24 hours.`;
+
+  if (aiRequestCount >= limit) {
+    return { allowed: false, limit, isDemo: user.isDemo, message: limitMessage };
+  }
+
+  // Increment first, then check - if two concurrent requests both read a
+  // count just under the limit, only one should actually get through;
+  // whichever pushes the count over the limit loses and is compensated
+  // back out rather than silently granted an extra request.
+  const updated = await prisma.user.update({
+    where: { id: userId },
+    data: { aiRequestCount: { increment: 1 } },
+    select: { aiRequestCount: true }
+  });
+
+  if (updated.aiRequestCount > limit) {
+    await prisma.user.update({ where: { id: userId }, data: { aiRequestCount: { decrement: 1 } } });
+    return { allowed: false, limit, isDemo: user.isDemo, message: limitMessage };
+  }
+
+  return { allowed: true };
+}
+
 // Fields safe to send to clients - never include `password`
 const SAFE_USER_SELECT = {
   id: true,
@@ -1524,9 +1576,14 @@ app.post('/api/ai/chat', async (req, res) => {
     const userId = decoded.userId;
 
     const { message } = req.body;
-    
+
     if (!message) {
       return res.status(400).json({ error: 'Message is required' });
+    }
+
+    const quota = await checkAiQuota(userId);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: 'AI_LIMIT_REACHED', message: quota.message, limit: quota.limit, isDemo: quota.isDemo });
     }
 
     // Get user context
@@ -1595,6 +1652,11 @@ app.post('/api/ai/suggest-tasks', async (req, res) => {
     const userId = decoded.userId;
 
     const { projectId, context } = req.body;
+
+    const quota = await checkAiQuota(userId);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: 'AI_LIMIT_REACHED', message: quota.message, limit: quota.limit, isDemo: quota.isDemo });
+    }
 
     // Get user's existing tasks and project context
     const user = await prisma.user.findUnique({
@@ -1682,11 +1744,17 @@ app.post('/api/ai/analyze-task', async (req, res) => {
     }
 
     const token = authHeader.split(' ')[1];
-    verifyToken(token);
+    const decoded = verifyToken(token);
+    const userId = decoded.userId;
 
     const { title, description } = req.body;
     if (!title) {
       return res.status(400).json({ error: 'Task title is required' });
+    }
+
+    const quota = await checkAiQuota(userId);
+    if (!quota.allowed) {
+      return res.status(429).json({ error: 'AI_LIMIT_REACHED', message: quota.message, limit: quota.limit, isDemo: quota.isDemo });
     }
 
     const prompt = `Estimate how many hours a single developer would need to complete this task:

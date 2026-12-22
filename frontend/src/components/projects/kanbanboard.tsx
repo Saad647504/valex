@@ -12,7 +12,9 @@ import {
   useSensor,
   useSensors,
   closestCorners,
+  pointerWithin,
   useDroppable,
+  type CollisionDetection,
 } from '@dnd-kit/core';
 import {
   SortableContext,
@@ -28,6 +30,20 @@ import { useNotifications } from '@/contexts/notificationcontext';
 import { useSocket } from '@/hooks/usesocket';
 import TaskSearch from '@/components/search/tasksearch';
 import TeamMembersModal from '@/components/team/teammembersmodal';
+
+// closestCorners alone compares sum-of-corner-distances across every
+// droppable, which is biased toward small sortable task rects over a
+// column's own much larger container rect - dropping into a column's open
+// space below its last card could misroute to a neighboring column whose
+// nearby task cards "win" on that sum despite the pointer sitting well
+// inside the intended column. Preferring whatever rect the pointer is
+// literally inside of (falling back to closestCorners only when the
+// pointer has left every rect, e.g. a fast drag past the board edge)
+// makes the drop target match what the user actually sees.
+const collisionDetection: CollisionDetection = (args) => {
+  const pointerCollisions = pointerWithin(args);
+  return pointerCollisions.length > 0 ? pointerCollisions : closestCorners(args);
+};
 
 interface Task {
   id: string;
@@ -1116,7 +1132,7 @@ export default function KanbanBoard({ onBack, projectId, onNavigate }: { onBack?
 
           <DndContext
             sensors={sensors}
-            collisionDetection={closestCorners}
+            collisionDetection={collisionDetection}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
           >

@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/authcontext';
 import AppSidebar from '@/components/shared/appsidebar';
+import AppTopBar from '@/components/shared/apptopbar';
 
 export default function AppShellLayout({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
@@ -24,7 +25,10 @@ export default function AppShellLayout({ children }: { children: React.ReactNode
   return (
     <div className="flex min-h-screen bg-bg">
       <AppSidebar />
-      <main className="flex-1 min-w-0 pb-16 md:pb-0">{children}</main>
+      <main className="flex-1 min-w-0 pb-16 md:pb-0">
+        <AppTopBar />
+        {children}
+      </main>
     </div>
   );
 }

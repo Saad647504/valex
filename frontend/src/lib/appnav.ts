@@ -11,6 +11,10 @@ const VIEW_ROUTES: Record<string, string> = {
   ai: '/app/ai',
   analytics: '/app/analytics',
   profile: '/app/settings',
+  search: '/app/search',
+  notifications: '/app/notifications',
+  people: '/app/people',
+  colleagues: '/app/colleagues',
   login: '/',
 };
 

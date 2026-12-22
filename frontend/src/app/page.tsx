@@ -1,25 +1,22 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/authcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
 import AuthWrapper from '@/components/auth/authwrapper';
 import DeskScene from '@/components/deskscene';
-import SimplePeopleSearch from '@/components/people/simplepeoplesearch';
-import GlobalSearch from '@/components/search/globalsearch';
-import NotificationsPage from '@/components/notifications/notificationspage';
-import Colleagues from '@/components/team/colleagues';
 import LandingSections from '@/components/landing/landingsections';
 import RealtimeDive from '@/components/landing/realtimedive';
-import PendingInvitations from '@/components/team/pendinginvitations';
 import { pingBackendHealth } from '@/lib/api';
 import { useAppNav } from '@/lib/appnav';
 
 // Views that now live at their own /app/* route (board, focus timer, notes,
-// AI, analytics, settings) - handleNavigation redirects to those instead of
-// flipping local state. Everything else below still uses the legacy
+// AI, analytics, settings, search, notifications, people, colleagues) -
+// handleNavigation redirects to those instead of flipping local state.
+// Only the logged-out landing's own "login" view still uses the legacy
 // selectedView state machine.
-const ROUTED_VIEWS = new Set(['projects', 'kanban', 'timer', 'notes', 'ai', 'analytics', 'profile']);
+const ROUTED_VIEWS = new Set(['projects', 'kanban', 'timer', 'notes', 'ai', 'analytics', 'profile', 'search', 'notifications', 'people', 'colleagues']);
 
 function MainPage() {
   const [selectedView, setSelectedView] = useState<string | null>(null);
@@ -27,6 +24,7 @@ function MainPage() {
   const { user, demoLogin } = useAuth();
   const { error: notifyError } = useNotifications();
   const navigateToRoute = useAppNav();
+  const router = useRouter();
 
   // Fire on first mount (whichever view that is) so a sleeping free-tier
   // backend starts waking before Try demo/login is even clicked.
@@ -34,13 +32,17 @@ function MainPage() {
     pingBackendHealth();
   }, []);
 
+  // A logged-in session has no reason to stay on "/" - it only ever showed
+  // the old pre-sidebar dashboard nav (search/people/notifications/
+  // colleagues), now retired in favor of the /app shell's own sidebar/top
+  // bar. Bounce straight to the board, same as /app's own layout bounces
+  // logged-out visitors back here.
+  useEffect(() => {
+    if (user) router.replace('/app/board');
+  }, [user, router]);
+
   useEffect(() => {
     const titles: Record<string, string> = {
-      people: 'Find People – Valex',
-      colleagues: 'Colleagues – Valex',
-      search: 'Search – Valex',
-      notifications: 'Notifications – Valex',
-      invitations: 'Team Invitations – Valex',
       login: 'Sign in – Valex',
     };
     document.title = selectedView ? titles[selectedView] ?? 'Valex' : 'Valex – Real-time project boards for small teams';
@@ -110,49 +112,19 @@ function MainPage() {
   }, [selectedView, navigationHistory]);
 
   try {
-    // Handle different views
-    if (selectedView === 'people') {
-      return <SimplePeopleSearch onBack={handleBack} onNavigate={handleNavigation} />;
-    }
-    
-    if (selectedView === 'colleagues') {
-      return <Colleagues onBack={handleBack} />;
-    }
-    
-    if (selectedView === 'search') {
-      return <GlobalSearch onBack={handleBack} />;
-    }
-    
-    if (selectedView === 'notifications') {
-      return <NotificationsPage onBack={handleBack} onNavigate={handleNavigation} />;
-    }
-
-    if (selectedView === 'invitations') {
-      return (
-        <div className="min-h-screen bg-bg text-ink">
-          <div className="container mx-auto px-6 py-8">
-            <div className="flex items-center justify-between mb-8">
-              <h1 className="text-2xl font-heading font-bold">Team Invitations</h1>
-              <button
-                onClick={handleBack}
-                className="text-muted hover:text-ink transition-colors"
-              >
-                ← Back
-              </button>
-            </div>
-            <PendingInvitations />
-          </div>
-        </div>
-      );
-    }
-    
     if (selectedView === 'login') {
       return <AuthWrapper onBack={handleBack} />;
     }
-    
-    // Show proper dashboard for logged in users
+
+    // Logged-in sessions are mid-redirect to /app/board (see effect above) -
+    // show the same loading spinner the /app shell itself uses rather than
+    // flashing the logged-out landing hero.
     if (user) {
-      return <DeskScene onNavigate={handleNavigation} isLoggedIn={!!user} />;
+      return (
+        <div className="min-h-screen bg-bg flex items-center justify-center">
+          <div className="w-10 h-10 border-4 border-line border-t-cta rounded-full animate-spin" />
+        </div>
+      );
     }
 
     // Show landing page for non-logged in users

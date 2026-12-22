@@ -7,10 +7,8 @@ import Image, { type StaticImageData } from 'next/image';
 import { useState, useEffect, useRef, useLayoutEffect } from 'react';
 import { motion, AnimatePresence, useReducedMotion, useScroll, useTransform, useSpring, useMotionValueEvent, type MotionValue } from 'framer-motion';
 import { useAuth } from '@/contexts/authcontext';
-import { useProjects } from '@/contexts/projectcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
-import { notificationsAPI } from '@/lib/api';
-import { ChevronDown, User, Settings, LogOut, Bell, UserPlus, Sparkles, CheckCircle2, Clock, Users, Menu, X, ArrowRight, Github, LayoutGrid, BarChart3, StickyNote, Mouse, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Menu, X, ArrowRight, Github, LayoutGrid, BarChart3, StickyNote, Mouse, Sparkles, Clock, type LucideIcon } from 'lucide-react';
 import desk1 from '../images/deskfinal.png';
 import tablet1 from '../images/tabletfinal.png';
 import coffee from '../images/coffeecupfinal.png';
@@ -18,7 +16,6 @@ import headphones from '../images/headphonesfinal.png';
 import stickynote from '../images/stickynotefinal.png';
 import notepad from '../images/notepadfinal.png';
 import LaptopScreen, { type Phase as LaptopPhase, WELCOME_SEQUENCE_MS } from '@/components/shared/laptopscreen';
-import TeamMembersPopover from '@/components/team/teammemberspopover';
 
 interface DeskSceneProps {
   onNavigate: (view: string) => void;
@@ -640,14 +637,7 @@ function DeskObjectCard({
 }
 
 export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneProps) {
-  const [showProfileDropdown, setShowProfileDropdown] = useState(false);
-  const [showNotifications, setShowNotifications] = useState(false);
-  const [showTeamPopover, setShowTeamPopover] = useState(false);
   const [showMobileMenu, setShowMobileMenu] = useState(false);
-  const [teamPopoverPosition, setTeamPopoverPosition] = useState({ top: 0, left: 0 });
-  const [notifications, setNotifications] = useState<any[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
-  const [loadingNotifications, setLoadingNotifications] = useState(false);
   const [demoLoading, setDemoLoading] = useState(false);
   const [laptopPhase, setLaptopPhase] = useState<LaptopPhase>('boot');
   const [hoveredObjectId, setHoveredObjectId] = useState<string | null>(null);
@@ -797,8 +787,7 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-  const { user, logout, demoLogin } = useAuth();
-  const { currentProject } = useProjects();
+  const { user, demoLogin } = useAuth();
   const { error: notifyError } = useNotifications();
 
   const handleTryDemo = async () => {
@@ -812,60 +801,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
       setDemoLoading(false);
     }
   };
-
-  const generateInitials = (firstName: string, lastName: string) => {
-    return `${firstName.charAt(0)}${lastName.charAt(0)}`.toUpperCase();
-  };
-
-  const fetchNotifications = async () => {
-    if (!user) return;
-
-    setLoadingNotifications(true);
-    try {
-      const response = await notificationsAPI.getNotifications(false, 10);
-      setNotifications(response.notifications || []);
-      setUnreadCount(response.unreadCount || 0);
-    } catch (error) {
-      console.error('Failed to fetch notifications:', error);
-      setNotifications([]);
-    } finally {
-      setLoadingNotifications(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchNotifications();
-  }, [user]);
-
-  const formatTimeAgo = (dateStr: string) => {
-    const now = new Date();
-    const date = new Date(dateStr);
-    const diffInMinutes = Math.floor((now.getTime() - date.getTime()) / (1000 * 60));
-
-    if (diffInMinutes < 1) return 'Just now';
-    if (diffInMinutes < 60) return `${diffInMinutes} min ago`;
-    const diffInHours = Math.floor(diffInMinutes / 60);
-    if (diffInHours < 24) return `${diffInHours} hr${diffInHours > 1 ? 's' : ''} ago`;
-    const diffInDays = Math.floor(diffInHours / 24);
-    return `${diffInDays} day${diffInDays > 1 ? 's' : ''} ago`;
-  };
-
-  const getNotificationIcon = (type: string) => {
-    switch (type) {
-      case 'TEAM_INVITE': return <UserPlus className="w-4 h-4 text-desk-amber" />;
-      case 'AI_INSIGHT': return <Sparkles className="w-4 h-4 text-desk-amber" />;
-      case 'TASK_COMPLETED': return <CheckCircle2 className="w-4 h-4 text-desk-amber" />;
-      case 'TASK_ASSIGNED': return <User className="w-4 h-4 text-desk-amber" />;
-      case 'SESSION_COMPLETED': return <Clock className="w-4 h-4 text-desk-amber" />;
-      default: return <Bell className="w-4 h-4 text-desk-amber" />;
-    }
-  };
-
-  const navLinks = [
-    { label: 'People', view: 'people' },
-    { label: 'Focus', view: 'timer' },
-    { label: 'Search', view: 'search' },
-  ];
 
   const scrollLinks = [
     { label: 'Real-time', id: 'features' },
@@ -915,162 +850,12 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
               ))}
             </nav>
           )}
-          {user && <div className="col-start-2" />}
-
-          {/* Desktop nav - signed-out visitors see center scroll-links +
-              GitHub/Log in/Try demo; the rest only makes sense once there's
-              an account/project/inbox behind it */}
+          {/* Desktop nav - a logged-in session never reaches "/" (redirected
+              to /app/board before this renders, see app/page.tsx), so the
+              only visitor here is signed out: center scroll-links +
+              GitHub/Log in/Try demo. */}
           <div className="col-start-3 hidden md:flex items-center justify-end gap-6">
-            {user && navLinks.map(link => (
-              <button
-                key={link.view}
-                onClick={() => onNavigate(link.view)}
-                className="relative py-2 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
-              >
-                {link.label}
-              </button>
-            ))}
-
-            {user && currentProject && (
-              <button
-                onClick={(e) => {
-                  const rect = e.currentTarget.getBoundingClientRect();
-                  setTeamPopoverPosition({ top: rect.bottom + window.scrollY + 8, left: rect.left + window.scrollX });
-                  setShowTeamPopover(!showTeamPopover);
-                }}
-                className="flex items-center gap-1.5 py-2 text-sm font-medium text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
-              >
-                <Users className="w-4 h-4" />
-                Team
-              </button>
-            )}
-
-            {user && (
-            <div className="relative">
-              <button
-                onClick={() => setShowNotifications(!showNotifications)}
-                aria-label="Notifications"
-                className="relative p-2 text-desk-muted motion-safe:transition-colors motion-safe:duration-150 hover:text-desk-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber rounded-btn"
-              >
-                <Bell className="w-5 h-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-desk-amber text-[10px] font-bold text-desk-bg">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
-
-              <AnimatePresence>
-                {showNotifications && (
-                  <motion.div
-                    initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                    transition={{ duration: 0.18, ease: EASE_DESK }}
-                    className="absolute right-0 top-full mt-2 w-80 rounded-card border border-desk-line bg-desk-surface shadow-card z-50"
-                  >
-                  <div className="border-b border-desk-line p-3">
-                    <h3 className="text-sm font-bold text-desk-ink">Notifications</h3>
-                  </div>
-                  <div className="max-h-96 overflow-y-auto">
-                    {loadingNotifications ? (
-                      <div className="space-y-2 p-3">
-                        {[0, 1, 2].map(i => (
-                          <div key={i} className="h-12 animate-pulse rounded-btn bg-desk-line/40" />
-                        ))}
-                      </div>
-                    ) : notifications.length === 0 ? (
-                      <div className="p-6 text-center text-desk-muted text-sm">
-                        <Bell className="w-6 h-6 mx-auto mb-2 opacity-50" />
-                        No notifications yet
-                      </div>
-                    ) : (
-                      notifications.map((notification, index) => (
-                        <div
-                          key={notification.id}
-                          className={`p-3 motion-safe:transition-colors motion-safe:duration-150 ${index < notifications.length - 1 ? 'border-b border-desk-line' : ''} hover:bg-desk-line/20`}
-                        >
-                          <div className="flex items-start gap-3">
-                            <div className="w-8 h-8 rounded-full border border-desk-line bg-desk-bg flex items-center justify-center flex-shrink-0">
-                              {getNotificationIcon(notification.type)}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm text-desk-ink">{notification.message}</p>
-                              <p className="text-xs text-desk-muted mt-1">{formatTimeAgo(notification.createdAt)}</p>
-                            </div>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  <div className="border-t border-desk-line p-3">
-                    <button
-                      onClick={() => { onNavigate('notifications'); setShowNotifications(false); }}
-                      className="w-full text-center text-xs text-desk-amber hover:underline"
-                    >
-                      View all notifications
-                    </button>
-                  </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-            )}
-
-            {user ? (
-              <div className="relative">
-                <button
-                  onClick={() => setShowProfileDropdown(!showProfileDropdown)}
-                  className="flex items-center gap-2 rounded-btn border border-desk-line bg-desk-surface px-3 py-2 text-desk-ink motion-safe:transition-colors motion-safe:duration-150 hover:bg-desk-line/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-desk-amber"
-                >
-                  <div className="w-7 h-7 rounded-full bg-desk-amber flex items-center justify-center text-desk-bg text-xs font-bold overflow-hidden">
-                    {user.avatar ? (
-                      <img src={user.avatar} alt="" className="w-7 h-7 rounded-full object-cover" />
-                    ) : (
-                      generateInitials(user.firstName, user.lastName)
-                    )}
-                  </div>
-                  <span className="text-sm font-medium">{user.firstName}</span>
-                  <ChevronDown className={`w-4 h-4 text-desk-muted transition-transform duration-150 ${showProfileDropdown ? 'rotate-180' : ''}`} />
-                </button>
-
-                <AnimatePresence>
-                  {showProfileDropdown && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -8, scale: 0.97 }}
-                      animate={{ opacity: 1, y: 0, scale: 1 }}
-                      exit={{ opacity: 0, y: -8, scale: 0.97 }}
-                      transition={{ duration: 0.18, ease: EASE_DESK }}
-                      className="absolute right-0 top-full mt-2 w-60 rounded-card border border-desk-line bg-desk-surface shadow-card z-50"
-                    >
-                    <div className="border-b border-desk-line p-4">
-                      <div className="text-sm font-bold text-desk-ink">{user.firstName} {user.lastName}</div>
-                      <div className="text-xs text-desk-muted">{user.email}</div>
-                    </div>
-                    <div className="py-1">
-                      <button
-                        onClick={() => { onNavigate('profile'); setShowProfileDropdown(false); }}
-                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-desk-muted hover:bg-desk-line/20 hover:text-desk-ink"
-                      >
-                        <Settings className="w-4 h-4" />
-                        Account settings
-                      </button>
-                    </div>
-                    <div className="border-t border-desk-line py-1">
-                      <button
-                        onClick={() => { logout(); setShowProfileDropdown(false); }}
-                        className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-red-400 hover:bg-red-500/10"
-                      >
-                        <LogOut className="w-4 h-4" />
-                        Sign out
-                      </button>
-                    </div>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            ) : (
-              <>
+            <>
                 <div className="group relative">
                   <a
                     href="https://github.com/Saad647504/valex"
@@ -1099,7 +884,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                   {demoLoading ? 'Loading...' : 'Try demo'}
                 </button>
               </>
-            )}
           </div>
 
           {/* Mobile: Try demo + hamburger, sharing the grid's right column */}
@@ -1156,55 +940,21 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
                   {link.label}
                 </button>
               ))}
-              {user && navLinks.map(link => (
-                <button
-                  key={link.view}
-                  onClick={() => { onNavigate(link.view); setShowMobileMenu(false); }}
-                  className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
-                >
-                  {link.label}
-                </button>
-              ))}
-              {user ? (
-                <>
-                  <button
-                    onClick={() => { onNavigate('notifications'); setShowMobileMenu(false); }}
-                    className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
-                  >
-                    Notifications{unreadCount > 0 ? ` (${unreadCount})` : ''}
-                  </button>
-                  <button
-                    onClick={() => { onNavigate('profile'); setShowMobileMenu(false); }}
-                    className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
-                  >
-                    Account settings
-                  </button>
-                  <button
-                    onClick={() => { logout(); setShowMobileMenu(false); }}
-                    className="block w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-red-400 hover:bg-red-500/10"
-                  >
-                    Sign out
-                  </button>
-                </>
-              ) : (
-                <>
-                  <a
-                    href="https://github.com/Saad647504/valex"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center gap-2 w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
-                  >
-                    <Github className="w-4 h-4" />
-                    GitHub
-                  </a>
-                  <button
-                    onClick={() => { onNavigate('login'); setShowMobileMenu(false); }}
-                    className="mt-2 block w-full rounded-btn bg-desk-amber px-3 py-2.5 text-center text-sm font-bold text-desk-bg"
-                  >
-                    Log in
-                  </button>
-                </>
-              )}
+              <a
+                href="https://github.com/Saad647504/valex"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-2 w-full rounded-btn px-3 py-2.5 text-left text-sm font-medium text-desk-ink hover:bg-desk-line/20"
+              >
+                <Github className="w-4 h-4" />
+                GitHub
+              </a>
+              <button
+                onClick={() => { onNavigate('login'); setShowMobileMenu(false); }}
+                className="mt-2 block w-full rounded-btn bg-desk-amber px-3 py-2.5 text-center text-sm font-bold text-desk-bg"
+              >
+                Log in
+              </button>
               </div>
               </motion.div>
             </>
@@ -1610,15 +1360,6 @@ export default function DeskScene({ onNavigate, isLoggedIn = false }: DeskSceneP
           ))}
         </div>
       </div>
-
-      {currentProject && (
-        <TeamMembersPopover
-          projectId={currentProject.id}
-          isOpen={showTeamPopover}
-          onClose={() => setShowTeamPopover(false)}
-          position={teamPopoverPosition}
-        />
-      )}
     </div>
   );
 }

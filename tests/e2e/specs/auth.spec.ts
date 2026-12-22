@@ -61,8 +61,11 @@ test.describe('Auth', () => {
     await page.waitForURL('**/app/board', { timeout: 20000 });
     trackUser(undefined, email);
 
-    // Log out, then try to register the same email again.
-    await page.goto('/', { waitUntil: 'load' });
+    // Log out, then try to register the same email again. A logged-in
+    // session now redirects "/" straight to /app/board (see app/page.tsx),
+    // so logging out via the sidebar first is required to reach the
+    // signup form again, not just belt-and-suspenders.
+    await page.locator('aside button[aria-label="Sign out"]').click();
     await page.waitForTimeout(1000);
     await openSignup(page);
     await page.getByPlaceholder('Jane', { exact: true }).fill('Second');

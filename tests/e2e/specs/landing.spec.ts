@@ -63,13 +63,17 @@ test.describe('Landing page', () => {
     await page.goto('/', { waitUntil: 'load' });
     await page.waitForTimeout(1500);
     const focusObject = page.locator('[aria-label*="Focus Timer" i]').first();
-    await expect(page.getByText('Stay in the zone')).not.toBeAttached();
+    // Scoped to the object's own button - the plain, unscoped text match
+    // also matches the unrelated "Stay in the zone" tile further down the
+    // page in the features-bento section, which is always in the DOM.
+    const caption = focusObject.getByText('Stay in the zone');
+    await expect(caption).not.toBeAttached();
     await focusObject.hover();
     // The hover caption shows the object's headline ("Stay in the zone") and
     // an "Open" link - the aria-label's own description text only appears
     // in the (hidden-at-this-viewport) mobile card list, not this caption.
-    await expect(page.getByText('Stay in the zone')).toBeVisible();
-    await expect(page.getByText('Open', { exact: true })).toBeVisible();
+    await expect(caption).toBeVisible();
+    await expect(focusObject.getByText('Open', { exact: true })).toBeVisible();
   });
 
   const DESK_OBJECTS: Array<[string, string]> = [

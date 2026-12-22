@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/authcontext';
 import { useNotifications } from '@/contexts/notificationcontext';
@@ -32,14 +32,21 @@ function MainPage() {
     pingBackendHealth();
   }, []);
 
-  // A logged-in session has no reason to stay on "/" - it only ever showed
-  // the old pre-sidebar dashboard nav (search/people/notifications/
-  // colleagues), now retired in favor of the /app shell's own sidebar/top
-  // bar. Bounce straight to the board, same as /app's own layout bounces
-  // logged-out visitors back here.
+  // A session that was ALREADY logged in when "/" loaded (not one that
+  // just logged in via an in-page action below) has no reason to stay
+  // here - it only ever showed the old pre-sidebar dashboard nav, now
+  // retired in favor of the /app shell's own sidebar/top bar. Checked
+  // once on mount only: handleNavigation's own demoLogin()+navigateToRoute
+  // flow also flips `user` from null to truthy, and re-running this on
+  // every `user` change would race that explicit navigation and clobber
+  // its destination with '/app/board'.
+  const initialRedirectCheckedRef = useRef(false);
   useEffect(() => {
+    if (initialRedirectCheckedRef.current) return;
+    initialRedirectCheckedRef.current = true;
     if (user) router.replace('/app/board');
-  }, [user, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const titles: Record<string, string> = {

@@ -24,7 +24,9 @@ test.describe('Search, People, Colleagues, Notifications (app shell)', () => {
     await page.waitForTimeout(1500);
     await page.getByRole('link', { name: 'People', exact: true }).click();
     await page.waitForURL('**/app/people', { timeout: 15000 });
-    await expect(page.getByText('Find People')).toBeVisible();
+    // Scoped to the page heading - an unscoped text match also matches the
+    // route announcer's "Find People – Valex" live region.
+    await expect(page.getByRole('heading', { name: 'Find People', exact: true })).toBeVisible();
   });
 
   test('notifications page is reachable from the top bar', async ({ page }) => {

@@ -10,6 +10,16 @@ import { useTimer } from '@/contexts/timercontext';
 
 const AI_UNAVAILABLE_MESSAGE = "AI Assistant is currently unavailable. This usually means the OpenAI account is out of credits or the API key isn't configured - try again later.";
 
+// Distinguishes "you've been using it correctly, just capped for now"
+// (backend's 429 AI_LIMIT_REACHED, with its own specific message) from a
+// genuine outage (AI_UNAVAILABLE_MESSAGE above) - the two call for very
+// different UI copy.
+function getAiLimitMessage(error: any): string | null {
+  return error?.status === 429 && error?.body?.error === 'AI_LIMIT_REACHED'
+    ? (error.body.message || "You've reached your AI request limit.")
+    : null;
+}
+
 interface AIAssistantProps {
   onBack?: () => void;
 }
@@ -78,6 +88,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
   const [loadingSuggestions, setLoadingSuggestions] = useState(false);
   const [suggestionTargetProjectId, setSuggestionTargetProjectId] = useState<string | undefined>(currentProject?.id || projects?.[0]?.id);
   const [aiDegraded, setAiDegraded] = useState(false);
+  const [aiLimitReached, setAiLimitReached] = useState<string | null>(null);
   const [addingAll, setAddingAll] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -350,7 +361,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         type: 'system',
-        content: AI_UNAVAILABLE_MESSAGE,
+        content: getAiLimitMessage(error) || AI_UNAVAILABLE_MESSAGE,
         timestamp: new Date()
       }]);
     } finally {
@@ -392,7 +403,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       setMessages(prev => [...prev, {
         id: (Date.now() + 1).toString(),
         type: 'system',
-        content: AI_UNAVAILABLE_MESSAGE,
+        content: getAiLimitMessage(error) || AI_UNAVAILABLE_MESSAGE,
         timestamp: new Date()
       }]);
     } finally {
@@ -422,7 +433,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       setMessages(prev => [...prev, {
         id: Date.now().toString(),
         type: 'system',
-        content: AI_UNAVAILABLE_MESSAGE,
+        content: getAiLimitMessage(error) || AI_UNAVAILABLE_MESSAGE,
         timestamp: new Date()
       }]);
     }
@@ -432,6 +443,7 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
 
   const generateSuggestions = async () => {
     setLoadingSuggestions(true);
+    setAiLimitReached(null);
 
     try {
       const context = await getUserFullContext();
@@ -453,6 +465,16 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
       setAiDegraded(!!response.aiUnavailable);
 
     } catch (error) {
+      const limitMessage = getAiLimitMessage(error);
+      if (limitMessage) {
+        // Hit the cap, not an outage - show the real reason, no generated
+        // (even fallback) content implying AI tried and failed.
+        setAiLimitReached(limitMessage);
+        setSuggestions([]);
+        setLoadingSuggestions(false);
+        return;
+      }
+
       setAiDegraded(true);
 
       // Adaptive fallback suggestions based on user's activity level
@@ -787,7 +809,12 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
         {/* Suggestions View */}
         {activeView === 'suggestions' && (
           <div className="space-y-6">
-            {aiDegraded && !loadingSuggestions && (
+            {aiLimitReached && !loadingSuggestions && (
+              <div className="rounded-btn border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700">
+                {aiLimitReached}
+              </div>
+            )}
+            {aiDegraded && !aiLimitReached && !loadingSuggestions && (
               <div className="rounded-btn border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-800">
                 AI is currently unavailable, so these are general suggestions rather than ones generated from your project data. Try again later.
               </div>
@@ -817,10 +844,10 @@ export default function AIAssistant({ onBack }: AIAssistantProps) {
               <p className="text-muted mb-6">AI-powered recommendations based on your activity</p>
               <button
                 onClick={generateSuggestions}
-                disabled={loadingSuggestions}
+                disabled={loadingSuggestions || !!aiLimitReached}
                 className="px-6 py-3 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold transition-opacity"
               >
-                {loadingSuggestions ? 'Generating...' : 'Generate Suggestions'}
+                {loadingSuggestions ? 'Generating...' : aiLimitReached ? 'Limit reached' : 'Generate Suggestions'}
               </button>
             </div>
 

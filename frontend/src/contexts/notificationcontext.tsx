@@ -133,7 +133,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         </AnimatePresence>
       </div>
 
-      {/* Backdrop blur/tint for center popups */}
+      {/* Dim/tint for center popups - visual only. Every center notification
+          already auto-dismisses on its own `duration` timer regardless of
+          user action, so there's no flow that depends on clicking this to
+          dismiss it; making it pointer-events-auto blocked ALL clicks on
+          the page underneath for the toast's full duration (e.g. after
+          saving a task edit, the board was unclickable for ~2s). */}
       <AnimatePresence>
         {notifications.some(n => n.variant === 'center') && (
           <motion.div
@@ -142,13 +147,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.18 }}
-            className="fixed inset-0 pointer-events-auto bg-ink/20"
+            className="fixed inset-0 pointer-events-none bg-ink/20"
             style={{ zIndex: 99997 }}
-            onClick={() => {
-              const list = notifications.filter(n => n.variant === 'center');
-              const last = list[list.length - 1];
-              if (last) removeNotification(last.id);
-            }}
           />
         )}
       </AnimatePresence>

@@ -1,0 +1,136 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import type { AppEnv } from '@/config/env';
+import { elapsedActiveSeconds, MIN_SAVED_SESSION_SECONDS } from '@/lib/focusSession';
+import { asyncRoute, NotFoundError } from '@/lib/errors';
+import { prisma } from '@/lib/prisma';
+import { strictObject } from '@/lib/validation';
+import { asAuthed, requireAuth } from '@/middleware/auth';
+import { validateBody } from '@/middleware/validate';
+
+const SESSION_INCLUDE = {
+  project: { select: { id: true, name: true, key: true } },
+  task: { select: { id: true, title: true, key: true } },
+} as const;
+
+const startSchema = strictObject({
+  duration: z.number().int().min(1).max(24 * 60 * 60),
+  projectId: z.string().min(1).optional(),
+  taskId: z.string().min(1).optional(),
+  sessionType: z.enum(['FOCUS', 'BREAK', 'LONG_BREAK']).optional(),
+});
+
+const completeSchema = strictObject({
+  notes: z.string().max(2000).optional(),
+});
+
+export function focusRoutes(env: AppEnv): Router {
+  const router = Router();
+  router.use(requireAuth(env));
+
+  router.get(
+    '/active',
+    asyncRoute(async (req, res) => {
+      const session = await prisma.focusSession.findFirst({
+        where: { userId: asAuthed(req).user.id, status: { in: ['ACTIVE', 'PAUSED'] } },
+        include: SESSION_INCLUDE,
+      });
+      res.json({ session });
+    })
+  );
+
+  router.post(
+    '/start',
+    validateBody(startSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const body = req.body as z.infer<typeof startSchema>;
+
+      // One running session per person: end anything still ACTIVE or
+      // PAUSED first - the old route only ended ACTIVE sessions, so a
+      // paused one could be left orphaned alongside a brand new one.
+      await prisma.focusSession.updateMany({
+        where: { userId, status: { in: ['ACTIVE', 'PAUSED'] } },
+        data: { status: 'INTERRUPTED', endedAt: new Date() },
+      });
+
+      const session = await prisma.focusSession.create({
+        data: {
+          userId,
+          projectId: body.projectId,
+          taskId: body.taskId,
+          duration: body.duration,
+          sessionType: body.sessionType ?? 'FOCUS',
+          status: 'ACTIVE',
+          startedAt: new Date(),
+        },
+        include: SESSION_INCLUDE,
+      });
+      res.status(201).json({ session, message: 'Focus session started' });
+    })
+  );
+
+  router.post(
+    '/:id/pause',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const session = await prisma.focusSession.findFirst({
+        where: { id: req.params.id, userId, status: { in: ['ACTIVE', 'PAUSED'] } },
+      });
+      if (!session) throw new NotFoundError('Session not found.');
+
+      const now = new Date();
+      const updated =
+        session.status === 'ACTIVE'
+          ? await prisma.focusSession.update({ where: { id: session.id }, data: { status: 'PAUSED', pausedAt: now } })
+          : await prisma.focusSession.update({
+              where: { id: session.id },
+              data: {
+                status: 'ACTIVE',
+                pausedAt: null,
+                pausedMs: session.pausedAt ? session.pausedMs + (now.getTime() - session.pausedAt.getTime()) : session.pausedMs,
+              },
+            });
+
+      res.json({ session: updated, message: `Session ${updated.status.toLowerCase()}` });
+    })
+  );
+
+  router.post(
+    '/:id/complete',
+    validateBody(completeSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const body = req.body as z.infer<typeof completeSchema>;
+      // ACTIVE or PAUSED, same as pause - this also means completing a
+      // session twice in a row 404s the second time instead of counting
+      // it again, since the first call already moved it out of both
+      // statuses.
+      const session = await prisma.focusSession.findFirst({
+        where: { id: req.params.id, userId, status: { in: ['ACTIVE', 'PAUSED'] } },
+      });
+      if (!session) throw new NotFoundError('Active session not found.');
+
+      const now = new Date();
+      const actualDuration = elapsedActiveSeconds(session, now);
+
+      if (actualDuration < MIN_SAVED_SESSION_SECONDS) {
+        // Not saved at all - too short to mean anything, and keeping a
+        // sub-30-second row around would double-count time in any stats
+        // built from "every row with an end date."
+        await prisma.focusSession.delete({ where: { id: session.id } });
+        res.json({ session: null, message: 'Session was too short to save.' });
+        return;
+      }
+
+      const updated = await prisma.focusSession.update({
+        where: { id: session.id },
+        data: { status: 'COMPLETED', endedAt: now, actualDuration, notes: body.notes },
+        include: SESSION_INCLUDE,
+      });
+      res.json({ session: updated, message: 'Session completed successfully' });
+    })
+  );
+
+  return router;
+}

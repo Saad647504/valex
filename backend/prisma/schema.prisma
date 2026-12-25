@@ -258,6 +258,13 @@ model FocusSession {
   status         SessionStatus    @default(ACTIVE)
   notes          String?
   startedAt      DateTime         @default(now())
+  // Clock-based pause tracking: pausedAt is set while PAUSED (null while
+  // running), pausedMs accumulates every pause's length so completing a
+  // session can compute real elapsed active time from timestamps alone -
+  // immune to a refresh, a sleeping computer, or a client-supplied
+  // actualDuration.
+  pausedAt       DateTime?
+  pausedMs       Int              @default(0)
   endedAt        DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt

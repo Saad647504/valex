@@ -1,4 +1,4 @@
-import AppShell from '@/newapp/shell';
+import AppShell from '@/valexapp/shell';
 
 /**
  * Single route for the whole redesigned app - the desk-to-board camera

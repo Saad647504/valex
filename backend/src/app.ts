@@ -11,6 +11,7 @@ import { focusRoutes } from '@/routes/focus.routes';
 import { notesRoutes } from '@/routes/notes.routes';
 import { notificationsRoutes } from '@/routes/notifications.routes';
 import { projectsRoutes } from '@/routes/projects.routes';
+import { searchRoutes } from '@/routes/search.routes';
 import { tasksRoutes } from '@/routes/tasks.routes';
 import { teamRoutes } from '@/routes/team.routes';
 import { usersRoutes } from '@/routes/users.routes';
@@ -35,6 +36,7 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   app.use('/api/users', usersRoutes(env));
   app.use('/api/team', teamRoutes(env, io));
   app.use('/api/notifications', notificationsRoutes(env));
+  app.use('/api/search', searchRoutes(env));
 
   // Must be the last app.use() - only routes registered before this one
   // can have their errors reach it. The old server registered its

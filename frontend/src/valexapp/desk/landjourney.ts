@@ -559,6 +559,83 @@ export function createLandJourney(root: HTMLElement, handlers: LandJourneyHandle
     })
   );
 
+  // ---------- #s5: type a commit, push it, watch the card go ----------
+  const S5 = root.querySelector('#s5');
+  if (S5) {
+    const f = S5.querySelector('form') as HTMLFormElement;
+    const i = f.querySelector('input') as HTMLInputElement;
+    const cols = Array.from(S5.querySelectorAll<HTMLElement>('.c'));
+    const card = S5.querySelector('.d.y') as HTMLElement;
+    const out = S5.querySelector('.res') as HTMLElement;
+    const MSG = ['FT-14 menu fits', 'fixes FT-14, menu fits'];
+    const [linkBtn, finishBtn, rstBtn] = Array.from(S5.querySelectorAll<HTMLButtonElement>('.pickm button'));
+    const KEY = /\b(?:(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+)?([A-Z]{2,5})-(\d+)\b/gi;
+    const refs = (msg: string) => Array.from(msg.matchAll(KEY)).map((m) => ({ done: !!m[1], key: m[2].toUpperCase(), id: Number(m[3]) }));
+    const sha = () => Array.from({ length: 7 }, () => '0123456789abcdef'[(Math.random() * 16) | 0]).join('');
+    const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+
+    const tell = () => {
+      const r = refs(i.value).find((r) => r.key === 'FT' && r.id === 14);
+      out.textContent = r ? (r.done ? '\u201cfixes\u201d moves the task to Done.' : 'The key links the commit to the task.') : 'Mention FT-14 and Valex knows where it goes.';
+      if (linkBtn) linkBtn.setAttribute('aria-pressed', String(i.value === MSG[0]));
+      if (finishBtn) finishBtn.setAttribute('aria-pressed', String(i.value === MSG[1]));
+    };
+    const count = () => cols.forEach((x) => { const span = x.querySelector('h3 span'); if (span) span.textContent = String(x.querySelectorAll('.d').length); });
+    const move = (to: HTMLElement) => {
+      if (card.parentElement === to) return;
+      const a = card.getBoundingClientRect();
+      to.querySelector('h3')!.after(card);
+      const b = card.getBoundingClientRect();
+      count();
+      if (!still()) {
+        card.animate(
+          [
+            { transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` },
+            { transform: `translate(${(a.left - b.left) * 0.5}px,${(a.top - b.top) * 0.5 - 46}px) rotate(3deg) scale(1.05)`, offset: 0.5 },
+            { transform: 'none' },
+          ],
+          { duration: 720, easing: 'cubic-bezier(.5,0,.15,1)' }
+        );
+      }
+    };
+
+    i.value = MSG[1];
+    tell();
+    count();
+    listen(i, 'input', tell);
+    if (linkBtn) listen(linkBtn, 'click', () => { i.value = MSG[0]; tell(); });
+    if (finishBtn) listen(finishBtn, 'click', () => { i.value = MSG[1]; tell(); });
+    listen(f, 'submit', (e) => {
+      e.preventDefault();
+      const r = refs(i.value).find((r) => r.key === 'FT' && r.id === 14);
+      if (!r) {
+        out.textContent = 'Pushed, but no task was mentioned, so nothing moved.';
+        return;
+      }
+      const stub = card.querySelector('.stub') as HTMLElement;
+      stub.innerHTML = `<svg class="git" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2 12h6.500M15.500 12H22"/></svg><code>${sha()}</code><span>${esc(i.value)}</span>`;
+      stub.hidden = false;
+      if (!still()) stub.animate([{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 380 });
+      card.classList.toggle('fin', r.done);
+      if (r.done) {
+        move(cols[1]);
+        out.textContent = 'Done. Nobody had to touch the board.';
+      } else {
+        move(cols[0]);
+        out.textContent = 'The commit is on the task now.';
+      }
+    });
+    if (rstBtn) {
+      listen(rstBtn, 'click', () => {
+        (card.querySelector('.stub') as HTMLElement).hidden = true;
+        card.classList.remove('fin');
+        move(cols[0]);
+        i.value = MSG[1];
+        tell();
+      });
+    }
+  }
+
   return {
     destroy() {
       cleanups.forEach((fn) => fn());

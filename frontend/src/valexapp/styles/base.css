@@ -2,22 +2,19 @@
 @font-face{font-family:Tight;src:url(/valex/a/rcb.woff2);font-weight:400 700;font-display:swap}
 @font-face{font-family:Inter;src:url(/valex/a/rcb.woff2);font-weight:400 700;font-display:swap}
 :root{--desk:#11110d;--ink:#2b1d10;--soft:#6d5238;--cream:#fbf4e4;--lamp:#e9a94f;--mute:#a69c8a;--out:cubic-bezier(.2,.9,.25,1)}
-.valexapp{box-sizing:border-box}
-.valexapp *,.valexapp *::before,.valexapp *::after{box-sizing:border-box;margin:0}
-/* The old app's globals.css sets `* { perspective: 1000px }` for its landing-page
-   3D effects. perspective != none makes an element a containing block for its
-   absolute/fixed descendants, which breaks every full-bleed overlay in here
-   (#wrap, #rail, #task, dialogs...). Undo it for this whole subtree. */
-.valexapp,.valexapp *,.valexapp *::before,.valexapp *::after{perspective:none}
+/* Unscoped, same as the preview's own index.html - this whole page is the
+   redesign now, so there's no old app sharing the document to protect
+   against. A scoped `.valexapp *{margin:0}` loses to plain-element rules
+   like `dialog{margin:auto}` or `header p{margin-top}` on specificity alone
+   (a class always outranks a bare type selector), which is what put dialogs
+   in the top-left corner and collapsed the space under every page title. */
+*,*::before,*::after{box-sizing:border-box;margin:0}
+html,body{height:100%}
+body{background:var(--desk);color:var(--cream);font:500 16px/1.45 Inter,sans-serif;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit;background:none;border:0}
+button{cursor:pointer}
 .valexapp{height:100%}
-.valexapp{background:var(--desk);color:var(--cream);font:500 16px/1.45 Inter,sans-serif;-webkit-font-smoothing:antialiased}
-/* :where() keeps this reset's specificity at zero, same as the preview's own
-   unscoped `button,input,select,textarea{...}` - otherwise scoping it under
-   .valexapp would outrank every single-class button look (.btn, .yb, .lk...)
-   defined anywhere else in the cascade, no matter their source order. */
-:where(.valexapp button,.valexapp input,.valexapp select,.valexapp textarea){font:inherit;color:inherit;background:none;border:0}
-:where(.valexapp button){cursor:pointer}
-.valexapp :focus-visible{outline:2px solid var(--lamp);outline-offset:3px;border-radius:4px}
+:focus-visible{outline:2px solid var(--lamp);outline-offset:3px;border-radius:4px}
 .valexapp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #light{position:fixed;inset:0;background:radial-gradient(900px 620px at 78% -12%,#6b4a1f66,transparent 70%),radial-gradient(1100px 800px at 40% 60%,#2a281c99,transparent 72%)}
 #light:after{content:'';position:absolute;inset:0;opacity:.16;mix-blend-mode:overlay;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='220' height='220' filter='url(%23n)'/%3E%3C/svg%3E")}
@@ -99,3 +96,8 @@ dialog .f .del{margin-left:auto;color:#a5371b}
  dialog dl{grid-template-columns:1fr 1fr}
 }
 @media(prefers-reduced-motion:reduce){.valexapp *{transition-duration:.01ms!important;animation-duration:.01ms!important}}
+.nf{min-height:100%;display:grid;align-content:center;justify-items:center;text-align:center;padding:24px;gap:14px}
+.nf-logo{font:800 22px/1 Tight;letter-spacing:.01em}
+.nf h1{font:750 clamp(28px,4vw,44px)/1.1 Tight;letter-spacing:-.02em;max-width:18ch}
+.nf p:not(.nf-logo){color:var(--mute);font-size:17px;margin-bottom:10px}
+.nf .btn{margin-top:4px}

@@ -4,7 +4,8 @@ import { useEffect, useRef } from 'react';
 import { useDemoState, useDemoStore } from '@/data';
 import { useAppRouter } from '../router/useapprouter';
 import type { ViewId } from '../router/routes';
-import { createDeskEngine, type DeskEngine, type DeskOpt } from '../desk/deskengine';
+import { createDeskEngine, type DeskEngine } from '../desk/deskengine';
+import { createLandJourney, type LandJourney } from '../desk/landjourney';
 import { DESK_OBJECTS } from '../desk/deskdata';
 
 const VIEW_TO_DESK_KEY: Partial<Record<ViewId, string>> = {
@@ -21,6 +22,7 @@ export default function DeskView() {
   const store = useDemoStore();
   const rootRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<DeskEngine | null>(null);
+  const journeyRef = useRef<LandJourney | null>(null);
   const prevViewRef = useRef<ViewId>(route.view);
   const initialViewRef = useRef<ViewId>(route.view);
 
@@ -42,7 +44,14 @@ export default function DeskView() {
     });
     engineRef.current = engine;
     engine.setOpt(state.settings.deskTheme);
+    const journey = createLandJourney(root, {
+      reducedMotion: () => store.getSnapshot().settings.reducedMotion,
+      meInitials: () => store.getSnapshot().me.initials,
+    });
+    journeyRef.current = journey;
     return () => {
+      journey.destroy();
+      journeyRef.current = null;
       engine.destroy();
       engineRef.current = null;
     };
@@ -70,11 +79,13 @@ export default function DeskView() {
       <header className="bar">
         <strong>VALEX</strong>
         <div className="acts">
-          <button>Live board</button>
-          <button>One task</button>
-          <button>How it works</button>
-          <button>GitHub sync</button>
-          <button className="li">Log in</button>
+          <button data-to="s1">Live board</button>
+          <button data-to="s2">One task</button>
+          <button data-to="s3">How it works</button>
+          <button data-to="s5">GitHub sync</button>
+          <button className="li" data-login="">
+            Log in
+          </button>
           <button className="yb try" onClick={() => navigate('/app/board')}>
             <span>Try demo</span>
           </button>
@@ -158,26 +169,166 @@ export default function DeskView() {
         </div>
         <div id="cap" aria-live="polite" />
         <div id="pw" aria-hidden="true" />
-        <div id="opt" role="group" aria-label="Desk look">
-          {(['A', 'B', 'C'] as DeskOpt[]).map((o) => (
-            <button
-              key={o}
-              aria-pressed={state.settings.deskTheme === o}
-              onClick={() => {
-                store.setDeskTheme(o);
-                engineRef.current?.setOpt(o);
-              }}
-            >
-              {o}
-            </button>
-          ))}
+        <i className="dm" />
+      </section>
+      <section id="s1">
+        <h2>
+          Move it here.
+          <br />
+          <em>Watch it move there.</em>
+        </h2>
+        <p className="mo">
+          One project. Two live sessions.
+          <br />
+          <span className="mus">Drag the yellow task to In progress.</span>
+          <span className="tch">Tap the yellow task to move it.</span>
+        </p>
+        <div className="duo">
+          <div className="dup" data-u="You" />
+          <div className="dup" data-u="Maya Chen" />
+        </div>
+        <footer>
+          <span className="sy" role="status">
+            Connected
+          </span>
+          <button className="lk" id="rs">
+            Reset demo
+          </button>
+        </footer>
+        <i className="dm" />
+      </section>
+      <section id="s2">
+        <div className="pin">
+          <div className="l">
+            <h2>
+              Inside
+              <br />
+              one task.
+            </h2>
+            <p>Follow FT-14 from the first note to the final check.</p>
+            <ol />
+          </div>
+          <div className="r2">
+            <div className="stk">
+              <div className="face" />
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/valex/c/note.webp" alt="Handwritten note: menu clips on small phones" />
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img className="pg" src="/valex/c/page2.webp" alt="" />
+            <article className="pap" />
+            <div className="tm">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/valex/c/timer2.webp" alt="" />
+              <p>
+                FT-14
+                <span>Focus session</span>
+              </p>
+              <button aria-label="Pause">
+                <i />
+                <i />
+              </button>
+              <time>18:42</time>
+              <u />
+            </div>
+            <i className="dm" />
+          </div>
         </div>
       </section>
-      <section id="s1" />
-      <section id="s2" />
-      <section id="s3" />
-      <section id="s5" />
-      <section id="s4" />
+      <section id="s3">
+        <h2>Behind the move.</h2>
+        <p className="su">How a task reaches your teammate.</p>
+        <a className="lk vc" href="https://github.com/Saad647504/valex" target="_blank" rel="noopener">
+          View code
+        </a>
+        <div className="plate">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/valex/c/draw2.webp"
+            alt="A task card moves from your notebook, through the server and database, to your teammate's notebook"
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="pb" src="/valex/c/padblank.webp" alt="" />
+          <i id="vr" className="vr" />
+          <svg className="a1" viewBox="0 0 100 40">
+            <path d="M2 20H96M80 5l17 15-17 15" />
+          </svg>
+          <svg className="a2" viewBox="0 0 100 40">
+            <path d="M2 20H96M80 5l17 15-17 15" />
+          </svg>
+        </div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img id="mini" src="/valex/c/note.webp" alt="" />
+        <ol />
+        <button className="lk" id="again">
+          Send it again
+        </button>
+      </section>
+      <section id="s5">
+        <div className="gl">
+          <h2>
+            Commit it.
+            <br />
+            The card moves.
+          </h2>
+          <p className="su">Connect a project to GitHub and your commits update the board.</p>
+          <form onSubmit={(e) => e.preventDefault()}>
+            <label htmlFor="gm">git commit -m</label>
+            <input id="gm" maxLength={60} autoComplete="off" spellCheck={false} />
+            <button className="yb" type="submit">
+              Push
+            </button>
+          </form>
+          <div className="pickm" role="group" aria-label="Example commits">
+            <button type="button">Link it</button>
+            <button type="button">Finish it</button>
+            <button type="button" className="rst">
+              Start over
+            </button>
+          </div>
+          <p className="res" aria-live="polite" />
+        </div>
+        <div className="gb">
+          <div className="c">
+            <h3>
+              In progress
+              <span>2</span>
+            </h3>
+            <div className="d y">
+              <small>FT-14</small>
+              <b>Fix mobile navigation</b>
+              <div className="stub" hidden />
+            </div>
+            <div className="d">
+              <small>FT-16</small>
+              <b>Decode live positions</b>
+            </div>
+          </div>
+          <div className="c">
+            <h3>
+              Done
+              <span>1</span>
+            </h3>
+            <div className="d">
+              <small>FT-13</small>
+              <b>Set up database</b>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section id="s4">
+        <h2>Bring your team.</h2>
+        <button className="bb try" onClick={() => navigate('/app/board')}>
+          Try the demo
+        </button>
+        <footer>
+          <strong>VALEX</strong>
+          <a href="https://github.com/Saad647504/valex" target="_blank" rel="noopener">
+            Source code
+          </a>
+          <button data-login="">Log in</button>
+        </footer>
+      </section>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore } from '@/data';
 import { useAppRouter } from '../router/useapprouter';
 import type { ViewId } from '../router/routes';
@@ -24,7 +24,12 @@ export default function DeskView() {
   const engineRef = useRef<DeskEngine | null>(null);
   const journeyRef = useRef<LandJourney | null>(null);
   const prevViewRef = useRef<ViewId>(route.view);
-  const initialViewRef = useRef<ViewId>(route.view);
+  // Frozen at the first render (server and client agree, since both start
+  // from the same initial route) so the desk is hidden from the very first
+  // byte of HTML when a direct link opens straight into the app - the
+  // engine effect below still owns this attribute for every animated
+  // change after that, React never writes it again.
+  const [deskHiddenAtStart] = useState(() => route.view !== 'desk');
 
   useEffect(() => {
     if (route.view === 'desk') document.title = 'Valex';
@@ -33,11 +38,11 @@ export default function DeskView() {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
-    // #home's `hidden` attribute is owned by the engine from here on (it
-    // only flips at the end of the camera-flight animation) - React must
-    // never re-touch it after this, or it would hide the desk instantly
-    // instead of letting the flight play.
-    root.hidden = initialViewRef.current !== 'desk';
+    // #home's `hidden` attribute (already correct from the first render,
+    // via deskHiddenAtStart) is owned by the engine from here on - it only
+    // flips at the end of the camera-flight animation, and React must never
+    // write it again, or it would hide the desk instantly instead of
+    // letting the flight play.
     const engine = createDeskEngine(root, {
       getState: () => store.getSnapshot(),
       reducedMotion: () => store.getSnapshot().settings.reducedMotion,
@@ -83,7 +88,7 @@ export default function DeskView() {
   }, [state.settings.deskTheme]);
 
   return (
-    <div id="home" ref={rootRef} data-o={state.settings.deskTheme}>
+    <div id="home" ref={rootRef} data-o={state.settings.deskTheme} hidden={deskHiddenAtStart}>
       <header className="bar">
         <strong>VALEX</strong>
         <div className="acts">

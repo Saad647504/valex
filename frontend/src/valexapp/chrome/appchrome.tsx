@@ -6,7 +6,7 @@ import type { ViewId } from '../router/routes';
 import { useDemoState, useDemoStore } from '@/data';
 import FocusTicker from '../board/focusticker';
 import SearchDialog, { type SearchDialogHandle } from './searchdialog';
-import { activityTimeLabel } from '../board/dateformat';
+import { activityTimeLabel, useMounted } from '../board/dateformat';
 
 type Popover = 'project' | 'bell' | 'more' | null;
 
@@ -27,6 +27,7 @@ export default function AppChrome({
   const { navigate, route } = useAppRouter();
   const state = useDemoState();
   const store = useDemoStore();
+  const mounted = useMounted();
   const project = state.projects[state.activeProjectIndex];
   const unread = state.notifications.filter((n) => n.unread).length;
   const taskOpen = view === 'board' && !!route.taskId;
@@ -276,7 +277,7 @@ export default function AppChrome({
                   )}
                   {n.invite?.resolution && <p>{n.invite.resolution}</p>}
                 </div>
-                <small>{activityTimeLabel(n.at)}</small>
+                <small>{mounted ? activityTimeLabel(n.at) : ''}</small>
               </div>
             ))
           ) : (

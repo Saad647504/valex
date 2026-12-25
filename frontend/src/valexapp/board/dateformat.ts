@@ -1,3 +1,7 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+
 // Date/time display, ported from design-kit/preview (sh(), ago(), now() in index.html/task.js),
 // adapted to work from absolute stored timestamps instead of preview's fixed "minutes ago" seed.
 
@@ -46,4 +50,16 @@ export function activityTimeLabel(iso: string): string {
 /** <input type="date"> value for a stored ISO date, or '' for none. */
 export function toDateInputValue(iso: string | null): string {
   return iso ?? '';
+}
+
+/**
+ * True only after mount. activityTimeLabel() reads the real clock, which
+ * can tick a minute between the server's render and the browser's first
+ * one - gate it behind this so both agree on first paint, same blank cell,
+ * and the real time fills in right after.
+ */
+export function useMounted(): boolean {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted;
 }

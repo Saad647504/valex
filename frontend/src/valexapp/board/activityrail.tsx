@@ -2,7 +2,7 @@
 
 import type { ActivityEntry, Person, Profile, Project } from '@/data';
 import { useDemoStore } from '@/data';
-import { activityTimeLabel } from './dateformat';
+import { activityTimeLabel, useMounted } from './dateformat';
 
 function minutesSeconds(s: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -22,6 +22,7 @@ export default function ActivityRail({
   onOpenTask: (taskId: number) => void;
 }) {
   const store = useDemoStore();
+  const mounted = useMounted();
   const entries = project.activity.slice(0, 5);
   const focusProject = focus.projectKey ? store.projectByKey(focus.projectKey) : undefined;
   const focusTask = focusProject?.tasks.find((t) => t.id === focus.taskId);
@@ -45,7 +46,7 @@ export default function ActivityRail({
               <span>
                 <span className="wh">
                   <b>{personName}</b>
-                  <small>{activityTimeLabel(entry.at)}</small>
+                  <small>{mounted ? activityTimeLabel(entry.at) : ''}</small>
                 </span>
                 {entry.verb[0].toUpperCase() + entry.verb.slice(1)}{' '}
                 <span className="tag">

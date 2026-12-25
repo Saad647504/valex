@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import './styles/index.css';
 import { AppRouterProvider, useAppRouter } from './router/useapprouter';
 import AppChrome from './chrome/appchrome';
@@ -65,14 +65,11 @@ function AppBody() {
 }
 
 export default function AppShell({ initialPath }: { initialPath: string }) {
-  // The demo's data (localStorage, relative "time ago" labels) only exists on
-  // the client, so the server and the client's first hydration-matching pass
-  // both render nothing here - the real content appears right after mount,
-  // avoiding any server/client text mismatch.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) return null;
-
+  // useDemoState() always starts from the same deterministic seed on the
+  // server and on the client's first render - real saved data (localStorage,
+  // relative "time ago" labels) swaps in only after mount, via its own
+  // effect - so the desk's first screen can render for real here instead of
+  // waiting for the browser.
   return (
     <AppRouterProvider initialPath={initialPath}>
       <AppBody />

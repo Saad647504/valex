@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore, NOTE_COLORS, type Note } from '@/data';
 import { useAppRouter } from '../router/useapprouter';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
@@ -95,6 +95,7 @@ export default function NotesView({ hidden, noteId }: { hidden?: boolean; noteId
       <dialog ref={dialogRef} id="nd" aria-label="Note" onClose={() => setEditing(undefined)}>
         {editing !== undefined && (
           <NoteForm
+            dialogRef={dialogRef}
             note={editing}
             onClose={() => dialogRef.current?.close()}
             onMakeTask={(n) => {
@@ -126,11 +127,13 @@ export default function NotesView({ hidden, noteId }: { hidden?: boolean; noteId
 }
 
 function NoteForm({
+  dialogRef,
   note,
   onClose,
   onMakeTask,
   onDelete,
 }: {
+  dialogRef: React.RefObject<HTMLDialogElement>;
   note: Note | null;
   onClose: () => void;
   onMakeTask: (n: Note) => void;
@@ -144,6 +147,13 @@ function NoteForm({
   const [pinned, setPinned] = useState(note?.pinned ?? false);
   const [c, setC] = useState(note?.c ?? 0);
 
+  // The color is the whole popup's background, same as the preview's own
+  // nd.style.background=NC[c] - setting it on the <form> instead leaves the
+  // dialog's own padding showing its base cream color as a visible border.
+  useLayoutEffect(() => {
+    if (dialogRef.current) dialogRef.current.style.background = NC[c];
+  }, [c, dialogRef]);
+
   function submit(e: React.FormEvent) {
     e.preventDefault();
     if (t.trim() || b.trim()) {
@@ -153,7 +163,7 @@ function NoteForm({
   }
 
   return (
-    <form method="dialog" style={{ background: NC[c] }} onSubmit={submit}>
+    <form method="dialog" onSubmit={submit}>
       <input className="t" placeholder="Title" aria-label="Title" value={t} onChange={(e) => setT(e.target.value)} />
       <textarea placeholder="Write it down" aria-label="Note" value={b} onChange={(e) => setB(e.target.value)} />
       <input className="tg" placeholder="Tag" aria-label="Tag" value={g} onChange={(e) => setG(e.target.value)} />

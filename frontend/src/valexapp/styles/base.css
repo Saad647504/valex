@@ -11,8 +11,12 @@
 .valexapp,.valexapp *,.valexapp *::before,.valexapp *::after{perspective:none}
 .valexapp{height:100%}
 .valexapp{background:var(--desk);color:var(--cream);font:500 16px/1.45 Inter,sans-serif;-webkit-font-smoothing:antialiased}
-.valexapp button,.valexapp input,.valexapp select,.valexapp textarea{font:inherit;color:inherit;background:none;border:0}
-.valexapp button{cursor:pointer}
+/* :where() keeps this reset's specificity at zero, same as the preview's own
+   unscoped `button,input,select,textarea{...}` - otherwise scoping it under
+   .valexapp would outrank every single-class button look (.btn, .yb, .lk...)
+   defined anywhere else in the cascade, no matter their source order. */
+:where(.valexapp button,.valexapp input,.valexapp select,.valexapp textarea){font:inherit;color:inherit;background:none;border:0}
+:where(.valexapp button){cursor:pointer}
 .valexapp :focus-visible{outline:2px solid var(--lamp);outline-offset:3px;border-radius:4px}
 .valexapp .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #light{position:fixed;inset:0;background:radial-gradient(900px 620px at 78% -12%,#6b4a1f66,transparent 70%),radial-gradient(1100px 800px at 40% 60%,#2a281c99,transparent 72%)}

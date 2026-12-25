@@ -1,5 +1,106 @@
 'use client';
-import ViewScaffold from './viewscaffold';
+
+import { useEffect } from 'react';
+import { useDemoState, useDemoStore } from '@/data';
+import { useAppRouter } from '../router/useapprouter';
+import { say } from '../board/toast';
+
+function hm(minutes: number): string {
+  const h = Math.floor(minutes / 60);
+  const m = Math.round(minutes % 60);
+  return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ') || '0 min';
+}
+function mins(e: string): number {
+  return e.includes('h') ? parseFloat(e) * 60 : parseFloat(e);
+}
+
 export default function FocusView({ hidden }: { hidden?: boolean }) {
-  return <ViewScaffold title="Focus" hidden={hidden} />;
+  const state = useDemoState();
+  const store = useDemoStore();
+  const { navigate } = useAppRouter();
+  const project = state.projects[state.activeProjectIndex];
+  const mine = project.tasks.filter((t) => t.c < 2 && t.w === 'DU');
+  const focusProject = state.focus.projectKey ? state.projects.find((p) => p.key === state.focus.projectKey) : undefined;
+  const focusTask = focusProject?.tasks.find((t) => t.id === state.focus.taskId);
+  const shouldReset = state.focus.taskId != null ? !focusTask && !state.focus.running && state.focus.seconds === 0 : !focusTask;
+
+  useEffect(() => {
+    if (hidden || !shouldReset) return;
+    const fallback = mine[0];
+    store.setFocusTask(project.key, fallback ? fallback.id : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hidden, shouldReset, project.key]);
+
+  const task = shouldReset ? undefined : focusTask;
+  const list = task && !(focusProject === project && mine.some((m) => m.id === task.id)) ? [task, ...mine] : mine;
+  const soFar = task ? (task.ft || 0) + state.focus.seconds / 60 : 0;
+  const estimateMinutes = task ? mins(task.e) : 1;
+  const minutes = Math.floor(state.focus.seconds / 60);
+  const seconds = state.focus.seconds % 60;
+
+  function keepProgress(): number {
+    if (!task || state.focus.seconds < 30) return 0;
+    const m = Math.max(1, Math.round(state.focus.seconds / 60));
+    store.finishFocus();
+    return m;
+  }
+
+  function pick(id: number) {
+    if (task?.id === id) return;
+    const m = keepProgress();
+    if (m) say(`Saved ${hm(m)} to the last task`);
+    store.setFocusTask(project.key, id);
+  }
+
+  function finish() {
+    const m = keepProgress();
+    if (!m) store.finishFocus();
+    say(m ? `Saved ${hm(m)} to the task` : 'Under 30 seconds, so nothing was saved');
+  }
+
+  return (
+    <section className="page" id="p-focus" hidden={hidden}>
+      <div className="clock">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/valex/c/timer2.webp" alt="" />
+        <h1>{task ? task.t : 'Nothing to focus on'}</h1>
+        <time>
+          {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}
+        </time>
+        <div className="track">
+          <i style={{ transform: `scaleX(${Math.min(1, soFar / estimateMinutes)})` }} />
+        </div>
+        <div className="u">
+          <span className="sofar">{task ? `${hm(Math.max(1, Math.round(soFar)))} on this task so far` : ''}</span>
+          <span>{task ? `Estimate ${task.e}` : ''}</span>
+        </div>
+        <div className="f">
+          <button className="btn" disabled={!task} onClick={() => store.toggleFocusRunning()}>
+            {state.focus.running ? 'Pause' : state.focus.seconds ? 'Resume' : 'Start'}
+          </button>
+          <button className="ln" hidden={!state.focus.seconds && !state.focus.running} onClick={finish}>
+            Finish
+          </button>
+        </div>
+      </div>
+      <div className="pick">
+        <h2>Your open tasks</h2>
+        {list.length ? (
+          list.map((k) => (
+            <button key={k.id} aria-pressed={k.id === task?.id} onClick={() => pick(k.id)}>
+              {k.t}
+              <small>{k.e}</small>
+            </button>
+          ))
+        ) : (
+          <>
+            <p>Nothing is assigned to you on this project.</p>
+            <button className="lk" onClick={() => navigate('/app/board')}>
+              Go to the board
+            </button>
+          </>
+        )}
+      </div>
+    </section>
+  );
 }

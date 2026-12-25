@@ -42,6 +42,7 @@ function AppBody() {
         <TeamView hidden={route.view !== 'team'} />
         <SettingsView hidden={route.view !== 'settings'} />
       </AppChrome>
+      <div id="say" role="status" />
     </>
   );
 }

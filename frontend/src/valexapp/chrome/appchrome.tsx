@@ -25,6 +25,7 @@ export default function AppChrome({
   const project = state.projects[state.activeProjectIndex];
   const unread = state.notifications.filter((n) => n.unread).length;
   const taskOpen = view === 'board' && !!route.taskId;
+  const quiet = view === 'focus' && state.focus.running;
   const wrapRef = useRef<HTMLDivElement>(null);
   const initialViewRef = useRef<ViewId>(route.view);
 
@@ -37,7 +38,7 @@ export default function AppChrome({
   }, []);
 
   return (
-    <div id="wrap" ref={wrapRef} className={`valexapp${taskOpen ? ' open' : ''}`}>
+    <div id="wrap" ref={wrapRef} className={`valexapp${taskOpen ? ' open' : ''}${quiet ? ' quiet' : ''}`}>
       <FocusTicker />
       <div id="light" />
       <div id="app">

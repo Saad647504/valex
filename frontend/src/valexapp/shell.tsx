@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import './styles/index.css';
 import { AppRouterProvider, useAppRouter } from './router/useapprouter';
 import AppChrome from './chrome/appchrome';
+import LoginDialog, { type LoginDialogHandle } from './board/logindialog';
 import DeskView from './views/deskview';
 import BoardView from './views/boardview';
 import FocusView from './views/focusview';
@@ -24,6 +25,19 @@ import NotFoundView from './views/notfoundview';
  */
 function AppBody() {
   const { route } = useAppRouter();
+  const loginRef = useRef<LoginDialogHandle>(null);
+
+  // One delegated listener for every [data-login] button, same as the
+  // preview's single document-level click handler - the desk, the footer and
+  // Settings all just mark their buttons, none of them owns the dialog.
+  useEffect(() => {
+    function onClick(e: MouseEvent) {
+      const target = e.target as HTMLElement;
+      if (target.closest('[data-login]')) loginRef.current?.open(!!target.closest('#p-settings'));
+    }
+    document.addEventListener('click', onClick);
+    return () => document.removeEventListener('click', onClick);
+  }, []);
 
   if (route.view === 'not-found') {
     return <NotFoundView />;
@@ -43,6 +57,7 @@ function AppBody() {
         <SettingsView hidden={route.view !== 'settings'} />
       </AppChrome>
       <div id="say" role="status" />
+      <LoginDialog ref={loginRef} />
     </>
   );
 }

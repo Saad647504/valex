@@ -69,10 +69,18 @@ export default function DeskView() {
     if (!engine || prev === next) return;
     if (prev === 'desk' && next !== 'desk') {
       engine.enter(VIEW_TO_DESK_KEY[next] ?? 'board');
+      store.setSignedIn(true);
     } else if (prev !== 'desk' && next === 'desk') {
       engine.leave();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.view]);
+
+  // Settings can change the desk look while the desk sits hidden behind the
+  // app - keep the live engine in sync so it's already right when you fly back.
+  useEffect(() => {
+    engineRef.current?.setOpt(state.settings.deskTheme);
+  }, [state.settings.deskTheme]);
 
   return (
     <div id="home" ref={rootRef} data-o={state.settings.deskTheme}>
@@ -83,11 +91,11 @@ export default function DeskView() {
           <button data-to="s2">One task</button>
           <button data-to="s3">How it works</button>
           <button data-to="s5">GitHub sync</button>
-          <button className="li" data-login="">
+          <button className="li" data-login="" hidden={state.signedIn}>
             Log in
           </button>
           <button className="yb try" onClick={() => navigate('/app/board')}>
-            <span>Try demo</span>
+            <span>{state.signedIn ? 'Open my board' : 'Try demo'}</span>
           </button>
         </div>
       </header>
@@ -319,7 +327,7 @@ export default function DeskView() {
       <section id="s4">
         <h2>Bring your team.</h2>
         <button className="bb try" onClick={() => navigate('/app/board')}>
-          Try the demo
+          {state.signedIn ? 'Open my board' : 'Try the demo'}
         </button>
         <footer>
           <strong>VALEX</strong>

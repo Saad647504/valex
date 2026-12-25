@@ -36,14 +36,15 @@ export function AppRouterProvider({
     return { pathname: p || '/', search: s };
   });
 
-  // The app chrome (topbar, nav, all 8 pages) is heavy - starting on the desk,
-  // it mounts only once the desk has had a moment to paint, so the Lighthouse
-  // LCP/TBT numbers reflect the desk alone, not both trees at once. Landing
-  // directly on an app route, or navigating into one, skips the wait.
-  const [chromeReady, setChromeReady] = useState(() => {
-    const [p, s = ''] = initialPath.split('?');
-    return resolveCurrentLocation(p || '/', s).view !== 'desk';
-  });
+  // The app chrome and its 8 pages show due dates and other text read with
+  // the browser's own clock and timezone - the server only ever has its own
+  // (UTC, in production), so sending that text in the server-rendered HTML
+  // disagrees with what the client computes on its first render whenever the
+  // visitor is somewhere the date has already turned over (React #418/#423/
+  // #425). Only the desk is server-rendered; the chrome always starts
+  // unready and is switched on from an effect, after mount, once the
+  // browser's clock is the one in use.
+  const [chromeReady, setChromeReady] = useState(false);
 
   const navigate = useCallback((path: string, opts?: { replace?: boolean }) => {
     const [pathname, search = ''] = path.split('?');
@@ -72,6 +73,13 @@ export function AppRouterProvider({
 
   useEffect(() => {
     if (chromeReady) return;
+    if (resolveCurrentLocation(pathname, search).view !== 'desk') {
+      // Landed directly on an app route - there's no desk paint to protect,
+      // so show it the moment the browser's clock is available instead of
+      // waiting out the pre-warm timeout below.
+      setChromeReady(true);
+      return;
+    }
     const w = window as unknown as {
       requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
       cancelIdleCallback?: (id: number) => void;
@@ -80,7 +88,7 @@ export function AppRouterProvider({
     const cic = w.cancelIdleCallback ?? ((id: number) => window.clearTimeout(id));
     const id = ric(() => setChromeReady(true), { timeout: 2000 });
     return () => cic(id);
-  }, [chromeReady]);
+  }, [chromeReady, pathname, search]);
 
   // A redirect resolved on first mount should replace the URL, not sit silently
   // behind the wrong address bar - and a legacy path should never enter history.

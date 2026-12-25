@@ -141,11 +141,11 @@ export function buildSeedState(): DemoState {
   };
 
   const notes: Note[] = [
-    { id: 'n1', t: 'Menu clips on small phones', b: 'The close button disappears under 375 px.', g: 'mobile', c: 0, pv: false, createdAt: daysAgoAt(1, 9, 20) },
-    { id: 'n2', t: 'Roof checklist', b: 'Bring the ladder, spare screws and the multimeter. Check the seal twice.', g: 'roof', c: 0, pv: false, createdAt: daysAgoAt(2, 14, 5) },
-    { id: 'n3', t: 'Ask Sarah about API limits', b: 'Confirm the rate limit for the public tier before we document it.', g: 'api', c: 1, pv: true, createdAt: daysAgoAt(3, 10, 40) },
-    { id: 'n4', t: 'Darker plane icons', b: 'They are hard to see over water. Try a thicker outline.', g: 'map', c: 2, pv: false, createdAt: daysAgoAt(4, 16, 0) },
-    { id: 'n5', t: 'Standup follow-ups', b: 'Jordan and Maya test the new antenna together.', g: '', c: 4, pv: false, createdAt: daysAgoAt(5, 9, 0) },
+    { id: 'n1', t: 'Menu clips on small phones', b: 'The close button disappears under 375 px.', g: 'mobile', c: 0, pv: false, pinned: true, createdAt: daysAgoAt(1, 9, 20) },
+    { id: 'n2', t: 'Roof checklist', b: 'Bring the ladder, spare screws and the multimeter. Check the seal twice.', g: 'roof', c: 0, pv: false, pinned: false, createdAt: daysAgoAt(2, 14, 5) },
+    { id: 'n3', t: 'Ask Sarah about API limits', b: 'Confirm the rate limit for the public tier before we document it.', g: 'api', c: 1, pv: true, pinned: false, createdAt: daysAgoAt(3, 10, 40) },
+    { id: 'n4', t: 'Darker plane icons', b: 'They are hard to see over water. Try a thicker outline.', g: 'map', c: 2, pv: false, pinned: false, createdAt: daysAgoAt(4, 16, 0) },
+    { id: 'n5', t: 'Standup follow-ups', b: 'Jordan and Maya test the new antenna together.', g: '', c: 4, pv: false, pinned: false, createdAt: daysAgoAt(5, 9, 0) },
   ];
 
   const notifications: Notification[] = [

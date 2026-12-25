@@ -446,6 +446,7 @@ class DemoStore {
         g: (note.g || '').replace(/[#\s]/g, ''),
         c: note.c ?? 0,
         pv: !!note.pv,
+        pinned: false,
         createdAt: nowIso(),
       };
       d.notes.unshift(created);
@@ -455,6 +456,13 @@ class DemoStore {
   deleteNote(id: string) {
     this.update((d) => {
       d.notes = d.notes.filter((n) => n.id !== id);
+    });
+  }
+
+  togglePinNote(id: string) {
+    this.update((d) => {
+      const n = d.notes.find((n) => n.id === id);
+      if (n) n.pinned = !n.pinned;
     });
   }
 

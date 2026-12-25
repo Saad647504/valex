@@ -66,6 +66,7 @@ export interface Note {
   g: string; // tag
   c: number; // paper color index
   pv: boolean; // private (not shared with team)
+  pinned: boolean; // kept at the top of the wall - added beyond the preview, BUILD.md point 6
   createdAt: string;
 }
 

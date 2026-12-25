@@ -62,7 +62,7 @@ export default function FocusView({ hidden }: { hidden?: boolean }) {
     <section className="page" id="p-focus" hidden={hidden}>
       <div className="clock">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/valex/c/timer2.webp" alt="" />
+        <img src="/valex/c/timer2.webp" alt="" loading="lazy" />
         <h1>{task ? task.t : 'Nothing to focus on'}</h1>
         <time>
           {String(minutes).padStart(2, '0')}:{String(seconds).padStart(2, '0')}

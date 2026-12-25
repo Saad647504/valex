@@ -105,7 +105,7 @@ function PreferencesTab() {
           >
             <i className={cls}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/valex/c/i-desk.webp" alt="" />
+              <img src="/valex/c/i-desk.webp" alt="" loading="lazy" />
             </i>
             {name}
           </button>

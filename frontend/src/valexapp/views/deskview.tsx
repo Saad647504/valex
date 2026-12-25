@@ -225,14 +225,14 @@ export default function DeskView() {
             <div className="stk">
               <div className="face" />
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/valex/c/note.webp" alt="Handwritten note: menu clips on small phones" />
+              <img src="/valex/c/note.webp" alt="Handwritten note: menu clips on small phones" loading="lazy" />
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img className="pg" src="/valex/c/page2.webp" alt="" />
+            <img className="pg" src="/valex/c/page2.webp" alt="" loading="lazy" />
             <article className="pap" />
             <div className="tm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/valex/c/timer2.webp" alt="" />
+              <img src="/valex/c/timer2.webp" alt="" loading="lazy" />
               <p>
                 FT-14
                 <span>Focus session</span>
@@ -259,9 +259,10 @@ export default function DeskView() {
           <img
             src="/valex/c/draw2.webp"
             alt="A task card moves from your notebook, through the server and database, to your teammate's notebook"
+            loading="lazy"
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="pb" src="/valex/c/padblank.webp" alt="" />
+          <img className="pb" src="/valex/c/padblank.webp" alt="" loading="lazy" />
           <i id="vr" className="vr" />
           <svg className="a1" viewBox="0 0 100 40">
             <path d="M2 20H96M80 5l17 15-17 15" />
@@ -271,7 +272,7 @@ export default function DeskView() {
           </svg>
         </div>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img id="mini" src="/valex/c/note.webp" alt="" />
+        <img id="mini" src="/valex/c/note.webp" alt="" loading="lazy" />
         <ol />
         <button className="lk" id="again">
           Send it again

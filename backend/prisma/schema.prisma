@@ -45,7 +45,7 @@ model Project {
   id          String   @id @default(cuid())
   name        String
   description String?
-  key         String   @unique
+  key         String
   color       String   @default("#3B82F6")
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -60,6 +60,9 @@ model Project {
   notes       Note[]
   invitations ProjectInvitation[]
 
+  // A key only has to be unique for the owner who picked it - two different
+  // owners can both use "FT" for their own project.
+  @@unique([ownerId, key])
   @@map("projects")
 }
 
@@ -95,7 +98,12 @@ model Task {
   id              String     @id @default(cuid())
   title           String
   description     String?
-  key             String     @unique
+  // Display key ("FT-14") kept for convenience but not itself the source of
+  // truth for uniqueness - two different owners' projects can now share a
+  // project key, so only (projectId, number) is guaranteed unique. number
+  // is assigned by nextTaskNumber() (lib/taskNumber.ts), never reused.
+  key             String
+  number          Int
   status          TaskStatus @default(TODO)
   priority        Priority   @default(MEDIUM)
   position        Float
@@ -120,7 +128,18 @@ model Task {
   timeEntries TimeEntry[]
   focusSessions FocusSession[]
 
+  @@unique([projectId, number])
   @@map("tasks")
+}
+
+/// One counter row per project, used under a row lock to hand out the next
+/// task number - never two tasks in the same project racing for the same
+/// number, and a deleted task's number is never reused.
+model ProjectTaskCounter {
+  projectId String @id
+  lastValue Int    @default(0)
+
+  @@map("project_task_counters")
 }
 
 model Comment {

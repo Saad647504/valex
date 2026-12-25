@@ -96,7 +96,13 @@ describe('GET /api/auth/me', () => {
   });
 
   it('rejects a token issued before the password was changed', async () => {
-    await prisma.user.update({ where: { email: testEmail }, data: { passwordChangedAt: new Date() } });
+    // A couple of seconds in the future so this can't land in the same
+    // second as the token's (whole-second-precision) iat - that comparison
+    // treats "same second" as unchanged, deliberately (see middleware/auth.ts).
+    await prisma.user.update({
+      where: { email: testEmail },
+      data: { passwordChangedAt: new Date(Date.now() + 2000) },
+    });
     const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
     expect(res.status).toBe(401);
   });

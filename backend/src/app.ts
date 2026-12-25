@@ -5,6 +5,7 @@ import morgan from 'morgan';
 import type { AppEnv } from '@/config/env';
 import { errorHandler } from '@/lib/errors';
 import { authRoutes } from '@/routes/auth.routes';
+import { projectsRoutes } from '@/routes/projects.routes';
 
 export function createApp(env: AppEnv): Express {
   const app = express();
@@ -17,6 +18,7 @@ export function createApp(env: AppEnv): Express {
   app.get('/health', (req, res) => res.json({ ok: true }));
 
   app.use('/api/auth', authRoutes(env));
+  app.use('/api/projects', projectsRoutes(env));
 
   // Must be the last app.use() - only routes registered before this one
   // can have their errors reach it. The old server registered its

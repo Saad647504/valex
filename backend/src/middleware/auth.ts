@@ -46,8 +46,14 @@ export function requireAuth(env: Pick<AppEnv, 'jwtSecret'>): RequestHandler {
         return;
       }
 
-      const issuedAt = typeof payload.iat === 'number' ? payload.iat * 1000 : 0;
-      if (user.passwordChangedAt.getTime() > issuedAt) {
+      // jwt.sign() floors iat to whole seconds, so comparing it against a
+      // millisecond-precision passwordChangedAt would flag a token as stale
+      // whenever the two happen within the same second (e.g. register and
+      // its first /me call) even though nothing changed after it was
+      // issued. Floor passwordChangedAt the same way before comparing.
+      const issuedAt = typeof payload.iat === 'number' ? payload.iat : 0;
+      const changedAt = Math.floor(user.passwordChangedAt.getTime() / 1000);
+      if (changedAt > issuedAt) {
         next(new UnauthorizedError('Your password changed - log in again.'));
         return;
       }

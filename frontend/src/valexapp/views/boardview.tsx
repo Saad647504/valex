@@ -1,10 +1,224 @@
 'use client';
-import ViewScaffold from './viewscaffold';
-export default function BoardView({ projectId, taskId }: { projectId?: string; taskId?: string }) {
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDemoState, useDemoStore } from '@/data';
+import { useAppRouter } from '../router/useapprouter';
+import Card from '../board/card';
+import ActivityRail from '../board/activityrail';
+import TaskPanel from '../board/taskpanel';
+import GithubDialog, { type GithubDialogHandle } from '../board/githubdialog';
+import { attachBoardDrag } from '../board/dragcontroller';
+import { useCardFlip } from '../board/useflip';
+import { GitIcon } from '../board/icons';
+
+const COLUMN_NAMES = ['To do', 'In progress', 'Done'] as const;
+
+export default function BoardView({
+  hidden,
+  projectId,
+  taskId,
+}: {
+  hidden?: boolean;
+  projectId?: string;
+  taskId?: string;
+}) {
+  const state = useDemoState();
+  const store = useDemoStore();
+  const { navigate } = useAppRouter();
+
+  const projectIndex = useMemo(() => {
+    if (projectId) {
+      const i = state.projects.findIndex((p) => p.key.toLowerCase() === projectId.toLowerCase());
+      if (i >= 0) return i;
+    }
+    return state.activeProjectIndex;
+  }, [projectId, state.projects, state.activeProjectIndex]);
+
+  const project = state.projects[projectIndex];
+
+  useEffect(() => {
+    if (!hidden) document.title = `${project ? project.name + ' – ' : ''}Board – Valex`;
+  }, [hidden, project]);
+
+  useEffect(() => {
+    if (!hidden && projectId && project && projectIndex !== state.activeProjectIndex) {
+      store.openProject(projectIndex);
+    }
+  }, [hidden, projectId, project, projectIndex, state.activeProjectIndex, store]);
+
+  const boardRef = useRef<HTMLDivElement>(null);
+  const flipCapture = useCardFlip(boardRef);
+  const [addingColumn, setAddingColumn] = useState<number | null>(null);
+  const [draft, setDraft] = useState('');
+  const githubRef = useRef<GithubDialogHandle>(null);
+
+  const openTaskId = taskId != null ? Number(taskId) : null;
+  const openTask = openTaskId != null ? project?.tasks.find((t) => t.id === openTaskId) : undefined;
+
+  function navigateBoard(withTask?: number) {
+    if (!project) return;
+    const base = `/app/board/${project.key}`;
+    navigate(withTask != null ? `${base}?task=${withTask}` : base, withTask == null ? { replace: true } : undefined);
+  }
+
+  useEffect(() => {
+    const root = boardRef.current;
+    if (!root || !project) return;
+    const cleanup = attachBoardDrag(root, {
+      onOpenTask: (id) => navigateBoard(id),
+      onToggleDone: (id) => store.toggleTaskDone(projectIndex, id),
+      onToggleChecklistRow: (id, index) => store.toggleChecklistItem(projectIndex, id, index),
+      onArrowMove: (id, toColumn) => store.setTaskColumn(projectIndex, id, toColumn as 0 | 1 | 2),
+      beforeReorder: flipCapture,
+      onDrop: (id, toColumn, beforeTaskId) => store.moveTaskViaDrag(projectIndex, id, toColumn as 0 | 1 | 2, beforeTaskId),
+    });
+    return cleanup;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.key, projectIndex]);
+
+  if (!project) return null;
+
+  const filtered = (tasks: typeof project.tasks) => {
+    switch (state.boardFilter) {
+      case 'mine':
+        return tasks.filter((t) => t.w === 'DU');
+      case 'high':
+        return tasks.filter((t) => t.p === 'High' || t.p === 'Urgent');
+      default:
+        return tasks;
+    }
+  };
+
+  function addTask(column: number) {
+    const text = draft.trim();
+    setAddingColumn(null);
+    setDraft('');
+    if (text) store.createTask(projectIndex, column as 0 | 1 | 2, text);
+  }
+
   return (
-    <ViewScaffold title="Board">
-      <p>project: {projectId ?? '(none)'}</p>
-      <p>task: {taskId ?? '(none)'}</p>
-    </ViewScaffold>
+    <section className={`page${state.activityRailOpen ? '' : ' norail'}`} id="p-board" hidden={hidden}>
+      <header>
+        <div>
+          <h1 id="pn">{project.name}</h1>
+        </div>
+        <div className="team" aria-label={`Team: ${project.who.length} people`}>
+          {project.who.map((w) => (
+            <span
+              key={w}
+              className="av"
+              style={{ background: w === 'DU' ? state.me.color : state.people[w]?.color }}
+            >
+              {w === 'DU' ? state.me.initials : w}
+            </span>
+          ))}
+        </div>
+        <label className="fl">
+          Filter
+          <select
+            aria-label="Filter tasks"
+            value={state.boardFilter}
+            onChange={(e) => {
+              flipCapture();
+              store.setBoardFilter(e.target.value as typeof state.boardFilter);
+            }}
+          >
+            <option value="all">Everyone</option>
+            <option value="mine">Mine</option>
+            <option value="high">High priority</option>
+          </select>
+        </label>
+        <button
+          className="lk"
+          id="rt"
+          aria-expanded={state.activityRailOpen}
+          onClick={() => store.toggleActivityRail()}
+        >
+          {state.activityRailOpen ? 'Hide activity' : 'Show activity'}
+        </button>
+        <button className="lk" id="ghb" onClick={() => githubRef.current?.open()}>
+          <GitIcon />
+          {project.repo ? 'GitHub' : 'Connect GitHub'}
+        </button>
+        <button className="yb" id="add" onClick={() => setAddingColumn(0)}>
+          New task
+        </button>
+      </header>
+      <div id="bd">
+        <div id="board" ref={boardRef}>
+          {COLUMN_NAMES.map((name, column) => {
+            const tasks = filtered(project.tasks.filter((t) => t.c === column));
+            return (
+              <section className={`sheet${column === 2 ? ' done' : ''}`} key={column} data-c={column}>
+                <h2>
+                  <em>{name}</em>
+                  <span>{project.tasks.filter((t) => t.c === column).length}</span>
+                  <button aria-label={`Add a task to ${name}`} onClick={() => setAddingColumn(column)}>
+                    +
+                  </button>
+                </h2>
+                <div className="list">
+                  {addingColumn === column && (
+                    <div className="card new">
+                      <input
+                        autoFocus
+                        placeholder="What needs doing?"
+                        aria-label={`New task in ${name}`}
+                        maxLength={90}
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onBlur={() => addTask(column)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') addTask(column);
+                          if (e.key === 'Escape') {
+                            setAddingColumn(null);
+                            setDraft('');
+                          }
+                        }}
+                      />
+                    </div>
+                  )}
+                  {tasks.length === 0 && column === 0 && project.tasks.length === 0 && (
+                    <p className="nil">Nothing here yet. Add the first task and it shows up for everyone.</p>
+                  )}
+                  {tasks.map((task) => (
+                    <Card
+                      key={task.id}
+                      task={task}
+                      projectKey={project.key}
+                      people={state.people}
+                      me={state.me}
+                      selected={task.id === openTaskId}
+                    />
+                  ))}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+        {state.activityRailOpen && (
+          <ActivityRail
+            project={project}
+            people={state.people}
+            me={state.me}
+            focus={state.focus}
+            onOpenTask={(id) => navigateBoard(id)}
+          />
+        )}
+      </div>
+      {openTask && (
+        <TaskPanel
+          projectIndex={projectIndex}
+          project={project}
+          task={openTask}
+          people={state.people}
+          me={state.me}
+          onClose={() => navigateBoard()}
+          flipCapture={flipCapture}
+          onOpenGithub={() => githubRef.current?.open()}
+        />
+      )}
+      <GithubDialog ref={githubRef} projectIndex={projectIndex} project={project} />
+    </section>
   );
 }

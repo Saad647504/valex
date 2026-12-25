@@ -1,5 +1,5 @@
 'use client';
 import ViewScaffold from './viewscaffold';
-export default function SettingsView() {
-  return <ViewScaffold title="Settings" />;
+export default function SettingsView({ hidden }: { hidden?: boolean }) {
+  return <ViewScaffold title="Settings" hidden={hidden} />;
 }

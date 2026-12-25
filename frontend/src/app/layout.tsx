@@ -51,15 +51,18 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body className={`${inter.variable} ${interTight.variable} ${inter.className} ${kalam.variable} bg-bg text-ink`}>
+    <html lang="en" style={{ perspective: 'none' }}>
+      <body
+        className={`${inter.variable} ${interTight.variable} ${inter.className} ${kalam.variable} bg-bg text-ink`}
+        style={{ perspective: 'none' }}
+      >
         <WakingServerBanner />
         <PerformanceProvider>
           <AuthProvider>
             <ProjectProvider>
               <TimerProvider>
                 <NotificationProvider>
-                  <div className="relative z-10">
+                  <div className="relative z-10" style={{ perspective: 'none' }}>
                     {children}
                   </div>
                   <DemoBanner />

@@ -16,22 +16,34 @@ const NAV: { label: string; path: string }[] = [
 ];
 
 /** Placeholder scaffold for a view not yet built - proves routing/title/nav, nothing else. */
-export default function ViewScaffold({ title, children }: { title: string; children?: React.ReactNode }) {
+export default function ViewScaffold({
+  title,
+  pageId,
+  hidden,
+  children,
+}: {
+  title: string;
+  pageId?: string;
+  hidden?: boolean;
+  children?: React.ReactNode;
+}) {
   const { navigate } = useAppRouter();
   useEffect(() => {
-    document.title = `${title} – Valex`;
-  }, [title]);
+    if (!hidden) document.title = `${title} – Valex`;
+  }, [title, hidden]);
   return (
-    <div data-view={title} style={{ padding: 24, fontFamily: 'monospace' }}>
-      <nav style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
-        {NAV.map((n) => (
-          <button key={n.path} data-nav={n.label} onClick={() => navigate(n.path)}>
-            {n.label}
-          </button>
-        ))}
-      </nav>
-      <h1>{title}</h1>
-      {children}
-    </div>
+    <section className="page" id={`p-${pageId ?? title.toLowerCase()}`} hidden={hidden} data-view={title}>
+      <div style={{ padding: 24, fontFamily: 'monospace' }}>
+        <nav style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+          {NAV.map((n) => (
+            <button key={n.path} data-nav={n.label} onClick={() => navigate(n.path)}>
+              {n.label}
+            </button>
+          ))}
+        </nav>
+        <h1>{title}</h1>
+        {children}
+      </div>
+    </section>
   );
 }

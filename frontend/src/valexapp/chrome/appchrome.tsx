@@ -5,6 +5,7 @@ import { useAppRouter } from '../router/useapprouter';
 import type { ViewId } from '../router/routes';
 import { useDemoState } from '@/data';
 import FocusTicker from '../board/focusticker';
+import SearchDialog, { type SearchDialogHandle } from './searchdialog';
 
 const NAV_ICONS: { view: ViewId; path: string; label: string }[] = [
   { view: 'focus', path: '/valex/c/i-focus.webp', label: 'Focus' },
@@ -28,6 +29,7 @@ export default function AppChrome({
   const quiet = view === 'focus' && state.focus.running;
   const wrapRef = useRef<HTMLDivElement>(null);
   const initialViewRef = useRef<ViewId>(route.view);
+  const searchRef = useRef<SearchDialogHandle>(null);
 
   useEffect(() => {
     // #wrap starts covered by the desk (inert, behind it in z-index) when the
@@ -36,6 +38,18 @@ export default function AppChrome({
     // camera-flight animation would get cut instantly instead of playing.
     if (initialViewRef.current === 'desk') wrapRef.current?.setAttribute('inert', '');
   }, []);
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (view === 'desk') return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        searchRef.current?.open();
+      }
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [view]);
 
   return (
     <div id="wrap" ref={wrapRef} className={`valexapp${taskOpen ? ' open' : ''}${quiet ? ' quiet' : ''}`}>
@@ -56,7 +70,7 @@ export default function AppChrome({
             <button onClick={() => navigate('/app/ai')}>AI</button>
             <button onClick={() => navigate('/app/analytics')}>Analytics</button>
           </div>
-          <button className="se" aria-label="Search tasks, notes, people">
+          <button className="se" aria-label="Search tasks, notes, people" onClick={() => searchRef.current?.open()}>
             <svg viewBox="0 0 24 24">
               <path d="M10.500 17a6.500 6.500 0 1 0 0-13 6.500 6.500 0 0 0 0 13zM15.500 15.500L21 21" />
             </svg>
@@ -115,6 +129,7 @@ export default function AppChrome({
         </nav>
         <main>{children}</main>
       </div>
+      <SearchDialog ref={searchRef} />
     </div>
   );
 }

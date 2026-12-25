@@ -49,7 +49,7 @@ function AppBody() {
       <AppChrome view={route.view}>
         <BoardView hidden={route.view !== 'board'} projectId={route.projectId} taskId={route.taskId} />
         <FocusView hidden={route.view !== 'focus'} />
-        <NotesView hidden={route.view !== 'notes'} />
+        <NotesView hidden={route.view !== 'notes'} noteId={route.noteId} />
         <AiView hidden={route.view !== 'ai'} />
         <AnalyticsView hidden={route.view !== 'analytics'} />
         <ProjectsView hidden={route.view !== 'projects'} />

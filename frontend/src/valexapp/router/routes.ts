@@ -14,6 +14,7 @@ export interface ResolvedRoute {
   view: ViewId;
   projectId?: string;
   taskId?: string;
+  noteId?: string;
   path: string;
 }
 
@@ -62,9 +63,14 @@ export function resolveRoute(pathname: string, search: string): ResolvedRoute | 
     };
   }
 
+  if (clean === '/app/notes') {
+    const params = new URLSearchParams(search);
+    const noteId = params.get('note') ?? undefined;
+    return { view: 'notes', noteId, path: withSearch('/app/notes', search) };
+  }
+
   const simple: Record<string, ViewId> = {
     '/app/focus': 'focus',
-    '/app/notes': 'notes',
     '/app/ai': 'ai',
     '/app/analytics': 'analytics',
     '/app/projects': 'projects',

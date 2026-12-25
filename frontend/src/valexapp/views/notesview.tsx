@@ -14,7 +14,7 @@ function isoInDays(days: number): string {
   return d.toISOString();
 }
 
-export default function NotesView({ hidden }: { hidden?: boolean }) {
+export default function NotesView({ hidden, noteId }: { hidden?: boolean; noteId?: string }) {
   const state = useDemoState();
   const store = useDemoStore();
   const { navigate } = useAppRouter();
@@ -31,6 +31,14 @@ export default function NotesView({ hidden }: { hidden?: boolean }) {
     if (editing !== undefined && !dialog.open) dialog.showModal();
     if (editing === undefined && dialog.open) dialog.close();
   }, [editing]);
+
+  // Deep link from search: /app/notes?note=<id> opens that note's editor.
+  useEffect(() => {
+    if (!noteId) return;
+    const found = state.notes.find((n) => n.id === noteId);
+    if (found) setEditing(found);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteId]);
 
   const q = query.trim().toLowerCase();
   const filtered = state.notes.filter((n) => (n.t + n.b + n.g).toLowerCase().includes(q));

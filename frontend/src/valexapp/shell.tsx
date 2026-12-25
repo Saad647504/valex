@@ -24,7 +24,7 @@ import NotFoundView from './views/notfoundview';
  * up) can animate across both at once instead of swapping them out.
  */
 function AppBody() {
-  const { route } = useAppRouter();
+  const { route, chromeReady } = useAppRouter();
   const loginRef = useRef<LoginDialogHandle>(null);
 
   // One delegated listener for every [data-login] button, same as the
@@ -46,16 +46,18 @@ function AppBody() {
   return (
     <>
       <DeskView />
-      <AppChrome view={route.view}>
-        <BoardView hidden={route.view !== 'board'} projectId={route.projectId} taskId={route.taskId} />
-        <FocusView hidden={route.view !== 'focus'} />
-        <NotesView hidden={route.view !== 'notes'} noteId={route.noteId} />
-        <AiView hidden={route.view !== 'ai'} />
-        <AnalyticsView hidden={route.view !== 'analytics'} />
-        <ProjectsView hidden={route.view !== 'projects'} />
-        <TeamView hidden={route.view !== 'team'} />
-        <SettingsView hidden={route.view !== 'settings'} />
-      </AppChrome>
+      {chromeReady && (
+        <AppChrome view={route.view}>
+          <BoardView hidden={route.view !== 'board'} projectId={route.projectId} taskId={route.taskId} />
+          <FocusView hidden={route.view !== 'focus'} />
+          <NotesView hidden={route.view !== 'notes'} noteId={route.noteId} />
+          <AiView hidden={route.view !== 'ai'} />
+          <AnalyticsView hidden={route.view !== 'analytics'} />
+          <ProjectsView hidden={route.view !== 'projects'} />
+          <TeamView hidden={route.view !== 'team'} />
+          <SettingsView hidden={route.view !== 'settings'} />
+        </AppChrome>
+      )}
       <div id="say" role="status" />
       <LoginDialog ref={loginRef} />
     </>

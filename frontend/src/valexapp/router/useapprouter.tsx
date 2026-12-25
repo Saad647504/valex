@@ -6,6 +6,7 @@ import { resolveRoute, isRedirect, type ResolvedRoute } from './routes';
 interface AppRouterValue {
   route: ResolvedRoute;
   navigate: (path: string, opts?: { replace?: boolean }) => void;
+  chromeReady: boolean;
 }
 
 const AppRouterContext = createContext<AppRouterValue | null>(null);
@@ -35,6 +36,15 @@ export function AppRouterProvider({
     return { pathname: p || '/', search: s };
   });
 
+  // The app chrome (topbar, nav, all 8 pages) is heavy - starting on the desk,
+  // it mounts only once the desk has had a moment to paint, so the Lighthouse
+  // LCP/TBT numbers reflect the desk alone, not both trees at once. Landing
+  // directly on an app route, or navigating into one, skips the wait.
+  const [chromeReady, setChromeReady] = useState(() => {
+    const [p, s = ''] = initialPath.split('?');
+    return resolveCurrentLocation(p || '/', s).view !== 'desk';
+  });
+
   const navigate = useCallback((path: string, opts?: { replace?: boolean }) => {
     const [pathname, search = ''] = path.split('?');
     const resolved = resolveCurrentLocation(pathname, search);
@@ -46,15 +56,31 @@ export function AppRouterProvider({
     }
     const [p, s = ''] = url.split('?');
     setLocation({ pathname: p, search: s });
+    if (resolved.view !== 'desk') setChromeReady(true);
   }, []);
 
   useEffect(() => {
     const onPopState = () => {
-      setLocation({ pathname: window.location.pathname, search: window.location.search.replace(/^\?/, '') });
+      const p = window.location.pathname;
+      const s = window.location.search.replace(/^\?/, '');
+      setLocation({ pathname: p, search: s });
+      if (resolveCurrentLocation(p, s).view !== 'desk') setChromeReady(true);
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
+
+  useEffect(() => {
+    if (chromeReady) return;
+    const w = window as unknown as {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const ric = w.requestIdleCallback ?? ((cb: () => void) => window.setTimeout(cb, 300));
+    const cic = w.cancelIdleCallback ?? ((id: number) => window.clearTimeout(id));
+    const id = ric(() => setChromeReady(true), { timeout: 2000 });
+    return () => cic(id);
+  }, [chromeReady]);
 
   // A redirect resolved on first mount should replace the URL, not sit silently
   // behind the wrong address bar - and a legacy path should never enter history.
@@ -66,7 +92,7 @@ export function AppRouterProvider({
 
   const route = useMemo(() => resolveCurrentLocation(pathname, search), [pathname, search]);
 
-  const value = useMemo(() => ({ route, navigate }), [route, navigate]);
+  const value = useMemo(() => ({ route, navigate, chromeReady }), [route, navigate, chromeReady]);
 
   return <AppRouterContext.Provider value={value}>{children}</AppRouterContext.Provider>;
 }

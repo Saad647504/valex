@@ -78,3 +78,8 @@ export function kickFromProject(io: SocketIOServer, projectId: string, userId: s
     }
   }
 }
+
+/** `io` is optional (see app.ts) - routes call this unconditionally and it's simply a no-op without a real socket server. */
+export function emitToProject(io: SocketIOServer | undefined, projectId: string, event: string, payload: unknown): void {
+  io?.to(projectRoom(projectId)).emit(event, payload);
+}

@@ -1,0 +1,163 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '@/app';
+import { loadEnv } from '@/config/env';
+import { hashPassword, signToken } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+
+const env = loadEnv();
+const app = createApp(env);
+
+async function makeUser(label: string) {
+  const user = await prisma.user.create({
+    data: {
+      email: `vitest-tasks-${label}-${Date.now()}@example.com`,
+      username: `vitest_tasks_${label}_${Date.now()}`,
+      firstName: label,
+      lastName: 'Tester',
+      password: await hashPassword('irrelevant-password-1'),
+    },
+  });
+  return { user, token: signToken({ userId: user.id }, env) };
+}
+
+async function makeProjectWithColumn(owner: { user: { id: string } }, key: string) {
+  const project = await prisma.project.create({
+    data: {
+      name: `Project ${key}`,
+      key,
+      ownerId: owner.user.id,
+      columns: { create: [{ name: 'To Do', position: 1 }] },
+    },
+    include: { columns: true },
+  });
+  return { project, column: project.columns[0] };
+}
+
+const testUserIds: string[] = [];
+
+afterAll(async () => {
+  await prisma.project.deleteMany({ where: { ownerId: { in: testUserIds } } });
+  await prisma.user.deleteMany({ where: { id: { in: testUserIds } } });
+  await prisma.$disconnect();
+});
+
+describe('tasks routes - cross-project injection', () => {
+  it('refuses to create a task in a column that belongs to a different project', async () => {
+    const owner = await makeUser('ownerA');
+    testUserIds.push(owner.user.id);
+    const { project: projectA } = await makeProjectWithColumn(owner, 'TA1');
+    const { column: columnB } = await makeProjectWithColumn(owner, 'TB1');
+
+    const res = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Sneaky task', projectId: projectA.id, columnId: columnB.id });
+
+    expect(res.status).toBe(400);
+  });
+
+  it("refuses to move a task into a column from a different project, even when the caller owns both", async () => {
+    const owner = await makeUser('ownerB');
+    testUserIds.push(owner.user.id);
+    const { project: projectA, column: columnA } = await makeProjectWithColumn(owner, 'TA2');
+    const { column: columnB } = await makeProjectWithColumn(owner, 'TB2');
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Task in A', projectId: projectA.id, columnId: columnA.id });
+    expect(created.status).toBe(201);
+
+    const moved = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}/move`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: columnB.id, position: 1 });
+
+    expect(moved.status).toBe(400);
+  });
+
+  it('refuses to edit a task onto a column from a different project via PATCH', async () => {
+    const owner = await makeUser('ownerC');
+    testUserIds.push(owner.user.id);
+    const { project: projectA, column: columnA } = await makeProjectWithColumn(owner, 'TA3');
+    const { column: columnB } = await makeProjectWithColumn(owner, 'TB3');
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Task in A', projectId: projectA.id, columnId: columnA.id });
+
+    const patched = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: columnB.id });
+
+    expect(patched.status).toBe(400);
+  });
+
+  it('refuses to assign a task to someone who is not a project member', async () => {
+    const owner = await makeUser('ownerD');
+    const stranger = await makeUser('strangerD');
+    testUserIds.push(owner.user.id, stranger.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'TA4');
+
+    const res = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Task', projectId: project.id, columnId: column.id, assigneeId: stranger.user.id });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('allows assigning to an actual project member', async () => {
+    const owner = await makeUser('ownerE');
+    const member = await makeUser('memberE');
+    testUserIds.push(owner.user.id, member.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'TA5');
+    await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
+
+    const res = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Task', projectId: project.id, columnId: column.id, assigneeId: member.user.id });
+
+    expect(res.status).toBe(201);
+    expect(res.body.task.assigneeId).toBe(member.user.id);
+  });
+
+  it('infers status from the target column name and clears completedAt when leaving Done', async () => {
+    const owner = await makeUser('ownerF');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Status Project',
+        key: 'TA6',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }, { name: 'Done', position: 2, isDefault: true }] },
+      },
+      include: { columns: true },
+    });
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const done = project.columns.find((c) => c.name === 'Done')!;
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Movable task', projectId: project.id, columnId: todo.id });
+
+    const movedToDone = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}/move`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: done.id, position: 1 });
+    expect(movedToDone.body.task.status).toBe('DONE');
+    expect(movedToDone.body.task.completedAt).toBeTruthy();
+
+    const movedBack = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}/move`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: todo.id, position: 1 });
+    expect(movedBack.body.task.status).toBe('TODO');
+    expect(movedBack.body.task.completedAt).toBeNull();
+  });
+});

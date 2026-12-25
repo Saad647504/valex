@@ -2,12 +2,15 @@ import cors from 'cors';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import morgan from 'morgan';
+import type { Server as SocketIOServer } from 'socket.io';
 import type { AppEnv } from '@/config/env';
 import { errorHandler } from '@/lib/errors';
 import { authRoutes } from '@/routes/auth.routes';
 import { projectsRoutes } from '@/routes/projects.routes';
+import { tasksRoutes } from '@/routes/tasks.routes';
 
-export function createApp(env: AppEnv): Express {
+/** `io` is optional so tests that don't care about realtime broadcasts don't need a real Socket.IO server. */
+export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   const app = express();
 
   app.use(helmet());
@@ -19,6 +22,7 @@ export function createApp(env: AppEnv): Express {
 
   app.use('/api/auth', authRoutes(env));
   app.use('/api/projects', projectsRoutes(env));
+  app.use('/api/tasks', tasksRoutes(env, io));
 
   // Must be the last app.use() - only routes registered before this one
   // can have their errors reach it. The old server registered its

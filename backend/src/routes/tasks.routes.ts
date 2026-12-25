@@ -1,0 +1,253 @@
+import { Router } from 'express';
+import type { Server as SocketIOServer } from 'socket.io';
+import { z } from 'zod';
+import type { AppEnv } from '@/config/env';
+import { asyncRoute, BadRequestError, NotFoundError } from '@/lib/errors';
+import { getProjectRole } from '@/lib/projectAccess';
+import { prisma } from '@/lib/prisma';
+import { nextTaskNumber } from '@/lib/taskNumber';
+import { statusFromColumnName } from '@/lib/taskStatus';
+import { strictObject } from '@/lib/validation';
+import { asAuthed, requireAuth } from '@/middleware/auth';
+import { validateBody } from '@/middleware/validate';
+import { emitToProject } from '@/realtime/socket';
+
+const ASSIGNEE_SELECT = { id: true, firstName: true, lastName: true, email: true, avatar: true } as const;
+
+const TASK_INCLUDE = {
+  assignee: { select: ASSIGNEE_SELECT },
+  creator: { select: ASSIGNEE_SELECT },
+  project: { select: { id: true, name: true, key: true } },
+  column: { select: { id: true, name: true } },
+} as const;
+
+const createTaskSchema = strictObject({
+  title: z.string().trim().min(1).max(200),
+  description: z.string().trim().max(5000).optional(),
+  projectId: z.string().min(1),
+  columnId: z.string().min(1),
+  assigneeId: z.string().min(1).optional(),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+  estimatedMinutes: z.number().int().min(0).max(100000).optional(),
+});
+
+const updateTaskSchema = strictObject({
+  title: z.string().trim().min(1).max(200).optional(),
+  description: z.string().trim().max(5000).nullable().optional(),
+  columnId: z.string().min(1).optional(),
+  position: z.number().optional(),
+  status: z.enum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED']).optional(),
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
+  assigneeId: z.string().optional(),
+  dueDate: z.string().nullable().optional(),
+});
+
+const moveTaskSchema = strictObject({
+  columnId: z.string().min(1),
+  position: z.number(),
+});
+
+/** Loads a task the caller may access (owner or member of its project), or throws 404. */
+async function loadAccessibleTask(taskId: string, userId: string) {
+  const task = await prisma.task.findFirst({
+    where: { id: taskId, project: { OR: [{ ownerId: userId }, { members: { some: { userId } } }] } },
+  });
+  if (!task) throw new NotFoundError('Task not found.');
+  return task;
+}
+
+/** Confirms a column actually belongs to the given project - the gap BUILD.md names explicitly. */
+async function assertColumnInProject(columnId: string, projectId: string) {
+  const column = await prisma.column.findFirst({ where: { id: columnId, projectId } });
+  if (!column) throw new BadRequestError("That column doesn't belong to this task's project.");
+  return column;
+}
+
+/** Confirms an assignee is actually a member (or the owner) of the project - the other half of that same gap. */
+async function assertAssigneeInProject(assigneeId: string, projectId: string) {
+  const role = await getProjectRole(assigneeId, projectId);
+  if (!role) throw new BadRequestError("That person isn't a member of this project.");
+}
+
+export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
+  const router = Router();
+  router.use(requireAuth(env));
+
+  router.get(
+    '/',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const tasks = await prisma.task.findMany({
+        where: { project: { OR: [{ ownerId: userId }, { members: { some: { userId } } }] } },
+        include: TASK_INCLUDE,
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({ tasks });
+    })
+  );
+
+  router.post(
+    '/',
+    validateBody(createTaskSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const body = req.body as z.infer<typeof createTaskSchema>;
+
+      const project = await prisma.project.findFirst({
+        where: { id: body.projectId, OR: [{ ownerId: userId }, { members: { some: { userId } } }] },
+      });
+      if (!project) throw new NotFoundError('Project not found.');
+
+      await assertColumnInProject(body.columnId, project.id);
+      if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, project.id);
+
+      const number = await nextTaskNumber(prisma, project.id);
+      const key = `${project.key}-${number}`;
+
+      const lastTask = await prisma.task.findFirst({ where: { columnId: body.columnId }, orderBy: { position: 'desc' } });
+      const position = lastTask ? lastTask.position + 1.0 : 1.0;
+
+      const task = await prisma.task.create({
+        data: {
+          title: body.title,
+          description: body.description,
+          key,
+          number,
+          priority: body.priority ?? 'MEDIUM',
+          position,
+          projectId: project.id,
+          columnId: body.columnId,
+          assigneeId: body.assigneeId,
+          creatorId: userId,
+          estimatedMinutes: body.estimatedMinutes,
+        },
+        include: TASK_INCLUDE,
+      });
+
+      emitToProject(io, project.id, 'task-created', { task });
+      res.status(201).json({ task, message: 'Task created successfully' });
+    })
+  );
+
+  router.patch(
+    '/:id',
+    validateBody(updateTaskSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const existing = await loadAccessibleTask(req.params.id, userId);
+      const body = req.body as z.infer<typeof updateTaskSchema>;
+
+      if (body.columnId) await assertColumnInProject(body.columnId, existing.projectId);
+      if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, existing.projectId);
+
+      const leavingDone = body.status !== undefined && body.status !== 'DONE' && existing.completedAt;
+
+      const task = await prisma.task.update({
+        where: { id: existing.id },
+        data: {
+          title: body.title,
+          description: body.description === undefined ? undefined : body.description,
+          columnId: body.columnId,
+          position: body.position,
+          status: body.status,
+          priority: body.priority,
+          // Empty string means "unassign" from the edit form's "Unassigned" option.
+          assigneeId: body.assigneeId === undefined ? undefined : body.assigneeId || null,
+          dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null,
+          completedAt: body.status === 'DONE' ? new Date() : leavingDone ? null : undefined,
+        },
+        include: TASK_INCLUDE,
+      });
+
+      emitToProject(io, task.projectId, 'task-updated', { task });
+      res.json({ task, message: 'Task updated successfully' });
+    })
+  );
+
+  router.patch(
+    '/:id/move',
+    validateBody(moveTaskSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const existing = await loadAccessibleTask(req.params.id, userId);
+      const body = req.body as z.infer<typeof moveTaskSchema>;
+
+      const targetColumn = await assertColumnInProject(body.columnId, existing.projectId);
+      const newStatus = statusFromColumnName(targetColumn.name, existing.status);
+
+      const task = await prisma.task.update({
+        where: { id: existing.id },
+        data: {
+          columnId: body.columnId,
+          position: body.position,
+          status: newStatus,
+          completedAt: newStatus === 'DONE' ? new Date() : existing.completedAt ? null : undefined,
+        },
+        include: TASK_INCLUDE,
+      });
+
+      emitToProject(io, task.projectId, 'task-moved', { task, fromColumn: existing.columnId, toColumn: body.columnId });
+      res.json({ task, message: 'Task moved successfully' });
+    })
+  );
+
+  router.delete(
+    '/:id',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const existing = await loadAccessibleTask(req.params.id, userId);
+      await prisma.task.delete({ where: { id: existing.id } });
+      emitToProject(io, existing.projectId, 'task-deleted', { taskId: existing.id });
+      res.json({ message: 'Task deleted successfully' });
+    })
+  );
+
+  router.post(
+    '/:id/auto-assign',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const existing = await loadAccessibleTask(req.params.id, userId);
+      const project = await prisma.project.findUniqueOrThrow({
+        where: { id: existing.projectId },
+        include: { members: { select: { userId: true } } },
+      });
+
+      const candidateIds = [project.ownerId, ...project.members.map((m) => m.userId)];
+      const workloads = await Promise.all(
+        candidateIds.map(async (candidateId) => ({
+          userId: candidateId,
+          taskCount: await prisma.task.count({
+            where: { assigneeId: candidateId, status: { in: ['TODO', 'IN_PROGRESS'] }, projectId: project.id },
+          }),
+        }))
+      );
+      const leastLoaded = workloads.reduce((min, current) => (current.taskCount < min.taskCount ? current : min));
+
+      const task = await prisma.task.update({
+        where: { id: existing.id },
+        data: { assigneeId: leastLoaded.userId },
+        include: TASK_INCLUDE,
+      });
+
+      if (task.assigneeId) {
+        try {
+          await prisma.notification.create({
+            data: {
+              userId: task.assigneeId,
+              type: 'TASK_ASSIGNED',
+              title: 'Task Assigned',
+              message: `"${task.title}" was auto-assigned to you`,
+              data: { taskId: task.id },
+            },
+          });
+        } catch (notifyError) {
+          console.error('Failed to create auto-assign notification:', notifyError);
+        }
+      }
+
+      res.json({ task, message: `Task auto-assigned to ${task.assignee?.firstName ?? 'team member'}` });
+    })
+  );
+
+  return router;
+}

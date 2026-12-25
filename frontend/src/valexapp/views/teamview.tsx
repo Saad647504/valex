@@ -1,5 +1,147 @@
 'use client';
-import ViewScaffold from './viewscaffold';
+
+import { useEffect, useRef, useState } from 'react';
+import { useDemoState, useDemoStore, type Role } from '@/data';
+import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
+import { say } from '../board/toast';
+
+function plural(n: number, w: string): string {
+  return `${n} ${w}${n === 1 ? '' : 's'}`;
+}
+
 export default function TeamView({ hidden }: { hidden?: boolean }) {
-  return <ViewScaffold title="Team" hidden={hidden} />;
+  const state = useDemoState();
+  const store = useDemoStore();
+  const confirmRef = useRef<ConfirmDialogHandle>(null);
+  const project = state.projects[state.activeProjectIndex];
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<Role>('Member');
+
+  useEffect(() => {
+    if (!hidden) document.title = 'Team – Valex';
+  }, [hidden]);
+
+  const admin = project.own;
+
+  function personName(w: string): string {
+    return w === 'DU' ? 'You' : state.people[w]?.name ?? w;
+  }
+
+  function changeRole(w: string, r: Role) {
+    store.setRole(state.activeProjectIndex, w, r);
+    say(`${personName(w)} is now ${r === 'Admin' ? 'an' : 'a'} ${r.toLowerCase()}`);
+  }
+
+  function remove(w: string) {
+    confirmRef.current?.open({
+      heading: `Remove ${personName(w)}?`,
+      body: 'Their tasks stay on the board and go to you.',
+      confirmLabel: 'Remove',
+      onConfirm: () => {
+        store.removePerson(state.activeProjectIndex, w);
+        say(`${personName(w)} was removed`);
+      },
+    });
+  }
+
+  function sendInvite(e: React.FormEvent) {
+    e.preventDefault();
+    const v = email.trim();
+    if (!v) return;
+    if (project.invites.some((inv) => inv[0] === v)) {
+      say('Already invited');
+      return;
+    }
+    store.invite(state.activeProjectIndex, v, role);
+    setEmail('');
+    setRole('Member');
+    say('Invite sent');
+  }
+
+  return (
+    <section className="page" id="p-team" hidden={hidden}>
+      <header>
+        <div>
+          <h1>Team</h1>
+          <p>
+            {project.who.length} {project.who.length === 1 ? 'person' : 'people'} on {project.name}
+          </p>
+        </div>
+      </header>
+      <div className="tm2">
+        <div className="ppl">
+          {project.who.map((w) => {
+            const open = project.tasks.filter((k) => k.w === w && k.c < 2).length;
+            const roleLabel = project.roles[w] ?? 'Member';
+            return (
+              <div className="pr" key={w}>
+                <span className="av" style={{ background: w === 'DU' ? state.me.color : state.people[w]?.color ?? '#e2d3bd' }}>
+                  {w === 'DU' ? state.me.initials : w}
+                </span>
+                <div>
+                  <b>{personName(w)}</b>
+                  <small>{plural(open, 'open task')}</small>
+                </div>
+                {w === 'DU' || !admin ? (
+                  <span className="ro">{roleLabel}</span>
+                ) : (
+                  <>
+                    <select
+                      aria-label={`Role for ${personName(w)}`}
+                      value={roleLabel}
+                      onChange={(e) => changeRole(w, e.target.value as Role)}
+                    >
+                      {(['Admin', 'Member', 'Viewer'] as Role[]).map((r) => (
+                        <option key={r}>{r}</option>
+                      ))}
+                    </select>
+                    <button className="lk" onClick={() => remove(w)}>
+                      Remove
+                    </button>
+                  </>
+                )}
+              </div>
+            );
+          })}
+          {project.invites.map(([inviteEmail, inviteRole]) => (
+            <div className="pr pend" key={inviteEmail}>
+              <span className="av">?</span>
+              <div>
+                <b>{inviteEmail}</b>
+                <small>Invited as {inviteRole}, not accepted yet</small>
+              </div>
+              <button className="lk" onClick={() => store.cancelInvite(state.activeProjectIndex, inviteEmail)}>
+                Cancel
+              </button>
+            </div>
+          ))}
+        </div>
+        {admin ? (
+          <form className="inv" onSubmit={sendInvite}>
+            <h2>Invite someone</h2>
+            <label>
+              Email
+              <input type="email" required placeholder="name@company.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </label>
+            <label>
+              Role
+              <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
+                <option>Member</option>
+                <option>Admin</option>
+                <option>Viewer</option>
+              </select>
+            </label>
+            <p>Admins manage people. Members edit tasks. Viewers can only look.</p>
+            <button className="yb">Send invite</button>
+          </form>
+        ) : (
+          <div className="inv">
+            <h2>You&rsquo;re a member here</h2>
+            <p>Only admins can invite people or change roles on this project.</p>
+          </div>
+        )}
+      </div>
+      <ConfirmDialog ref={confirmRef} />
+    </section>
+  );
 }

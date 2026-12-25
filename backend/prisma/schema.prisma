@@ -21,6 +21,11 @@ model User {
   aiRequestCount   Int      @default(0)
   aiRequestResetAt DateTime @default(now())
   passwordChangedAt DateTime @default(now())
+  // Interface preferences carried over from the redesigned frontend's own
+  // settings, once a real account exists to save them to.
+  avatarColor      String?
+  chosenDesk       String?
+  reducedMotion    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -37,6 +42,8 @@ model User {
   receivedInvitations ProjectInvitation[] @relation("InvitationInvitee")
   colleagueRelations  ColleagueRelation[] @relation("ColleagueFrom")
   colleagueOf         ColleagueRelation[] @relation("ColleagueTo")
+  activities          Activity[]
+  githubConnections   GithubConnection[]
 
   @@map("users")
 }
@@ -59,6 +66,9 @@ model Project {
   focusSessions FocusSession[]
   notes       Note[]
   invitations ProjectInvitation[]
+  activities  Activity[]
+  githubConnection GithubConnection?
+  githubCommits    GithubCommit[]
 
   // A key only has to be unique for the owner who picked it - two different
   // owners can both use "FT" for their own project.
@@ -127,9 +137,77 @@ model Task {
   comments    Comment[]
   timeEntries TimeEntry[]
   focusSessions FocusSession[]
+  checklistItems ChecklistItem[]
+  githubCommits  GithubCommit[]
 
   @@unique([projectId, number])
   @@map("tasks")
+}
+
+model ChecklistItem {
+  id        String   @id @default(cuid())
+  text      String
+  completed Boolean  @default(false)
+  position  Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    String
+
+  @@map("checklist_items")
+}
+
+/// One row per change worth showing in an activity feed, written in the
+/// same DB transaction as the change itself (see lib/activity.ts) so the
+/// feed can never disagree with what actually happened.
+model Activity {
+  id          String   @id @default(cuid())
+  type        String
+  description String
+  data        Json?
+  createdAt   DateTime @default(now())
+
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  actor       User     @relation(fields: [actorId], references: [id])
+  actorId     String
+  taskId      String?
+
+  @@map("activities")
+}
+
+model GithubConnection {
+  id                 String   @id @default(cuid())
+  installationId      String
+  repositoryFullName  String
+  connectedAt         DateTime @default(now())
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String  @unique
+  connectedBy User    @relation(fields: [connectedById], references: [id])
+  connectedById String
+
+  @@map("github_connections")
+}
+
+model GithubCommit {
+  id                 String   @id @default(cuid())
+  sha                String
+  message            String
+  authorName         String
+  authorGithubLogin  String?
+  url                String
+  committedAt        DateTime
+  createdAt          DateTime @default(now())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  task      Task?   @relation(fields: [taskId], references: [id])
+  taskId    String?
+
+  @@unique([projectId, sha])
+  @@map("github_commits")
 }
 
 /// One counter row per project, used under a row lock to hand out the next
@@ -202,6 +280,10 @@ model Note {
   tags        String[] @default([])
   isPinned    Boolean  @default(false)
   isStarred   Boolean  @default(false)
+  // A note filed under a project can be shared with that project's other
+  // members; defaulting true keeps every note written before this field
+  // existed exactly as private as it always was.
+  isPrivate   Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

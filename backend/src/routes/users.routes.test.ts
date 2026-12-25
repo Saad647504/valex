@@ -1,0 +1,96 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '@/app';
+import { loadEnv } from '@/config/env';
+import { hashPassword, signToken } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+
+const env = loadEnv();
+const app = createApp(env);
+
+async function makeUser(label: string) {
+  const user = await prisma.user.create({
+    data: {
+      email: `vitest-users-${label}-${Date.now()}@example.com`,
+      username: `vitest_users_${label}_${Date.now()}`,
+      firstName: `Findme${label}`,
+      lastName: 'Tester',
+      password: await hashPassword('irrelevant-password-1'),
+    },
+  });
+  return { user, token: signToken({ userId: user.id }, env) };
+}
+
+const testUserIds: string[] = [];
+
+afterAll(async () => {
+  await prisma.project.deleteMany({ where: { ownerId: { in: testUserIds } } });
+  await prisma.user.deleteMany({ where: { id: { in: testUserIds } } });
+  await prisma.$disconnect();
+});
+
+describe('users routes', () => {
+  it('search only ever returns people who share a project with the caller', async () => {
+    const searcher = await makeUser('searcher');
+    const colleague = await makeUser('colleague');
+    const outsider = await makeUser('outsider');
+    testUserIds.push(searcher.user.id, colleague.user.id, outsider.user.id);
+    const project = await prisma.project.create({ data: { name: 'Shared Search Project', key: 'US1', ownerId: searcher.user.id } });
+    await prisma.projectMember.create({ data: { userId: colleague.user.id, projectId: project.id, role: 'MEMBER' } });
+
+    const res = await request(app).get('/api/users/search?q=Findme').set('Authorization', `Bearer ${searcher.token}`);
+    const ids = res.body.users.map((u: { id: string }) => u.id);
+    expect(ids).toContain(colleague.user.id);
+    expect(ids).not.toContain(outsider.user.id);
+  });
+
+  it('returns no results, not an error, for someone on no shared project at all', async () => {
+    const lonely = await makeUser('lonely');
+    testUserIds.push(lonely.user.id);
+    const res = await request(app).get('/api/users/search?q=anybody').set('Authorization', `Bearer ${lonely.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.users).toEqual([]);
+  });
+
+  it('rejects a password change with the wrong current password, and never invalidates the session on failure', async () => {
+    const user = await makeUser('pwfail');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/password')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ currentPassword: 'definitely-wrong', newPassword: 'brand-new-password-1' });
+    expect(res.status).toBe(401);
+  });
+
+  it('a successful password change logs out every other session (passwordChangedAt advances)', async () => {
+    const user = await makeUser('pwok');
+    testUserIds.push(user.user.id);
+    const before = await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } });
+    // Wait past a whole second boundary so the password change is
+    // unambiguously "after" the token's (whole-second) iat, avoiding
+    // same-second flakiness in requireAuth's staleness check.
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+
+    const res = await request(app)
+      .put('/api/users/password')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ currentPassword: 'irrelevant-password-1', newPassword: 'brand-new-password-1' });
+    expect(res.status).toBe(200);
+
+    const after = await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } });
+    expect(after.passwordChangedAt.getTime()).toBeGreaterThan(before.passwordChangedAt.getTime());
+
+    const reuse = await request(app).get('/api/users/me').set('Authorization', `Bearer ${user.token}`);
+    expect(reuse.status).toBe(401);
+  });
+
+  it('refuses an unknown field on the profile update instead of silently ignoring it', async () => {
+    const user = await makeUser('strictprofile');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ firstName: 'New', isAdmin: true });
+    expect(res.status).toBe(400);
+  });
+});

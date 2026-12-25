@@ -1,0 +1,135 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import type { AppEnv } from '@/config/env';
+import { hashPassword, verifyPassword } from '@/lib/auth';
+import { asyncRoute, BadRequestError, ConflictError, UnauthorizedError } from '@/lib/errors';
+import { prisma } from '@/lib/prisma';
+import { sharedPersonIds } from '@/lib/sharedPeople';
+import { strictObject } from '@/lib/validation';
+import { asAuthed, requireAuth } from '@/middleware/auth';
+import { validateBody } from '@/middleware/validate';
+
+const PUBLIC_USER_SELECT = {
+  id: true,
+  email: true,
+  username: true,
+  firstName: true,
+  lastName: true,
+  role: true,
+  avatar: true,
+  isActive: true,
+  isDemo: true,
+  createdAt: true,
+} as const;
+
+const updateProfileSchema = strictObject({
+  firstName: z.string().trim().min(1).max(60).optional(),
+  lastName: z.string().trim().min(1).max(60).optional(),
+  username: z
+    .string()
+    .trim()
+    .min(3)
+    .max(32)
+    .regex(/^[a-z0-9_]+$/i)
+    .optional(),
+  email: z.string().trim().toLowerCase().email().max(255).optional(),
+  avatar: z.string().trim().max(2000).optional(),
+});
+
+const updatePasswordSchema = strictObject({
+  currentPassword: z.string().min(1).max(200),
+  newPassword: z.string().min(8).max(200),
+});
+
+export function usersRoutes(env: AppEnv): Router {
+  const router = Router();
+  router.use(requireAuth(env));
+
+  router.get(
+    '/me',
+    asyncRoute(async (req, res) => {
+      const user = await prisma.user.findUnique({ where: { id: asAuthed(req).user.id }, select: PUBLIC_USER_SELECT });
+      if (!user) throw new UnauthorizedError();
+      res.json(user);
+    })
+  );
+
+  router.get(
+    '/search',
+    asyncRoute(async (req, res) => {
+      const q = req.query.q;
+      if (typeof q !== 'string') throw new BadRequestError('Search query is required.');
+      const searchTerm = q.trim();
+      if (searchTerm.length < 2) throw new BadRequestError('Search term must be at least 2 characters.');
+
+      const userId = asAuthed(req).user.id;
+      const scopedIds = await sharedPersonIds(userId);
+      if (scopedIds.length === 0) {
+        res.json({ users: [] });
+        return;
+      }
+
+      const users = await prisma.user.findMany({
+        where: {
+          id: { in: scopedIds },
+          isActive: true,
+          OR: [
+            { username: { contains: searchTerm, mode: 'insensitive' } },
+            { firstName: { contains: searchTerm, mode: 'insensitive' } },
+            { lastName: { contains: searchTerm, mode: 'insensitive' } },
+            { email: { contains: searchTerm, mode: 'insensitive' } },
+          ],
+        },
+        select: { id: true, username: true, firstName: true, lastName: true, email: true, avatar: true, role: true },
+        take: 20,
+        orderBy: [{ username: 'asc' }],
+      });
+      res.json({ users });
+    })
+  );
+
+  router.put(
+    '/profile',
+    validateBody(updateProfileSchema),
+    asyncRoute(async (req, res) => {
+      const body = req.body as z.infer<typeof updateProfileSchema>;
+      try {
+        const user = await prisma.user.update({
+          where: { id: asAuthed(req).user.id },
+          data: body,
+          select: PUBLIC_USER_SELECT,
+        });
+        res.json({ user, message: 'Profile updated successfully' });
+      } catch (err) {
+        if (err instanceof Object && 'code' in err && err.code === 'P2002') {
+          throw new ConflictError('That username or email is already taken.');
+        }
+        throw err;
+      }
+    })
+  );
+
+  router.put(
+    '/password',
+    validateBody(updatePasswordSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const body = req.body as z.infer<typeof updatePasswordSchema>;
+
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      if (!(await verifyPassword(body.currentPassword, user.password))) {
+        throw new UnauthorizedError('Current password is incorrect.');
+      }
+
+      // Every session issued before now ends - see requireAuth's
+      // passwordChangedAt check.
+      await prisma.user.update({
+        where: { id: userId },
+        data: { password: await hashPassword(body.newPassword), passwordChangedAt: new Date() },
+      });
+      res.json({ message: 'Password updated successfully' });
+    })
+  );
+
+  return router;
+}

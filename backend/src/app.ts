@@ -11,6 +11,7 @@ import { focusRoutes } from '@/routes/focus.routes';
 import { notesRoutes } from '@/routes/notes.routes';
 import { projectsRoutes } from '@/routes/projects.routes';
 import { tasksRoutes } from '@/routes/tasks.routes';
+import { usersRoutes } from '@/routes/users.routes';
 
 /** `io` is optional so tests that don't care about realtime broadcasts don't need a real Socket.IO server. */
 export function createApp(env: AppEnv, io?: SocketIOServer): Express {
@@ -29,6 +30,7 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   app.use('/api/notes', notesRoutes(env));
   app.use('/api/sessions', focusRoutes(env));
   app.use('/api/analytics', analyticsRoutes(env));
+  app.use('/api/users', usersRoutes(env));
 
   // Must be the last app.use() - only routes registered before this one
   // can have their errors reach it. The old server registered its

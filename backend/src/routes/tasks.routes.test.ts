@@ -72,7 +72,7 @@ describe('tasks routes - cross-project injection', () => {
     const moved = await request(app)
       .patch(`/api/tasks/${created.body.task.id}/move`)
       .set('Authorization', `Bearer ${owner.token}`)
-      .send({ columnId: columnB.id, position: 1 });
+      .send({ columnId: columnB.id });
 
     expect(moved.status).toBe(400);
   });
@@ -149,14 +149,14 @@ describe('tasks routes - cross-project injection', () => {
     const movedToDone = await request(app)
       .patch(`/api/tasks/${created.body.task.id}/move`)
       .set('Authorization', `Bearer ${owner.token}`)
-      .send({ columnId: done.id, position: 1 });
+      .send({ columnId: done.id });
     expect(movedToDone.body.task.status).toBe('DONE');
     expect(movedToDone.body.task.completedAt).toBeTruthy();
 
     const movedBack = await request(app)
       .patch(`/api/tasks/${created.body.task.id}/move`)
       .set('Authorization', `Bearer ${owner.token}`)
-      .send({ columnId: todo.id, position: 1 });
+      .send({ columnId: todo.id });
     expect(movedBack.body.task.status).toBe('TODO');
     expect(movedBack.body.task.completedAt).toBeNull();
   });
@@ -189,7 +189,7 @@ describe('tasks routes - cross-project injection', () => {
     await request(app)
       .patch(`/api/tasks/${taskId}/move`)
       .set('Authorization', `Bearer ${owner.token}`)
-      .send({ columnId: inProgress.id, position: 1 });
+      .send({ columnId: inProgress.id });
     await request(app).delete(`/api/tasks/${taskId}`).set('Authorization', `Bearer ${owner.token}`);
 
     const activities = await prisma.activity.findMany({ where: { taskId }, orderBy: { createdAt: 'asc' } });

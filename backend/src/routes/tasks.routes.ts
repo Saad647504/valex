@@ -3,6 +3,7 @@ import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { recordActivity } from '@/lib/activity';
+import { resolveCardPosition } from '@/lib/cardOrder';
 import { asyncRoute, BadRequestError, NotFoundError } from '@/lib/errors';
 import { getProjectRole } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
@@ -36,16 +37,23 @@ const updateTaskSchema = strictObject({
   title: z.string().trim().min(1).max(200).optional(),
   description: z.string().trim().max(5000).nullable().optional(),
   columnId: z.string().min(1).optional(),
-  position: z.number().optional(),
+  // Only meaningful alongside columnId (or on its own, to reorder within
+  // the current column) - same semantics as moveTaskSchema's afterTaskId.
+  afterTaskId: z.string().min(1).nullable().optional(),
   status: z.enum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED']).optional(),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
   assigneeId: z.string().optional(),
   dueDate: z.string().nullable().optional(),
 });
 
+// afterTaskId: the task this one should land right after - omit to
+// append at the end of the column, or send null for the very top. The
+// server, not the client, turns that into an actual position (see
+// lib/cardOrder.ts) so two people moving cards at once can't collide on
+// the same value.
 const moveTaskSchema = strictObject({
   columnId: z.string().min(1),
-  position: z.number(),
+  afterTaskId: z.string().min(1).nullable().optional(),
 });
 
 /** Loads a task the caller may access (owner or member of its project), or throws 404. */
@@ -102,10 +110,8 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       await assertColumnInProject(body.columnId, project.id);
       if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, project.id);
 
-      const lastTask = await prisma.task.findFirst({ where: { columnId: body.columnId }, orderBy: { position: 'desc' } });
-      const position = lastTask ? lastTask.position + 1.0 : 1.0;
-
       const task = await prisma.$transaction(async (tx) => {
+        const position = await resolveCardPosition(tx, body.columnId, undefined);
         const number = await nextTaskNumber(tx, project.id);
         const created = await tx.task.create({
           data: {
@@ -150,15 +156,18 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, existing.projectId);
 
       const leavingDone = body.status !== undefined && body.status !== 'DONE' && existing.completedAt;
+      const targetColumnId = body.columnId ?? existing.columnId;
+      const reordering = body.columnId !== undefined || body.afterTaskId !== undefined;
 
       const task = await prisma.$transaction(async (tx) => {
+        const position = reordering ? await resolveCardPosition(tx, targetColumnId, body.afterTaskId, existing.id) : undefined;
         const updated = await tx.task.update({
           where: { id: existing.id },
           data: {
             title: body.title,
             description: body.description === undefined ? undefined : body.description,
             columnId: body.columnId,
-            position: body.position,
+            position,
             status: body.status,
             priority: body.priority,
             // Empty string means "unassign" from the edit form's "Unassigned" option.
@@ -195,11 +204,12 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const newStatus = statusFromColumnName(targetColumn.name, existing.status);
 
       const task = await prisma.$transaction(async (tx) => {
+        const position = await resolveCardPosition(tx, body.columnId, body.afterTaskId, existing.id);
         const moved = await tx.task.update({
           where: { id: existing.id },
           data: {
             columnId: body.columnId,
-            position: body.position,
+            position,
             status: newStatus,
             completedAt: newStatus === 'DONE' ? new Date() : existing.completedAt ? null : undefined,
           },

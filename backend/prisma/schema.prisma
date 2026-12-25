@@ -20,6 +20,7 @@ model User {
   isDemo      Boolean  @default(false)
   aiRequestCount   Int      @default(0)
   aiRequestResetAt DateTime @default(now())
+  passwordChangedAt DateTime @default(now())
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

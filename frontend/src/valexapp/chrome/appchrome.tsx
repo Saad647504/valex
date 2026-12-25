@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { useAppRouter } from '../router/useapprouter';
 import type { ViewId } from '../router/routes';
 import { useDemoState } from '@/data';
@@ -14,11 +15,9 @@ const NAV_ICONS: { view: ViewId; path: string; label: string }[] = [
 
 export default function AppChrome({
   view,
-  hidden,
   children,
 }: {
   view: ViewId;
-  hidden: boolean;
   children: React.ReactNode;
 }) {
   const { navigate, route } = useAppRouter();
@@ -26,9 +25,19 @@ export default function AppChrome({
   const project = state.projects[state.activeProjectIndex];
   const unread = state.notifications.filter((n) => n.unread).length;
   const taskOpen = view === 'board' && !!route.taskId;
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const initialViewRef = useRef<ViewId>(route.view);
+
+  useEffect(() => {
+    // #wrap starts covered by the desk (inert, behind it in z-index) when the
+    // first page loaded there; the desk engine's enter()/leave() own both
+    // `inert` and the `.show` z-index bump from here on, never React, or the
+    // camera-flight animation would get cut instantly instead of playing.
+    if (initialViewRef.current === 'desk') wrapRef.current?.setAttribute('inert', '');
+  }, []);
 
   return (
-    <div id="wrap" hidden={hidden} className={`valexapp${taskOpen ? ' open' : ''}`}>
+    <div id="wrap" ref={wrapRef} className={`valexapp${taskOpen ? ' open' : ''}`}>
       <FocusTicker />
       <div id="light" />
       <div id="app">

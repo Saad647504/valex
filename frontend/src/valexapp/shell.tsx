@@ -31,8 +31,8 @@ function AppBody() {
 
   return (
     <>
-      <DeskView hidden={route.view !== 'desk'} />
-      <AppChrome view={route.view} hidden={route.view === 'desk'}>
+      <DeskView />
+      <AppChrome view={route.view}>
         <BoardView hidden={route.view !== 'board'} projectId={route.projectId} taskId={route.taskId} />
         <FocusView hidden={route.view !== 'focus'} />
         <NotesView hidden={route.view !== 'notes'} />

@@ -169,6 +169,7 @@ export default function BoardView({
                         onChange={(e) => setDraft(e.target.value)}
                         onBlur={() => addTask(column)}
                         onKeyDown={(e) => {
+                          e.stopPropagation();
                           if (e.key === 'Enter') addTask(column);
                           if (e.key === 'Escape') {
                             setAddingColumn(null);

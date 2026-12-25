@@ -46,7 +46,7 @@ export default function AppChrome({
       if (!t.closest('.pop, .pj, .be, #meb')) setPopover(null);
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setPopover(null);
+      if (e.key === 'Escape' && !document.querySelector('dialog[open]')) setPopover(null);
     }
     function onResize() {
       setPopover(null);

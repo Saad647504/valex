@@ -1,0 +1,103 @@
+import jwt from 'jsonwebtoken';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '@/app';
+import { loadEnv } from '@/config/env';
+import { signToken } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+
+const env = loadEnv();
+const app = createApp(env);
+
+const testEmail = `vitest-auth-${Date.now()}@example.com`;
+const testPassword = 'correcthorsebattery';
+
+afterAll(async () => {
+  await prisma.user.deleteMany({ where: { email: { startsWith: 'vitest-auth-' } } });
+  await prisma.$disconnect();
+});
+
+describe('POST /api/auth/register', () => {
+  it('creates an account and returns a usable token', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ email: testEmail, password: testPassword, firstName: 'Vitest', lastName: 'User' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.email).toBe(testEmail);
+    expect(res.body.token).toBeTruthy();
+  });
+
+  it('rejects a field the schema does not know about', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ email: `vitest-auth-other-${Date.now()}@example.com`, password: testPassword, isAdmin: true });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('rejects a duplicate email with 409, not a crash', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ email: testEmail, password: testPassword });
+
+    expect(res.status).toBe(409);
+  });
+});
+
+describe('POST /api/auth/login', () => {
+  it('issues a token that expires roughly 7 days from now, not never', async () => {
+    const res = await request(app).post('/api/auth/login').send({ email: testEmail, password: testPassword });
+    expect(res.status).toBe(200);
+
+    const decoded = jwt.decode(res.body.token as string) as { iat: number; exp: number };
+    expect(decoded.exp).toBeDefined();
+    const lifetimeDays = (decoded.exp - decoded.iat) / (60 * 60 * 24);
+    expect(lifetimeDays).toBeCloseTo(7, 0);
+  });
+
+  it('gives the same error for a wrong password as for an unknown email, so neither confirms an account exists', async () => {
+    const wrongPassword = await request(app).post('/api/auth/login').send({ email: testEmail, password: 'nope-nope-nope' });
+    const unknownEmail = await request(app).post('/api/auth/login').send({ email: 'nobody-vitest@example.com', password: 'whatever123' });
+
+    expect(wrongPassword.status).toBe(401);
+    expect(unknownEmail.status).toBe(401);
+    expect(wrongPassword.body.error).toBe(unknownEmail.body.error);
+  });
+
+  it('throttles repeated attempts instead of allowing unlimited guesses', async () => {
+    const attempts = Array.from({ length: 15 }, () =>
+      request(app).post('/api/auth/login').send({ email: testEmail, password: 'wrong-guess' })
+    );
+    const results = await Promise.all(attempts);
+    expect(results.some((r) => r.status === 429)).toBe(true);
+  });
+});
+
+describe('GET /api/auth/me', () => {
+  let token: string;
+
+  beforeAll(async () => {
+    // Signed directly, not through POST /login - that endpoint is rate
+    // limited and the login tests above already spend most of its budget.
+    const user = await prisma.user.findUniqueOrThrow({ where: { email: testEmail } });
+    token = signToken({ userId: user.id }, env);
+  });
+
+  it('requires a bearer token', async () => {
+    const res = await request(app).get('/api/auth/me');
+    expect(res.status).toBe(401);
+  });
+
+  it('returns the caller\'s own profile for a valid token', async () => {
+    const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.email).toBe(testEmail);
+  });
+
+  it('rejects a token issued before the password was changed', async () => {
+    await prisma.user.update({ where: { email: testEmail }, data: { passwordChangedAt: new Date() } });
+    const res = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(401);
+  });
+});

@@ -160,4 +160,40 @@ describe('tasks routes - cross-project injection', () => {
     expect(movedBack.body.task.status).toBe('TODO');
     expect(movedBack.body.task.completedAt).toBeNull();
   });
+
+  it('writes an activity row for create, update, move and delete, each naming the right task', async () => {
+    const owner = await makeUser('ownerG');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Activity Project',
+        key: 'TA7',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }, { name: 'In Progress', position: 2 }] },
+      },
+      include: { columns: true },
+    });
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const inProgress = project.columns.find((c) => c.name === 'In Progress')!;
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Tracked task', projectId: project.id, columnId: todo.id });
+    const taskId = created.body.task.id as string;
+
+    await request(app)
+      .patch(`/api/tasks/${taskId}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Tracked task (renamed)' });
+    await request(app)
+      .patch(`/api/tasks/${taskId}/move`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: inProgress.id, position: 1 });
+    await request(app).delete(`/api/tasks/${taskId}`).set('Authorization', `Bearer ${owner.token}`);
+
+    const activities = await prisma.activity.findMany({ where: { taskId }, orderBy: { createdAt: 'asc' } });
+    expect(activities.map((a) => a.type)).toEqual(['TASK_CREATED', 'TASK_UPDATED', 'TASK_MOVED', 'TASK_DELETED']);
+    expect(activities.every((a) => a.projectId === project.id && a.actorId === owner.user.id)).toBe(true);
+  });
 });

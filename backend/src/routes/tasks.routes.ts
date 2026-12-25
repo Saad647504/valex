@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
+import { recordActivity } from '@/lib/activity';
 import { asyncRoute, BadRequestError, NotFoundError } from '@/lib/errors';
 import { getProjectRole } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
@@ -101,27 +102,35 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       await assertColumnInProject(body.columnId, project.id);
       if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, project.id);
 
-      const number = await nextTaskNumber(prisma, project.id);
-      const key = `${project.key}-${number}`;
-
       const lastTask = await prisma.task.findFirst({ where: { columnId: body.columnId }, orderBy: { position: 'desc' } });
       const position = lastTask ? lastTask.position + 1.0 : 1.0;
 
-      const task = await prisma.task.create({
-        data: {
-          title: body.title,
-          description: body.description,
-          key,
-          number,
-          priority: body.priority ?? 'MEDIUM',
-          position,
+      const task = await prisma.$transaction(async (tx) => {
+        const number = await nextTaskNumber(tx, project.id);
+        const created = await tx.task.create({
+          data: {
+            title: body.title,
+            description: body.description,
+            key: `${project.key}-${number}`,
+            number,
+            priority: body.priority ?? 'MEDIUM',
+            position,
+            projectId: project.id,
+            columnId: body.columnId,
+            assigneeId: body.assigneeId,
+            creatorId: userId,
+            estimatedMinutes: body.estimatedMinutes,
+          },
+          include: TASK_INCLUDE,
+        });
+        await recordActivity(tx, {
           projectId: project.id,
-          columnId: body.columnId,
-          assigneeId: body.assigneeId,
-          creatorId: userId,
-          estimatedMinutes: body.estimatedMinutes,
-        },
-        include: TASK_INCLUDE,
+          actorId: userId,
+          type: 'TASK_CREATED',
+          description: `created "${created.title}"`,
+          taskId: created.id,
+        });
+        return created;
       });
 
       emitToProject(io, project.id, 'task-created', { task });
@@ -142,21 +151,31 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
 
       const leavingDone = body.status !== undefined && body.status !== 'DONE' && existing.completedAt;
 
-      const task = await prisma.task.update({
-        where: { id: existing.id },
-        data: {
-          title: body.title,
-          description: body.description === undefined ? undefined : body.description,
-          columnId: body.columnId,
-          position: body.position,
-          status: body.status,
-          priority: body.priority,
-          // Empty string means "unassign" from the edit form's "Unassigned" option.
-          assigneeId: body.assigneeId === undefined ? undefined : body.assigneeId || null,
-          dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null,
-          completedAt: body.status === 'DONE' ? new Date() : leavingDone ? null : undefined,
-        },
-        include: TASK_INCLUDE,
+      const task = await prisma.$transaction(async (tx) => {
+        const updated = await tx.task.update({
+          where: { id: existing.id },
+          data: {
+            title: body.title,
+            description: body.description === undefined ? undefined : body.description,
+            columnId: body.columnId,
+            position: body.position,
+            status: body.status,
+            priority: body.priority,
+            // Empty string means "unassign" from the edit form's "Unassigned" option.
+            assigneeId: body.assigneeId === undefined ? undefined : body.assigneeId || null,
+            dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null,
+            completedAt: body.status === 'DONE' ? new Date() : leavingDone ? null : undefined,
+          },
+          include: TASK_INCLUDE,
+        });
+        await recordActivity(tx, {
+          projectId: updated.projectId,
+          actorId: userId,
+          type: 'TASK_UPDATED',
+          description: `updated "${updated.title}"`,
+          taskId: updated.id,
+        });
+        return updated;
       });
 
       emitToProject(io, task.projectId, 'task-updated', { task });
@@ -175,15 +194,26 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const targetColumn = await assertColumnInProject(body.columnId, existing.projectId);
       const newStatus = statusFromColumnName(targetColumn.name, existing.status);
 
-      const task = await prisma.task.update({
-        where: { id: existing.id },
-        data: {
-          columnId: body.columnId,
-          position: body.position,
-          status: newStatus,
-          completedAt: newStatus === 'DONE' ? new Date() : existing.completedAt ? null : undefined,
-        },
-        include: TASK_INCLUDE,
+      const task = await prisma.$transaction(async (tx) => {
+        const moved = await tx.task.update({
+          where: { id: existing.id },
+          data: {
+            columnId: body.columnId,
+            position: body.position,
+            status: newStatus,
+            completedAt: newStatus === 'DONE' ? new Date() : existing.completedAt ? null : undefined,
+          },
+          include: TASK_INCLUDE,
+        });
+        await recordActivity(tx, {
+          projectId: moved.projectId,
+          actorId: userId,
+          type: 'TASK_MOVED',
+          description: `moved "${moved.title}" to ${targetColumn.name}`,
+          taskId: moved.id,
+          data: { fromColumn: existing.columnId, toColumn: body.columnId },
+        });
+        return moved;
       });
 
       emitToProject(io, task.projectId, 'task-moved', { task, fromColumn: existing.columnId, toColumn: body.columnId });
@@ -196,7 +226,20 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const existing = await loadAccessibleTask(req.params.id, userId);
-      await prisma.task.delete({ where: { id: existing.id } });
+      await prisma.$transaction(async (tx) => {
+        // Activity rows reference taskId without a foreign key (so a
+        // deleted task's history survives it), so writing this first,
+        // then deleting the task, is enough - nothing to cascade or order
+        // around beyond staying in one transaction.
+        await recordActivity(tx, {
+          projectId: existing.projectId,
+          actorId: userId,
+          type: 'TASK_DELETED',
+          description: `deleted "${existing.title}"`,
+          taskId: existing.id,
+        });
+        await tx.task.delete({ where: { id: existing.id } });
+      });
       emitToProject(io, existing.projectId, 'task-deleted', { taskId: existing.id });
       res.json({ message: 'Task deleted successfully' });
     })

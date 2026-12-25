@@ -225,9 +225,10 @@ export default function TaskPanel({
               onChange={(e) => {
                 const value = e.target.value;
                 if (value === SUGGEST) {
-                  const { person, reason } = suggestAssignee(project, people);
+                  const { person, reason } = suggestAssignee(project);
                   store.updateTaskAssignee(projectIndex, task.id, person);
-                  say(`Suggested ${person === 'DU' ? 'you' : people[person]?.name ?? person} — ${reason}`);
+                  const name = person === 'DU' ? 'you' : people[person]?.name ?? person;
+                  say(`Suggested ${name}, ${reason}.`);
                 } else {
                   store.updateTaskAssignee(projectIndex, task.id, value);
                 }

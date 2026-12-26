@@ -19,17 +19,21 @@ export default function FocusView({ hidden }: { hidden?: boolean }) {
   const store = useDemoStore();
   const { navigate } = useAppRouter();
   const project = state.projects[state.activeProjectIndex];
-  const mine = project.tasks.filter((t) => t.c < 2 && t.w === 'DU');
+  const mine = project ? project.tasks.filter((t) => t.c < 2 && t.w === 'DU') : [];
   const focusProject = state.focus.projectKey ? state.projects.find((p) => p.key === state.focus.projectKey) : undefined;
   const focusTask = focusProject?.tasks.find((t) => t.id === state.focus.taskId);
   const shouldReset = state.focus.taskId != null ? !focusTask && !state.focus.running && state.focus.seconds === 0 : !focusTask;
 
   useEffect(() => {
-    if (hidden || !shouldReset) return;
+    if (hidden || !shouldReset || !project) return;
     const fallback = mine[0];
     store.setFocusTask(project.key, fallback ? fallback.id : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hidden, shouldReset, project.key]);
+  }, [hidden, shouldReset, project?.key]);
+
+  // Every app page mounts unconditionally (see shell.tsx) - a brand new
+  // real account genuinely has zero projects until it creates one.
+  if (!project) return null;
 
   const task = shouldReset ? undefined : focusTask;
   const list = task && !(focusProject === project && mine.some((m) => m.id === task.id)) ? [task, ...mine] : mine;

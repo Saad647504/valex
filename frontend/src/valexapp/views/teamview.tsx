@@ -21,6 +21,12 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
     if (!hidden) document.title = 'Team – Valex';
   }, [hidden]);
 
+  // Every app page mounts unconditionally (see shell.tsx) - a brand new
+  // real account genuinely has zero projects until it creates one, so
+  // this (like BoardView already did) has to tolerate that rather than
+  // dereference a project that doesn't exist yet.
+  if (!project) return null;
+
   const admin = project.own;
 
   function personName(w: string): string {

@@ -47,6 +47,10 @@ export default function AnalyticsView({ hidden }: { hidden?: boolean }) {
     if (!hidden) document.title = 'Analytics – Valex';
   }, [hidden]);
 
+  // Every app page mounts unconditionally (see shell.tsx) - a brand new
+  // real account genuinely has zero projects until it creates one.
+  if (!project) return null;
+
   const d = project.tasks.filter((k) => k.c === 2).length;
   const g = project.tasks.filter((k) => k.c === 1).length;
   const w = state.focusHistory.slice(14 - range).reduce((a, b) => a + b, 0);

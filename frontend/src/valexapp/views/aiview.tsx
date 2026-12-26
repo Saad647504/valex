@@ -60,7 +60,6 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
   const store = useDemoStore();
   const { status } = useAuth();
   const project = state.projects[state.activeProjectIndex];
-  const realProjectId = store.getRealProjectId(project.key);
   const [tab, setTab] = useState<'Chat' | 'Insights' | 'Suggestions'>('Chat');
   const [log, setLog] = useState<{ q: string; a: ReactNode }[]>([]);
   const [input, setInput] = useState('');
@@ -131,6 +130,11 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
     const lastQ = qs?.[qs.length - 1] as HTMLElement | undefined;
     if (t && lastQ) t.scrollTo({ top: lastQ.offsetTop - t.offsetTop - 6, behavior: 'smooth' });
   }, [log]);
+
+  // Every app page mounts unconditionally (see shell.tsx) - a brand new
+  // real account genuinely has zero projects until it creates one.
+  if (!project) return null;
+  const realProjectId = store.getRealProjectId(project.key);
 
   const insights = (() => {
     if (!project.tasks.length) {

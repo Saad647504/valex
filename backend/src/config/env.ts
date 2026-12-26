@@ -26,6 +26,19 @@ export interface AppEnv {
   port: number;
   nodeEnv: string;
   corsOrigins: string[];
+  /**
+   * How many reverse-proxy hops sit between the internet and this
+   * process - passed straight to Express's `trust proxy` setting, which
+   * is what makes `req.ip` (and anything keyed on it, like rate limits)
+   * trustworthy. Render's web services sit behind exactly one proxy
+   * (its edge/load balancer), which is the one hop that appends the
+   * real connecting address to X-Forwarded-For - so the default of 1
+   * takes that address and nothing further left, which a visitor could
+   * have written into the header themselves. If Render ever puts an
+   * extra hop in front (e.g. Cloudflare), this must become 2 - set
+   * TRUST_PROXY_HOPS rather than editing code.
+   */
+  trustProxyHops: number;
 }
 
 /**
@@ -68,5 +81,6 @@ export function loadEnv(
       .split(',')
       .map((origin) => origin.trim())
       .filter(Boolean),
+    trustProxyHops: Number.isInteger(Number(source.TRUST_PROXY_HOPS)) ? Number(source.TRUST_PROXY_HOPS) : 1,
   };
 }

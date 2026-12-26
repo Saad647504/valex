@@ -1,4 +1,6 @@
+import type { Request } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import type { AuthedRequest } from '@/middleware/auth';
 
 const commonOptions = {
   windowMs: 15 * 60 * 1000,
@@ -13,9 +15,37 @@ export const loginLimiter = rateLimit({
   message: { error: 'Too many attempts. Try again later.' },
 });
 
+/**
+ * The IP-based limiter above only stops one address from being hammered
+ * - it does nothing against a distributed attack that spreads guesses
+ * for one account across many addresses (or, before req.ip was fixed to
+ * use the real client IP, against every visitor sharing Render's proxy
+ * address). This counts failed logins against the target email itself,
+ * regardless of claimed IP. skipSuccessfulRequests means a correct
+ * password never counts against the account's own limit.
+ */
+export const loginEmailLimiter = rateLimit({
+  ...commonOptions,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req: Request) => {
+    const email = (req.body as { email?: unknown } | undefined)?.email;
+    return typeof email === 'string' ? email : 'unknown';
+  },
+  message: { error: 'Too many attempts for this account. Try again later.' },
+});
+
 export const registerLimiter = rateLimit({
   ...commonOptions,
   limit: 10,
+  message: { error: 'Too many attempts. Try again later.' },
+});
+
+/** A stolen/guessed session shouldn't get unlimited current-password guesses - keyed per account, not per IP, since the attacker's IP is irrelevant once they already have a valid token. */
+export const passwordChangeLimiter = rateLimit({
+  ...commonOptions,
+  limit: 10,
+  keyGenerator: (req: Request) => (req as AuthedRequest).user?.id ?? req.ip ?? 'unknown',
   message: { error: 'Too many attempts. Try again later.' },
 });
 

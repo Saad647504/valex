@@ -9,6 +9,7 @@ import { disconnectUserSockets } from '@/realtime/socket';
 import { sharedPersonIds } from '@/lib/sharedPeople';
 import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
+import { passwordChangeLimiter } from '@/middleware/rateLimit';
 import { validateBody } from '@/middleware/validate';
 
 const PUBLIC_USER_SELECT = {
@@ -119,6 +120,7 @@ export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
 
   router.put(
     '/password',
+    passwordChangeLimiter,
     validateBody(updatePasswordSchema),
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;

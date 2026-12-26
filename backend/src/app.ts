@@ -22,6 +22,11 @@ import { usersRoutes } from '@/routes/users.routes';
 export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   const app = express();
 
+  // Required for req.ip (and anything keyed on it, like rate limiting)
+  // to reflect the real client address instead of the proxy's own -
+  // see AppEnv.trustProxyHops for why this number matters.
+  app.set('trust proxy', env.trustProxyHops);
+
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins, credentials: true }));
   app.use(express.json({ limit: '1mb' }));
@@ -35,7 +40,7 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   app.use('/api/notes', notesRoutes(env));
   app.use('/api/sessions', focusRoutes(env));
   app.use('/api/analytics', analyticsRoutes(env));
-  app.use('/api/users', usersRoutes(env));
+  app.use('/api/users', usersRoutes(env, io));
   app.use('/api/team', teamRoutes(env, io));
   app.use('/api/notifications', notificationsRoutes(env));
   app.use('/api/search', searchRoutes(env));

@@ -6,7 +6,7 @@ import { asyncRoute, ConflictError, UnauthorizedError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
 import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
-import { loginLimiter, registerLimiter } from '@/middleware/rateLimit';
+import { loginEmailLimiter, loginLimiter, registerLimiter } from '@/middleware/rateLimit';
 import { validateBody } from '@/middleware/validate';
 
 const registerSchema = strictObject({
@@ -72,6 +72,7 @@ export function authRoutes(env: AppEnv): Router {
     '/login',
     loginLimiter,
     validateBody(loginSchema),
+    loginEmailLimiter,
     asyncRoute(async (req, res) => {
       const { email, password } = req.body as z.infer<typeof loginSchema>;
 

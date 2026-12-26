@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { Router } from 'express';
 import { createTrackedRouter } from '@/lib/routeRegistry';
+import type { ProjectRole } from '@prisma/client';
 import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
@@ -58,7 +59,7 @@ async function reassignOpenTasks(
 }
 
 /** Runs the shared accept logic once an invitation (loaded however the caller matched it) is confirmed pending and unexpired. */
-async function acceptInvitation(invitation: { id: string; projectId: string; role: 'ADMIN' | 'MEMBER' | 'VIEWER' }, userId: string) {
+async function acceptInvitation(invitation: { id: string; projectId: string; role: ProjectRole }, userId: string) {
   await prisma.$transaction(async (tx) => {
     await tx.projectMember.upsert({
       where: { userId_projectId: { userId, projectId: invitation.projectId } },

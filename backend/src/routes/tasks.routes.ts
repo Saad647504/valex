@@ -61,6 +61,17 @@ const createCommentSchema = strictObject({
   content: z.string().trim().min(1).max(5000),
 });
 
+const createChecklistItemSchema = strictObject({
+  text: z.string().trim().min(1).max(500),
+});
+
+// completed is explicit, not a toggle-with-no-body - the same pause/
+// resume lesson from the focus session routes (a double click must not
+// flip it back).
+const updateChecklistItemSchema = strictObject({
+  completed: z.boolean(),
+});
+
 /** Loads a task the caller may access (owner or member of its project), or throws 404. */
 async function loadAccessibleTask(taskId: string, userId: string) {
   const task = await prisma.task.findFirst({
@@ -366,6 +377,70 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         include: { author: { select: ASSIGNEE_SELECT } },
       });
       res.status(201).json({ comment, message: 'Comment added' });
+    })
+  );
+
+  router.get(
+    '/:taskId/checklist',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      await loadAccessibleTask(req.params.taskId, userId);
+      const items = await prisma.checklistItem.findMany({
+        where: { taskId: req.params.taskId },
+        orderBy: { position: 'asc' },
+      });
+      res.json({ items });
+    })
+  );
+
+  router.post(
+    '/:taskId/checklist',
+    validateBody(createChecklistItemSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const task = await loadAccessibleTask(req.params.taskId, userId);
+      const body = req.body as z.infer<typeof createChecklistItemSchema>;
+
+      const last = await prisma.checklistItem.findFirst({ where: { taskId: task.id }, orderBy: { position: 'desc' } });
+      const item = await prisma.checklistItem.create({
+        data: { text: body.text, taskId: task.id, position: (last?.position ?? 0) + 1 },
+      });
+      res.status(201).json({ item, message: 'Checklist item added' });
+    })
+  );
+
+  /** Loads a checklist item that actually belongs to the given (already access-checked) task, or throws 404. */
+  async function loadChecklistItem(taskId: string, itemId: string) {
+    const item = await prisma.checklistItem.findFirst({ where: { id: itemId, taskId } });
+    if (!item) throw new NotFoundError('Checklist item not found.');
+    return item;
+  }
+
+  router.patch(
+    '/:taskId/checklist/:itemId',
+    validateBody(updateChecklistItemSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const task = await loadAccessibleTask(req.params.taskId, userId);
+      const existing = await loadChecklistItem(task.id, req.params.itemId);
+      const body = req.body as z.infer<typeof updateChecklistItemSchema>;
+
+      const item = await prisma.checklistItem.update({
+        where: { id: existing.id },
+        data: { completed: body.completed },
+      });
+      res.json({ item, message: 'Checklist item updated' });
+    })
+  );
+
+  router.delete(
+    '/:taskId/checklist/:itemId',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const task = await loadAccessibleTask(req.params.taskId, userId);
+      const existing = await loadChecklistItem(task.id, req.params.itemId);
+      await prisma.checklistItem.delete({ where: { id: existing.id } });
+      res.json({ message: 'Checklist item deleted' });
     })
   );
 

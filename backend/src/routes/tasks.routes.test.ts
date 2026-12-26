@@ -476,3 +476,99 @@ describe('task comments', () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe('task checklist', () => {
+  async function makeTask(owner: { user: { id: string }; token: string }, key: string) {
+    const { project, column } = await makeProjectWithColumn(owner, key);
+    const task = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Checklist task', projectId: project.id, columnId: column.id });
+    return { project, taskId: task.body.task.id as string };
+  }
+
+  it('adds items, lists them in the order added, ticks one, and deletes another', async () => {
+    const owner = await makeUser('ownerChecklist');
+    testUserIds.push(owner.user.id);
+    const { taskId } = await makeTask(owner, 'CHK');
+
+    const first = await request(app)
+      .post(`/api/tasks/${taskId}/checklist`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ text: 'Step one' });
+    expect(first.status).toBe(201);
+    expect(first.body.item.completed).toBe(false);
+
+    const second = await request(app)
+      .post(`/api/tasks/${taskId}/checklist`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ text: 'Step two' });
+    expect(second.status).toBe(201);
+
+    const listed = await request(app).get(`/api/tasks/${taskId}/checklist`).set('Authorization', `Bearer ${owner.token}`);
+    expect(listed.body.items.map((i: { text: string }) => i.text)).toEqual(['Step one', 'Step two']);
+
+    const ticked = await request(app)
+      .patch(`/api/tasks/${taskId}/checklist/${first.body.item.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ completed: true });
+    expect(ticked.status).toBe(200);
+    expect(ticked.body.item.completed).toBe(true);
+
+    // Setting it to the same value again is a no-op, not a flip - a
+    // toggle-with-no-body is exactly the pause/resume bug from earlier
+    // in this list.
+    const tickedAgain = await request(app)
+      .patch(`/api/tasks/${taskId}/checklist/${first.body.item.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ completed: true });
+    expect(tickedAgain.body.item.completed).toBe(true);
+
+    const deleted = await request(app)
+      .delete(`/api/tasks/${taskId}/checklist/${second.body.item.id}`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(deleted.status).toBe(200);
+
+    const afterDelete = await request(app).get(`/api/tasks/${taskId}/checklist`).set('Authorization', `Bearer ${owner.token}`);
+    expect(afterDelete.body.items.map((i: { text: string }) => i.text)).toEqual(['Step one']);
+  });
+
+  it("a stranger gets 404 for a task's checklist, never 403", async () => {
+    const owner = await makeUser('ownerChecklistStranger');
+    const stranger = await makeUser('strangerChecklist');
+    testUserIds.push(owner.user.id, stranger.user.id);
+    const { taskId } = await makeTask(owner, 'CHK2');
+
+    const list = await request(app).get(`/api/tasks/${taskId}/checklist`).set('Authorization', `Bearer ${stranger.token}`);
+    expect(list.status).toBe(404);
+
+    const add = await request(app)
+      .post(`/api/tasks/${taskId}/checklist`)
+      .set('Authorization', `Bearer ${stranger.token}`)
+      .send({ text: 'Should not be allowed' });
+    expect(add.status).toBe(404);
+  });
+
+  it("refuses to toggle or delete a checklist item that belongs to a different task", async () => {
+    const owner = await makeUser('ownerChecklistCross');
+    testUserIds.push(owner.user.id);
+    const taskA = await makeTask(owner, 'CHK3');
+    const taskB = await makeTask(owner, 'CHK4');
+
+    const item = await request(app)
+      .post(`/api/tasks/${taskA.taskId}/checklist`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ text: 'Belongs to task A' });
+
+    const crossToggle = await request(app)
+      .patch(`/api/tasks/${taskB.taskId}/checklist/${item.body.item.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ completed: true });
+    expect(crossToggle.status).toBe(404);
+
+    const crossDelete = await request(app)
+      .delete(`/api/tasks/${taskB.taskId}/checklist/${item.body.item.id}`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(crossDelete.status).toBe(404);
+  });
+});

@@ -399,6 +399,11 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         await reassignOpenTasks(tx, projectId, userId, project.ownerId);
         await tx.projectMember.deleteMany({ where: { projectId, userId } });
       });
+      // Sent straight to them, before the kick - kickFromProject() takes
+      // their socket out of the project's room, so a member-removed
+      // broadcast to that room would never actually reach the person it's
+      // about.
+      emitToUser(io, userId, 'removed-from-project', { projectId });
       // Taken out of the live project room at once, not just denied the
       // next time they'd try to join it.
       if (io) kickFromProject(io, projectId, userId);

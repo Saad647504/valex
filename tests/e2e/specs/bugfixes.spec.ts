@@ -556,4 +556,57 @@ test.describe('C: live updates', () => {
       await ctxBen.close();
     }
   });
+
+  test('C14: someone removed from a project, or whose project was deleted, is told at once and taken off it', async ({
+    browser,
+  }) => {
+    const ctxBen = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const pageBen = await ctxBen.newPage();
+
+      const removedName = `Removed From ${Date.now()}`;
+      const removedProject = await createProject(anna, removedName, uniqueKey('RM'));
+      const tokenA = await inviteByEmail(anna, removedProject.id, ben.email, 'MEMBER');
+      await acceptInviteByToken(ben, tokenA);
+
+      const deletedName = `Deleted Project ${Date.now()}`;
+      const deletedProject = await createProject(anna, deletedName, uniqueKey('DL'));
+      const tokenB = await inviteByEmail(anna, deletedProject.id, ben.email, 'MEMBER');
+      await acceptInviteByToken(ben, tokenB);
+
+      await pageBen.goto('/app/projects');
+      await pageBen.getByRole('button', { name: `Open ${removedName}` }).click();
+      await pageBen.waitForTimeout(1000);
+
+      const removeRes = await fetch(
+        `${process.env.BACKEND_URL || 'http://localhost:5001'}/api/team/projects/${removedProject.id}/members/${ben.userId}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${anna.token}` } }
+      );
+      expect(removeRes.ok).toBe(true);
+
+      await expect(pageBen.locator('#say')).toHaveText('You were removed from that project', { timeout: 10000 });
+      // Taken off it at once - its name no longer shows as the current
+      // board, and it's gone from the switcher entirely.
+      await expect(pageBen.getByRole('heading', { name: removedName })).toHaveCount(0);
+      await pageBen.locator('button.pj').click();
+      await expect(pageBen.locator('.pop.pm span', { hasText: removedName })).toHaveCount(0);
+      await pageBen.getByRole('button', { name: 'All projects' }).click();
+
+      await pageBen.getByRole('button', { name: `Open ${deletedName}` }).click();
+      await pageBen.waitForTimeout(1000);
+
+      const deleteRes = await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/projects/${deletedProject.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      expect(deleteRes.ok).toBe(true);
+
+      await expect(pageBen.locator('#say')).toHaveText('That project was deleted', { timeout: 10000 });
+      await expect(pageBen.getByRole('heading', { name: deletedName })).toHaveCount(0);
+      await pageBen.locator('button.pj').click();
+      await expect(pageBen.locator('.pop.pm span', { hasText: deletedName })).toHaveCount(0);
+    } finally {
+      await ctxBen.close();
+    }
+  });
 });

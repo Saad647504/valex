@@ -497,6 +497,12 @@ class ServerStore {
       this.onMemberRoleUpdated(projectId, userId, role)
     );
     socket.on('notification-created', ({ notification }: { notification: any }) => this.onNotificationCreated(notification));
+    socket.on('removed-from-project', ({ projectId }: { projectId: string }) =>
+      this.onProjectGoneForMe(projectId, 'You were removed from that project')
+    );
+    socket.on('project-deleted', ({ projectId }: { projectId: string }) =>
+      this.onProjectGoneForMe(projectId, 'That project was deleted')
+    );
 
     rejoin();
   }
@@ -1659,6 +1665,29 @@ class ServerStore {
       if (!proj.who.includes(person)) proj.who.push(person);
       proj.roles[person] = ROLE_TO_DEMO[member.role] ?? 'Member';
     });
+  }
+
+  /**
+   * This project is gone for me specifically - I was removed from it, or
+   * its owner deleted it. member-removed (below) also fires for this same
+   * event, but only to whoever is still a member; this is the one the
+   * person it happened to actually receives (see team.routes.ts/
+   * projects.routes.ts - kickFromProject() takes their socket out of the
+   * project's own room first, same reasoning as A2's teardown()).
+   */
+  private onProjectGoneForMe(projectId: string, reason: string) {
+    const key = this.keyForProjectId(projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    this.update((d) => {
+      if (d.focus.projectKey === d.projects[projectIndex].key) {
+        d.focus = { projectKey: null, taskId: null, seconds: 0, running: false };
+      }
+      d.projects.splice(projectIndex, 1);
+      if (d.activeProjectIndex >= d.projects.length) d.activeProjectIndex = Math.max(0, d.projects.length - 1);
+      else if (projectIndex < d.activeProjectIndex) d.activeProjectIndex -= 1;
+    });
+    say(reason);
   }
 
   private onMemberRemoved(projectId: string, userId: string) {

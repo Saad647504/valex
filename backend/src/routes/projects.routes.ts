@@ -164,7 +164,11 @@ export function projectsRoutes(env: AppEnv, io?: SocketIOServer): Router {
     '/:projectId',
     requireProjectRole('OWNER'),
     asyncRoute(async (req, res) => {
-      await prisma.project.delete({ where: { id: req.params.projectId } });
+      const projectId = req.params.projectId;
+      await prisma.project.delete({ where: { id: projectId } });
+      // Socket room membership outlives the row - still reaches everyone
+      // who had this project open, owner included on another tab.
+      emitToProject(io, projectId, 'project-deleted', { projectId });
       res.json({ message: 'Project deleted successfully' });
     })
   );

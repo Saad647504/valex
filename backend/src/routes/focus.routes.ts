@@ -99,6 +99,12 @@ export function focusRoutes(env: AppEnv): Router {
     })
   );
 
+  // Pause and resume are separate actions, not one toggle - a toggle
+  // means sending the same request twice (a double click, a retried
+  // request after a lost response) flips it back, silently resuming a
+  // session the person meant to leave paused. Both are idempotent: the
+  // "wrong direction" case (pausing an already-paused session, or
+  // resuming an already-active one) is a no-op, not an error.
   router.post(
     '/:id/pause',
     asyncRoute(async (req, res) => {
@@ -108,18 +114,36 @@ export function focusRoutes(env: AppEnv): Router {
       });
       if (!session) throw new NotFoundError('Session not found.');
 
-      const now = new Date();
       const updated =
         session.status === 'ACTIVE'
-          ? await prisma.focusSession.update({ where: { id: session.id }, data: { status: 'PAUSED', pausedAt: now } })
-          : await prisma.focusSession.update({
+          ? await prisma.focusSession.update({ where: { id: session.id }, data: { status: 'PAUSED', pausedAt: new Date() } })
+          : session;
+
+      res.json({ session: updated, message: `Session ${updated.status.toLowerCase()}` });
+    })
+  );
+
+  router.post(
+    '/:id/resume',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const session = await prisma.focusSession.findFirst({
+        where: { id: req.params.id, userId, status: { in: ['ACTIVE', 'PAUSED'] } },
+      });
+      if (!session) throw new NotFoundError('Session not found.');
+
+      const now = new Date();
+      const updated =
+        session.status === 'PAUSED'
+          ? await prisma.focusSession.update({
               where: { id: session.id },
               data: {
                 status: 'ACTIVE',
                 pausedAt: null,
                 pausedMs: session.pausedAt ? session.pausedMs + (now.getTime() - session.pausedAt.getTime()) : session.pausedMs,
               },
-            });
+            })
+          : session;
 
       res.json({ session: updated, message: `Session ${updated.status.toLowerCase()}` });
     })
@@ -131,14 +155,26 @@ export function focusRoutes(env: AppEnv): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const body = req.body as z.infer<typeof completeSchema>;
-      // ACTIVE or PAUSED, same as pause - this also means completing a
-      // session twice in a row 404s the second time instead of counting
-      // it again, since the first call already moved it out of both
-      // statuses.
       const session = await prisma.focusSession.findFirst({
         where: { id: req.params.id, userId, status: { in: ['ACTIVE', 'PAUSED'] } },
       });
-      if (!session) throw new NotFoundError('Active session not found.');
+
+      if (!session) {
+        // Not still running - either this id never belonged to this
+        // person, or it was already completed. Finishing the same
+        // session twice (a retried request, a double click) must return
+        // the same saved result, not 404 just because there's nothing
+        // left to complete the second time.
+        const alreadyCompleted = await prisma.focusSession.findFirst({
+          where: { id: req.params.id, userId, status: 'COMPLETED' },
+          include: SESSION_INCLUDE,
+        });
+        if (alreadyCompleted) {
+          res.json({ session: alreadyCompleted, message: 'Session completed successfully' });
+          return;
+        }
+        throw new NotFoundError('Active session not found.');
+      }
 
       const now = new Date();
       // Never more than what was planned - a session left running (or

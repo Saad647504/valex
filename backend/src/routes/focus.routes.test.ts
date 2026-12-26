@@ -126,13 +126,38 @@ describe('focus session routes', () => {
     // Simulate having stayed paused for 60s by backdating pausedAt.
     await prisma.focusSession.update({ where: { id }, data: { pausedAt: new Date(Date.now() - 60_000) } });
 
-    const resumed = await request(app).post(`/api/sessions/${id}/pause`).set('Authorization', `Bearer ${owner.token}`);
+    const resumed = await request(app).post(`/api/sessions/${id}/resume`).set('Authorization', `Bearer ${owner.token}`);
     expect(resumed.body.session.status).toBe('ACTIVE');
     expect(resumed.body.session.pausedMs).toBeGreaterThanOrEqual(59_000);
 
     const completed = await request(app).post(`/api/sessions/${id}/complete`).set('Authorization', `Bearer ${owner.token}`).send({});
     // 120s total minus ~60s paused leaves ~60s, not ~120s.
     expect(completed.body.session.actualDuration).toBeLessThan(90);
+  });
+
+  it('pause and resume are separate actions, not a toggle - sending pause twice must not resume the timer', async () => {
+    const owner = await makeUser('pauseTwice');
+    testUserIds.push(owner.user.id);
+
+    const started = await request(app).post('/api/sessions/start').set('Authorization', `Bearer ${owner.token}`).send({ duration: 1500 });
+    const id = started.body.session.id as string;
+
+    const firstPause = await request(app).post(`/api/sessions/${id}/pause`).set('Authorization', `Bearer ${owner.token}`);
+    expect(firstPause.body.session.status).toBe('PAUSED');
+
+    // Sent twice (e.g. a double-click, or a retried request) - must
+    // still be paused, not resumed.
+    const secondPause = await request(app).post(`/api/sessions/${id}/pause`).set('Authorization', `Bearer ${owner.token}`);
+    expect(secondPause.status).toBe(200);
+    expect(secondPause.body.session.status).toBe('PAUSED');
+
+    const resumed = await request(app).post(`/api/sessions/${id}/resume`).set('Authorization', `Bearer ${owner.token}`);
+    expect(resumed.body.session.status).toBe('ACTIVE');
+
+    // Sent twice the other way - must still be active, not paused again.
+    const secondResume = await request(app).post(`/api/sessions/${id}/resume`).set('Authorization', `Bearer ${owner.token}`);
+    expect(secondResume.status).toBe(200);
+    expect(secondResume.body.session.status).toBe('ACTIVE');
   });
 
   it('never saves more than the planned length, even if the session was left running for hours', async () => {
@@ -194,7 +219,14 @@ describe('focus session routes', () => {
 
     const first = await request(app).post(`/api/sessions/${id}/complete`).set('Authorization', `Bearer ${owner.token}`).send({});
     expect(first.status).toBe(200);
+    // Finishing the same session twice (a retried request, a double
+    // click) returns the same saved session, not a 404 - it was already
+    // saved once, so there's nothing wrong with asking again.
     const second = await request(app).post(`/api/sessions/${id}/complete`).set('Authorization', `Bearer ${owner.token}`).send({});
-    expect(second.status).toBe(404);
+    expect(second.status).toBe(200);
+    expect(second.body.session).toEqual(first.body.session);
+
+    const rows = await prisma.focusSession.findMany({ where: { id } });
+    expect(rows).toHaveLength(1);
   });
 });

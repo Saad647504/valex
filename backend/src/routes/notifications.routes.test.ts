@@ -30,6 +30,29 @@ afterAll(async () => {
 });
 
 describe('notifications routes', () => {
+  it('refuses every route with no login at all', async () => {
+    const noAuth = await Promise.all([
+      request(app).get('/api/notifications'),
+      request(app).put('/api/notifications/whatever/read'),
+      request(app).put('/api/notifications/read-all'),
+    ]);
+    for (const res of noAuth) expect(res.status).toBe(401);
+  });
+
+  it("marking someone else's notification read is a silent no-op, not a 403 - it simply can't match their row", async () => {
+    const owner = await makeUser('ownerMark');
+    const other = await makeUser('otherMark');
+    testUserIds.push(owner.user.id, other.user.id);
+    const theirs = await prisma.notification.create({
+      data: { userId: other.user.id, type: 'TASK_ASSIGNED', title: 'Theirs', message: 'theirs' },
+    });
+
+    const res = await request(app).put(`/api/notifications/${theirs.id}/read`).set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(200);
+    const stillUnread = await prisma.notification.findUniqueOrThrow({ where: { id: theirs.id } });
+    expect(stillUnread.isRead).toBe(false);
+  });
+
   it('only returns the caller\'s own notifications, and read-all only marks their own', async () => {
     const owner = await makeUser('ownerNotif');
     const other = await makeUser('otherNotif');

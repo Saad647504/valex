@@ -31,6 +31,16 @@ afterAll(async () => {
 });
 
 describe('ai routes', () => {
+  it('refuses every route with no login at all', async () => {
+    const noAuth = await Promise.all([
+      request(app).get('/api/ai/insights'),
+      request(app).post('/api/ai/chat').send({ message: 'hi' }),
+      request(app).post('/api/ai/suggest-tasks').send({}),
+      request(app).post('/api/ai/analyze-task').send({ title: 'x' }),
+    ]);
+    for (const res of noAuth) expect(res.status).toBe(401);
+  });
+
   it('insights never calls OpenAI and works with no API key configured', async () => {
     const user = await makeUser('insights');
     testUserIds.push(user.user.id);

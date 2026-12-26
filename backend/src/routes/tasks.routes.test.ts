@@ -42,7 +42,52 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
-describe('tasks routes - cross-project injection', () => {
+describe('tasks routes - permission levels', () => {
+  it('refuses every task route with no login at all', async () => {
+    const noAuth = await Promise.all([
+      request(app).get('/api/tasks'),
+      request(app).post('/api/tasks').send({}),
+      request(app).patch('/api/tasks/whatever').send({}),
+      request(app).delete('/api/tasks/whatever'),
+    ]);
+    for (const res of noAuth) expect(res.status).toBe(401);
+  });
+
+  it("404s a stranger reading, editing, moving or deleting a task in a project they aren't on", async () => {
+    const owner = await makeUser('ownerStranger');
+    const stranger = await makeUser('strangerTask');
+    testUserIds.push(owner.user.id, stranger.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'TS1');
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Not yours', projectId: project.id, columnId: column.id });
+    const taskId = created.body.task.id as string;
+
+    const asStranger = await Promise.all([
+      request(app).patch(`/api/tasks/${taskId}`).set('Authorization', `Bearer ${stranger.token}`).send({ title: 'Hijacked' }),
+      request(app).delete(`/api/tasks/${taskId}`).set('Authorization', `Bearer ${stranger.token}`),
+    ]);
+    for (const res of asStranger) expect(res.status).toBe(404);
+  });
+
+  it('a Viewer can read tasks but not create one', async () => {
+    const owner = await makeUser('ownerViewerTask');
+    const viewer = await makeUser('viewerTask');
+    testUserIds.push(owner.user.id, viewer.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'TS2');
+    await prisma.projectMember.create({ data: { userId: viewer.user.id, projectId: project.id, role: 'VIEWER' } });
+
+    const list = await request(app).get('/api/tasks').set('Authorization', `Bearer ${viewer.token}`);
+    expect(list.status).toBe(200);
+
+    const createAttempt = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ title: 'Viewer should not be able to do this', projectId: project.id, columnId: column.id });
+    expect(createAttempt.status).toBe(403);
+  });
+
   it('refuses to create a task in a column that belongs to a different project', async () => {
     const owner = await makeUser('ownerA');
     testUserIds.push(owner.user.id);

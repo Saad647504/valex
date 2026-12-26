@@ -4,8 +4,8 @@ import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { recordActivity } from '@/lib/activity';
 import { resolveCardPosition } from '@/lib/cardOrder';
-import { asyncRoute, BadRequestError, NotFoundError } from '@/lib/errors';
-import { getProjectRole } from '@/lib/projectAccess';
+import { asyncRoute, BadRequestError, ForbiddenError, NotFoundError } from '@/lib/errors';
+import { getProjectRole, roleAtLeast } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
 import { nextTaskNumber } from '@/lib/taskNumber';
 import { statusFromColumnName } from '@/lib/taskStatus';
@@ -65,6 +65,12 @@ async function loadAccessibleTask(taskId: string, userId: string) {
   return task;
 }
 
+/** Viewers may read a project's tasks but never edit/move/delete them - the "on the server" half of that BUILD.md rule. */
+async function requireTaskEditRole(userId: string, projectId: string): Promise<void> {
+  const role = await getProjectRole(userId, projectId);
+  if (!roleAtLeast(role, 'MEMBER')) throw new ForbiddenError('Viewers cannot edit tasks.');
+}
+
 /** Confirms a column actually belongs to the given project - the gap BUILD.md names explicitly. */
 async function assertColumnInProject(columnId: string, projectId: string) {
   const column = await prisma.column.findFirst({ where: { id: columnId, projectId } });
@@ -106,6 +112,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         where: { id: body.projectId, OR: [{ ownerId: userId }, { members: { some: { userId } } }] },
       });
       if (!project) throw new NotFoundError('Project not found.');
+      await requireTaskEditRole(userId, project.id);
 
       await assertColumnInProject(body.columnId, project.id);
       if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, project.id);
@@ -150,6 +157,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const existing = await loadAccessibleTask(req.params.id, userId);
+      await requireTaskEditRole(userId, existing.projectId);
       const body = req.body as z.infer<typeof updateTaskSchema>;
 
       if (body.columnId) await assertColumnInProject(body.columnId, existing.projectId);
@@ -198,6 +206,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const existing = await loadAccessibleTask(req.params.id, userId);
+      await requireTaskEditRole(userId, existing.projectId);
       const body = req.body as z.infer<typeof moveTaskSchema>;
 
       const targetColumn = await assertColumnInProject(body.columnId, existing.projectId);
@@ -236,6 +245,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const existing = await loadAccessibleTask(req.params.id, userId);
+      await requireTaskEditRole(userId, existing.projectId);
       await prisma.$transaction(async (tx) => {
         // Activity rows reference taskId without a foreign key (so a
         // deleted task's history survives it), so writing this first,
@@ -260,6 +270,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const existing = await loadAccessibleTask(req.params.id, userId);
+      await requireTaskEditRole(userId, existing.projectId);
       const project = await prisma.project.findUniqueOrThrow({
         where: { id: existing.projectId },
         include: { members: { select: { userId: true } } },

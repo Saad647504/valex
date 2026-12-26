@@ -59,4 +59,30 @@ describe('rate limiting behind a reverse proxy', () => {
       .send({ email: `nobody-rl-email-other-${Date.now()}@example.com`, password: 'wrong-password-1' });
     expect(differentEmail.status).toBe(401);
   });
+
+  it('caps the demo AI route at 10 requests a day per address, independently of other addresses', async () => {
+    const app = createApp(env);
+
+    for (let i = 0; i < 10; i++) {
+      const res = await request(app)
+        .post('/api/ai/demo/chat')
+        .set('X-Forwarded-For', '203.0.113.77')
+        .send({ message: 'hello' });
+      // No OPENAI_API_KEY in this env, so a request that gets past the
+      // limiter degrades to 503 - the limiter itself is what's under test.
+      expect(res.status).toBe(503);
+    }
+
+    const overCap = await request(app)
+      .post('/api/ai/demo/chat')
+      .set('X-Forwarded-For', '203.0.113.77')
+      .send({ message: 'hello' });
+    expect(overCap.status).toBe(429);
+
+    const differentAddress = await request(app)
+      .post('/api/ai/demo/chat')
+      .set('X-Forwarded-For', '198.51.100.77')
+      .send({ message: 'hello' });
+    expect(differentAddress.status).toBe(503);
+  });
 });

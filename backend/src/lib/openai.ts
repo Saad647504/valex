@@ -25,10 +25,11 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'gpt-4o-mini',
+      model: 'gpt-6-luna',
       messages,
-      max_tokens: options.maxTokens ?? 150,
+      max_completion_tokens: options.maxTokens ?? 150,
       temperature: options.temperature ?? 0.7,
+      reasoning_effort: 'none',
     }),
   });
 
@@ -46,6 +47,35 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
 
   const data = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
   return data.choices?.[0]?.message?.content ?? '';
+}
+
+/**
+ * "Suggest someone" always picks by the same least-open-work rule
+ * (Phase 1), on the server exactly as in the demo - this only asks the
+ * model for a short, friendlier sentence saying why, when it's available.
+ * Never lets a bad/unparseable answer change who got picked.
+ */
+export async function explainAssignmentChoice(params: {
+  chosenName: string;
+  taskTitle: string;
+  workloads: Array<{ name: string; openTaskCount: number }>;
+}): Promise<string | null> {
+  try {
+    const summary = params.workloads.map((w) => `${w.name}: ${w.openTaskCount} open task${w.openTaskCount === 1 ? '' : 's'}`).join(', ');
+    const reason = await callOpenAI(
+      [
+        {
+          role: 'user',
+          content: `A task titled "${params.taskTitle}" was just assigned to ${params.chosenName}, the team member with the least open work. Current open-task counts: ${summary}. In one short, friendly sentence (under 20 words), say why ${params.chosenName} got it. Reply with only that sentence.`,
+        },
+      ],
+      { maxTokens: 60, temperature: 0.4 }
+    );
+    const trimmed = reason.trim();
+    return trimmed.length > 0 && trimmed.length < 200 ? trimmed : null;
+  } catch {
+    return null;
+  }
 }
 
 const AI_DEMO_LIMIT = 5;

@@ -42,21 +42,20 @@ afterAll(async () => {
 });
 
 describe('suggest-tasks prompt scoping', () => {
-  it("never folds another project's name/description into the prompt for a caller with no access to it", async () => {
+  it("never folds another project's name/description into the prompt for a caller with no access to it - refused outright, so OpenAI is never even called", async () => {
     const stranger = await makeUser('stranger');
     const owner = await makeUser('owner');
     testUserIds.push(stranger.user.id, owner.user.id);
     const project = await prisma.project.create({ data: { name: 'Secret Roadmap Name', key: 'AIP1', ownerId: owner.user.id } });
+    const promptsBefore = capturedPrompts.length;
 
     const res = await request(app)
       .post('/api/ai/suggest-tasks')
       .set('Authorization', `Bearer ${stranger.token}`)
       .send({ projectId: project.id });
 
-    expect(res.status).toBe(200);
-    const lastPrompt = capturedPrompts[capturedPrompts.length - 1] ?? '';
-    expect(lastPrompt).not.toContain('Secret Roadmap Name');
-    expect(lastPrompt).toContain('General tasks');
+    expect(res.status).toBe(404);
+    expect(capturedPrompts.length).toBe(promptsBefore);
   });
 
   it("does include the project's name for a caller who actually has access", async () => {

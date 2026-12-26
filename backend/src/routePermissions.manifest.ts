@@ -305,6 +305,8 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   'POST /api/search/tasks': { kind: 'authenticated' },
 
   // ai
+  // No account for the demo at all - its own IP-limited route instead.
+  'POST /api/ai/demo/chat': { kind: 'public' },
   'GET /api/ai/insights': { kind: 'authenticated' },
   'POST /api/ai/chat': { kind: 'authenticated' },
   'POST /api/ai/suggest-tasks': { kind: 'authenticated' },

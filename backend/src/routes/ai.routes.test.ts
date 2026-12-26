@@ -52,9 +52,14 @@ describe('ai routes', () => {
   it('degrades gracefully to 503 instead of a crash when AI is unavailable (no OPENAI_API_KEY in this env)', async () => {
     const user = await makeUser('chat');
     testUserIds.push(user.user.id);
-    const res = await request(app).post('/api/ai/chat').set('Authorization', `Bearer ${user.token}`).send({ message: 'hello' });
+    const project = await prisma.project.create({ data: { name: 'Chat Project', key: 'CHT1', ownerId: user.user.id } });
+    const res = await request(app)
+      .post('/api/ai/chat')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ message: 'hello', projectId: project.id });
     expect(res.status).toBe(503);
     expect(res.body.error).toBe('AI_UNAVAILABLE');
+    expect(res.body.message).toBe("The AI can't answer right now. Try again.");
   });
 
   it('a demo account is cut off after its lifetime cap of 5 requests', async () => {
@@ -64,7 +69,7 @@ describe('ai routes', () => {
     expect(res.status).toBe(429);
   });
 
-  it('suggest-tasks with an inaccessible projectId still degrades cleanly (no crash from the unscoped read it used to do)', async () => {
+  it('suggest-tasks for a project the caller has no access to is refused outright, not silently degraded', async () => {
     const stranger = await makeUser('suggestStranger');
     const owner = await makeUser('suggestOwner');
     testUserIds.push(stranger.user.id, owner.user.id);
@@ -74,7 +79,6 @@ describe('ai routes', () => {
       .post('/api/ai/suggest-tasks')
       .set('Authorization', `Bearer ${stranger.token}`)
       .send({ projectId: project.id });
-    expect(res.status).toBe(200);
-    expect(res.body.aiUnavailable).toBe(true);
+    expect(res.status).toBe(404);
   });
 });

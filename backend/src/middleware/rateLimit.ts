@@ -55,3 +55,24 @@ export const inviteLimiter = rateLimit({
   limit: 20,
   message: { error: 'Too many invites sent. Try again later.' },
 });
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The demo AI route needs no account, so it's limited by address instead - 10 a day per visitor. */
+export const demoAiIpLimiter = rateLimit({
+  windowMs: DAY_MS,
+  standardHeaders: true,
+  legacyHeaders: false,
+  limit: 10,
+  message: { error: 'AI_UNAVAILABLE', message: "The AI can't answer right now. Try again." },
+});
+
+/** On top of the per-visitor cap: 300 demo AI requests a day for everyone together, so no single day's OpenAI bill is open-ended. */
+export const demoAiGlobalLimiter = rateLimit({
+  windowMs: DAY_MS,
+  standardHeaders: true,
+  legacyHeaders: false,
+  limit: 300,
+  keyGenerator: () => 'global',
+  message: { error: 'AI_UNAVAILABLE', message: "The AI can't answer right now. Try again." },
+});

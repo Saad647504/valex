@@ -6,6 +6,7 @@ import type { AppEnv } from '@/config/env';
 import { recordActivity } from '@/lib/activity';
 import { resolveCardPosition } from '@/lib/cardOrder';
 import { asyncRoute, BadRequestError, ForbiddenError, NotFoundError } from '@/lib/errors';
+import { checkAiQuota, explainAssignmentChoice } from '@/lib/openai';
 import { getProjectRole, roleAtLeast } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
 import { withTaskLabel } from '@/lib/taskLabel';
@@ -324,7 +325,10 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       await requireTaskEditRole(userId, existing.projectId);
       const project = await prisma.project.findUniqueOrThrow({
         where: { id: existing.projectId },
-        include: { members: { select: { userId: true, role: true } } },
+        include: {
+          owner: { select: { id: true, firstName: true } },
+          members: { select: { userId: true, role: true, user: { select: { id: true, firstName: true } } } },
+        },
       });
 
       // A Viewer can never actually work the task, so they're never a
@@ -376,7 +380,24 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         }
       }
 
-      res.json({ task: labeledTask, message: `Task auto-assigned to ${task.assignee?.firstName ?? 'team member'}` });
+      // Who gets picked never depends on the AI - only this one-sentence
+      // explanation does, and only when quota allows it; the plain
+      // message is exactly as good a fallback as "AI unavailable" itself.
+      const chosenName = task.assignee?.firstName ?? 'a team member';
+      let message = `Task auto-assigned to ${chosenName}`;
+      if ((await checkAiQuota(userId)).allowed) {
+        const nameById = new Map(
+          [project.owner, ...project.members.map((m) => m.user)].filter(Boolean).map((u) => [u!.id, `${u!.firstName}`])
+        );
+        const reason = await explainAssignmentChoice({
+          chosenName,
+          taskTitle: task.title,
+          workloads: workloads.map((w) => ({ name: nameById.get(w.userId) ?? 'Someone', openTaskCount: w.taskCount })),
+        });
+        if (reason) message = reason;
+      }
+
+      res.json({ task: labeledTask, message });
     })
   );
 

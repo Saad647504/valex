@@ -405,3 +405,74 @@ describe('tasks routes - permission levels', () => {
     expect(sameTask.key).toBe('XYZ-1');
   });
 });
+
+describe('task comments', () => {
+  it('a project member can add a comment and see it listed, oldest first', async () => {
+    const owner = await makeUser('ownerComments');
+    const member = await makeUser('memberComments');
+    testUserIds.push(owner.user.id, member.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'CMT');
+    await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
+
+    const task = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Commented task', projectId: project.id, columnId: column.id });
+    const taskId = task.body.task.id as string;
+
+    const first = await request(app)
+      .post(`/api/tasks/${taskId}/comments`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ content: 'First comment' });
+    expect(first.status).toBe(201);
+    expect(first.body.comment.content).toBe('First comment');
+    expect(first.body.comment.author.id).toBe(owner.user.id);
+
+    const second = await request(app)
+      .post(`/api/tasks/${taskId}/comments`)
+      .set('Authorization', `Bearer ${member.token}`)
+      .send({ content: 'Second comment' });
+    expect(second.status).toBe(201);
+
+    const listed = await request(app).get(`/api/tasks/${taskId}/comments`).set('Authorization', `Bearer ${owner.token}`);
+    expect(listed.status).toBe(200);
+    expect(listed.body.comments.map((c: { content: string }) => c.content)).toEqual(['First comment', 'Second comment']);
+  });
+
+  it('a stranger gets 404 for a task\'s comments, never 403 (nothing about the task is disclosed to them)', async () => {
+    const owner = await makeUser('ownerCommentsStranger');
+    const stranger = await makeUser('strangerComments');
+    testUserIds.push(owner.user.id, stranger.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'CMT2');
+    const task = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Private task', projectId: project.id, columnId: column.id });
+    const taskId = task.body.task.id as string;
+
+    const list = await request(app).get(`/api/tasks/${taskId}/comments`).set('Authorization', `Bearer ${stranger.token}`);
+    expect(list.status).toBe(404);
+
+    const add = await request(app)
+      .post(`/api/tasks/${taskId}/comments`)
+      .set('Authorization', `Bearer ${stranger.token}`)
+      .send({ content: 'Should not be allowed' });
+    expect(add.status).toBe(404);
+  });
+
+  it('rejects an empty comment', async () => {
+    const owner = await makeUser('ownerCommentsEmpty');
+    testUserIds.push(owner.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'CMT3');
+    const task = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Task', projectId: project.id, columnId: column.id });
+
+    const res = await request(app)
+      .post(`/api/tasks/${task.body.task.id}/comments`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ content: '' });
+    expect(res.status).toBe(400);
+  });
+});

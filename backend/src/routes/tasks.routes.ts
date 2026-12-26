@@ -57,6 +57,10 @@ const moveTaskSchema = strictObject({
   afterTaskId: z.string().min(1).nullable().optional(),
 });
 
+const createCommentSchema = strictObject({
+  content: z.string().trim().min(1).max(5000),
+});
+
 /** Loads a task the caller may access (owner or member of its project), or throws 404. */
 async function loadAccessibleTask(taskId: string, userId: string) {
   const task = await prisma.task.findFirst({
@@ -332,6 +336,36 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       }
 
       res.json({ task: withTaskLabel(task), message: `Task auto-assigned to ${task.assignee?.firstName ?? 'team member'}` });
+    })
+  );
+
+  router.get(
+    '/:taskId/comments',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      await loadAccessibleTask(req.params.taskId, userId);
+      const comments = await prisma.comment.findMany({
+        where: { taskId: req.params.taskId },
+        include: { author: { select: ASSIGNEE_SELECT } },
+        orderBy: { createdAt: 'asc' },
+      });
+      res.json({ comments });
+    })
+  );
+
+  router.post(
+    '/:taskId/comments',
+    validateBody(createCommentSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const task = await loadAccessibleTask(req.params.taskId, userId);
+      const body = req.body as z.infer<typeof createCommentSchema>;
+
+      const comment = await prisma.comment.create({
+        data: { content: body.content, taskId: task.id, authorId: userId },
+        include: { author: { select: ASSIGNEE_SELECT } },
+      });
+      res.status(201).json({ comment, message: 'Comment added' });
     })
   );
 

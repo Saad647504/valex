@@ -210,6 +210,12 @@ class ServerStore {
   private taskLocation = new Map<string, { projectId: string; number: number }>();
   private taskCuidByNumber = new Map<string, Map<number, string>>();
   private checklistItemIds = new Map<string, string[]>();
+  // Per server project id: locally-created tasks' provisional ids, oldest
+  // first, not yet confirmed as settled by either this client's own
+  // createTask() response or the task-created echo for the same task -
+  // whichever of those two arrives first resolves the oldest one, so the
+  // other doesn't insert a second copy under a different id.
+  private pendingTaskCreates = new Map<string, number[]>();
   private invitationIds = new Map<string, Map<string, string>>();
   private personKeyByUserId = new Map<string, string>();
   private userIdByPersonKey = new Map<string, string>();
@@ -472,6 +478,10 @@ class ServerStore {
     socket.on('checklist-item-updated', ({ taskId, item }: { taskId: string; item: any }) => this.onChecklistUpdated(taskId, item));
     socket.on('checklist-item-deleted', ({ taskId, itemId }: { taskId: string; itemId: string }) =>
       this.onChecklistDeleted(taskId, itemId)
+    );
+    socket.on('project-updated', ({ project }: { project: ServerProject }) => this.onProjectUpdated(project));
+    socket.on('member-joined', ({ projectId, member }: { projectId: string; member: any }) =>
+      this.onMemberJoined(projectId, member)
     );
     socket.on('member-removed', ({ projectId, userId }: { projectId: string; userId: string }) =>
       this.onMemberRemoved(projectId, userId)
@@ -824,19 +834,32 @@ class ServerStore {
       created = task;
     });
     if (serverProjectId && columnId) {
+      if (!this.pendingTaskCreates.has(serverProjectId)) this.pendingTaskCreates.set(serverProjectId, []);
+      this.pendingTaskCreates.get(serverProjectId)!.push(provisionalId);
       void taskAPI
         .createTask({ title: trimmed, projectId: serverProjectId, columnId })
         .then(({ task }: { task: ServerTask }) => {
           this.registerTask(serverProjectId, task.number, task.id);
+          const pending = this.pendingTaskCreates.get(serverProjectId);
+          const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
+          if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
           if (task.number === provisionalId) return;
           this.update((d) => {
             const proj = d.projects[projectIndex];
+            // The task-created echo for this exact task can beat this
+            // response back and already have renumbered it (the provisional
+            // id guessed here can be stale right after a refresh, since the
+            // server's own counter never goes back down after a delete) -
+            // nothing left to do if so.
             const existing = proj?.tasks.find((t) => t.id === provisionalId);
             if (existing) existing.id = task.number;
             if (d.focus.projectKey === proj?.key && d.focus.taskId === provisionalId) d.focus.taskId = task.number;
           });
         })
         .catch((err) => {
+          const pending = this.pendingTaskCreates.get(serverProjectId);
+          const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
+          if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
           this.update((d) => {
             const proj = d.projects[projectIndex];
             if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
@@ -945,7 +968,11 @@ class ServerStore {
       void taskAPI
         .addChecklistItem(cuid, trimmed)
         .then(({ item }: { item: any }) => {
-          ids[index] = item.id;
+          // The live checklist-item-added echo of this exact item can beat
+          // this very response back (onChecklistAdded resolves the same
+          // placeholder when that happens) - don't stomp a real id with
+          // another copy of itself.
+          if (ids[index] === '') ids[index] = item.id;
         })
         .catch((err) => {
           ids.splice(index, 1);
@@ -1451,7 +1478,15 @@ class ServerStore {
       if (existing) {
         Object.assign(existing, mapped, { cm: existing.cm, ck: existing.ck, ft: existing.ft });
       } else {
-        proj.tasks.unshift(mapped);
+        const pending = this.pendingTaskCreates.get(serverTask.projectId);
+        const pendingId = pending?.shift();
+        const optimistic = pendingId != null ? proj.tasks.find((t) => t.id === pendingId) : undefined;
+        if (optimistic) {
+          optimistic.id = mapped.id;
+          if (d.focus.projectKey === proj.key && d.focus.taskId === pendingId) d.focus.taskId = mapped.id;
+        } else {
+          proj.tasks.unshift(mapped);
+        }
         proj.seq = Math.max(proj.seq, mapped.id);
       }
     });
@@ -1475,6 +1510,10 @@ class ServerStore {
     const key = this.keyForProjectId(loc.projectId);
     const projectIndex = this.state.projects.findIndex((p) => p.key === key);
     if (projectIndex < 0) return;
+    // addComment() already pushed my own comment onto task.cm optimistically,
+    // before even sending the request - this live echo of it coming back is
+    // not a second comment to add, just confirmation the first one landed.
+    if (this.personKeyFor(comment.author) === 'DU') return;
     this.update((d) => {
       const proj = d.projects[projectIndex];
       const task = proj.tasks.find((t) => t.id === loc.number);
@@ -1482,7 +1521,7 @@ class ServerStore {
       this.ensurePerson(comment.author, d.people);
       const person = this.personKeyFor(comment.author);
       task.cm.push([person, comment.content]);
-      if (person !== 'DU') this.logActivity(proj, person, 'commented on', loc.number);
+      this.logActivity(proj, person, 'commented on', loc.number);
     });
   }
 
@@ -1494,6 +1533,16 @@ class ServerStore {
     if (projectIndex < 0) return;
     const ids = this.checklistItemIds.get(taskCuid) ?? [];
     if (ids.includes(item.id)) return;
+    // A '' entry is my own addChecklistItem() call's placeholder, reserved
+    // before it even sent the request - if this live echo is for that exact
+    // item (it can arrive before that call's own response does), resolve
+    // the placeholder in place rather than pushing a second row for it.
+    const pendingIndex = ids.indexOf('');
+    if (pendingIndex >= 0) {
+      ids[pendingIndex] = item.id;
+      this.checklistItemIds.set(taskCuid, ids);
+      return;
+    }
     ids.push(item.id);
     this.checklistItemIds.set(taskCuid, ids);
     this.update((d) => {
@@ -1530,6 +1579,30 @@ class ServerStore {
     this.update((d) => {
       const task = d.projects[projectIndex].tasks.find((t) => t.id === loc.number);
       if (task) task.ck.splice(idx, 1);
+    });
+  }
+
+  private onProjectUpdated(serverProject: ServerProject) {
+    const key = this.keyForProjectId(serverProject.id);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      proj.name = serverProject.name;
+      proj.desc = serverProject.description ?? '';
+    });
+  }
+
+  private onMemberJoined(projectId: string, member: { user: ServerUser; role: string }) {
+    const key = this.keyForProjectId(projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      this.ensurePerson(member.user, d.people);
+      const person = this.personKeyFor(member.user);
+      if (!proj.who.includes(person)) proj.who.push(person);
+      proj.roles[person] = ROLE_TO_DEMO[member.role] ?? 'Member';
     });
   }
 

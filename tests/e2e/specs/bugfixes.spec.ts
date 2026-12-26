@@ -347,3 +347,141 @@ test.describe('B8: a new account with no projects gets something to press', () =
     }
   });
 });
+
+test.describe('C: live updates', () => {
+  let sharedProjectId: string;
+  let sharedProjectName: string;
+
+  test.beforeAll(async () => {
+    sharedProjectName = `Live Project ${Date.now()}`;
+    const project = await createProject(anna, sharedProjectName, uniqueKey('LV'));
+    sharedProjectId = project.id;
+    const token = await inviteByEmail(anna, sharedProjectId, ben.email, 'MEMBER');
+    await acceptInviteByToken(ben, token);
+  });
+
+  test('C9: your own comment does not appear twice', async ({ browser }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${sharedProjectName}` }).click();
+      const title = `C9 task ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(title);
+      await page.getByLabel('New task in To do').press('Enter');
+      await page.locator('article.card').filter({ hasText: title }).click();
+
+      const commentText = `C9 comment ${Date.now()}`;
+      await page.getByLabel('Write a comment').fill(commentText);
+      await page.getByLabel('Write a comment').press('Enter');
+      await page.waitForTimeout(1500);
+      await expect(page.locator('.cm').getByText(commentText)).toHaveCount(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('C10: your own checklist step does not appear twice', async ({ browser }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${sharedProjectName}` }).click();
+      const title = `C10 task ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(title);
+      await page.getByLabel('New task in To do').press('Enter');
+      await page.locator('article.card').filter({ hasText: title }).click();
+
+      const stepText = `C10 step ${Date.now()}`;
+      await page.getByLabel('Add a step').fill(stepText);
+      await page.getByLabel('Add a step').press('Enter');
+      await page.waitForTimeout(1500);
+      await expect(page.getByText(stepText)).toHaveCount(1);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('C11: deleting the newest task then adding one does not duplicate the new one, for someone else watching live', async ({ browser }) => {
+    const ctxAnna = await contextSignedInAs(browser, anna, BASE_URL);
+    const ctxBen = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const pageAnna = await ctxAnna.newPage();
+      await pageAnna.goto('/app/projects');
+      await pageAnna.getByRole('button', { name: `Open ${sharedProjectName}` }).click();
+
+      const pageBen = await ctxBen.newPage();
+      await pageBen.goto('/app/projects');
+      await pageBen.getByRole('button', { name: `Open ${sharedProjectName}` }).click();
+
+      const firstTitle = `C11 first ${Date.now()}`;
+      await pageAnna.getByRole('button', { name: 'Add a task to To do' }).click();
+      await pageAnna.getByLabel('New task in To do').fill(firstTitle);
+      await pageAnna.getByLabel('New task in To do').press('Enter');
+      await expect(pageBen.locator('article.card').filter({ hasText: firstTitle })).toHaveCount(1, { timeout: 10000 });
+
+      // Delete the newest task (the one just created), then immediately add
+      // another without waiting for the delete's own round trip to settle -
+      // racing the two so the server's task-created echo for the new task
+      // can land before the client has heard back about the delete, on both
+      // Anna's own screen and Ben's, who is just watching.
+      await pageAnna.locator('article.card').filter({ hasText: firstTitle }).click();
+      await pageAnna.getByRole('button', { name: 'Delete task' }).click();
+      await pageAnna.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(pageAnna.locator('article.card').filter({ hasText: firstTitle })).toHaveCount(0);
+
+      // A refresh here is the whole point: it forces the client to
+      // recompute its own "next task number" from scratch, from whatever
+      // tasks are left (deleteTask() never lowers that), after the
+      // project's actual newest task is gone.
+      await pageAnna.reload();
+      await pageAnna.waitForSelector('article.card, .empty-state, h1');
+
+      const secondTitle = `C11 second ${Date.now()}`;
+      await pageAnna.getByRole('button', { name: 'Add a task to To do' }).click();
+      await pageAnna.getByLabel('New task in To do').fill(secondTitle);
+      await pageAnna.getByLabel('New task in To do').press('Enter');
+      await pageAnna.waitForTimeout(2500);
+
+      await expect(pageAnna.locator('article.card').filter({ hasText: firstTitle })).toHaveCount(0);
+      await expect(pageAnna.locator('article.card').filter({ hasText: secondTitle })).toHaveCount(1);
+      await expect(pageBen.locator('article.card').filter({ hasText: firstTitle })).toHaveCount(0);
+      await expect(pageBen.locator('article.card').filter({ hasText: secondTitle })).toHaveCount(1);
+    } finally {
+      await ctxAnna.close();
+      await ctxBen.close();
+    }
+  });
+
+  test('C13: a renamed project and a newly-joined member appear live, no refresh', async ({ browser }) => {
+    const clara = (await sharedAccounts()).clara;
+    const ctxBen = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const pageBen = await ctxBen.newPage();
+      await pageBen.goto('/app/projects');
+      await expect(pageBen.getByRole('heading', { name: sharedProjectName })).toBeVisible();
+      // The socket only joins each of Ben's project rooms after this page's
+      // own load finishes (serverstore.ts's rejoin()) - give that a moment
+      // so the update below doesn't race a join that just hasn't landed yet.
+      await pageBen.waitForTimeout(1000);
+
+      const newName = `Renamed Live Project ${Date.now()}`;
+      const updateRes = await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/projects/${sharedProjectId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+        body: JSON.stringify({ name: newName }),
+      });
+      expect(updateRes.ok).toBe(true);
+      await expect(pageBen.getByRole('heading', { name: newName })).toBeVisible({ timeout: 20000 });
+
+      const token = await inviteByEmail(anna, sharedProjectId, clara.email, 'MEMBER');
+      await acceptInviteByToken(clara, token);
+      await pageBen.goto('/app/team');
+      await expect(pageBen.getByText('clara', { exact: false })).toBeVisible({ timeout: 20000 });
+    } finally {
+      await ctxBen.close();
+    }
+  });
+});

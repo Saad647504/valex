@@ -29,4 +29,23 @@ describe('trailingDayKeys', () => {
       '2026-01-10',
     ]);
   });
+
+  it('stays on 5 consecutive calendar days across the America/Toronto fall-back (a 25-hour day)', () => {
+    // 2026-11-01 is the Nov DST fall-back in Toronto (2am -> 1am) - a
+    // fixed 24h-per-day subtraction drifts across a 25-hour day and
+    // lands on the same calendar date twice.
+    const now = new Date('2026-11-02T04:00:00.000Z'); // 11pm Nov 1 in Toronto
+    const keys = trailingDayKeys(5, 'America/Toronto', now);
+    expect(keys).toEqual(['2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01']);
+    expect(new Set(keys).size).toBe(5);
+  });
+
+  it('stays on 5 consecutive calendar days across the America/Toronto spring-forward (a 23-hour day)', () => {
+    // 2026-03-08 is the March DST spring-forward in Toronto (2am ->
+    // 3am) - a 23-hour day that the old fixed-24h subtraction skipped
+    // over entirely.
+    const now = new Date('2026-03-09T04:00:00.000Z'); // midnight Mar 9 in Toronto
+    const keys = trailingDayKeys(5, 'America/Toronto', now);
+    expect(keys).toEqual(['2026-03-05', '2026-03-06', '2026-03-07', '2026-03-08', '2026-03-09']);
+  });
 });

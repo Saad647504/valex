@@ -312,6 +312,24 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
     })
   );
 
+  router.post(
+    '/projects/:projectId/leave',
+    requireProjectRole('VIEWER'),
+    asyncRoute(async (req, res) => {
+      const { projectId } = req.params;
+      const userId = asAuthed(req).user.id;
+      const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
+      if (project.ownerId === userId) throw new BadRequestError('The owner cannot leave their own project - transfer ownership or delete it instead.');
+
+      await prisma.$transaction(async (tx) => {
+        await reassignOpenTasks(tx, projectId, userId, project.ownerId);
+        await tx.projectMember.deleteMany({ where: { projectId, userId } });
+      });
+      if (io) kickFromProject(io, projectId, userId);
+      res.json({ message: 'You left the project' });
+    })
+  );
+
   router.put(
     '/projects/:projectId/members/:userId/role',
     validateBody(updateRoleSchema),

@@ -255,6 +255,53 @@ describe('team routes', () => {
     const finishedAfter = await prisma.task.findUniqueOrThrow({ where: { id: finishedTask.body.task.id } });
     expect(finishedAfter.assigneeId).toBe(member.user.id);
   });
+
+  it('a member can leave a project on their own, reassigning their open tasks to the owner', async () => {
+    const owner = await makeUser('ownerLeave');
+    const member = await makeUser('memberLeave');
+    testUserIds.push(owner.user.id, member.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Leave Project',
+        key: 'TM12',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }] },
+      },
+      include: { columns: true },
+    });
+    await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
+    const openTask = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Left behind', projectId: project.id, columnId: project.columns[0].id, assigneeId: member.user.id });
+
+    const res = await request(app)
+      .post(`/api/team/projects/${project.id}/leave`)
+      .set('Authorization', `Bearer ${member.token}`);
+    expect(res.status).toBe(200);
+
+    const membership = await prisma.projectMember.findUnique({
+      where: { userId_projectId: { userId: member.user.id, projectId: project.id } },
+    });
+    expect(membership).toBeNull();
+
+    const taskAfter = await prisma.task.findUniqueOrThrow({ where: { id: openTask.body.task.id } });
+    expect(taskAfter.assigneeId).toBe(owner.user.id);
+  });
+
+  it('the owner cannot leave their own project', async () => {
+    const owner = await makeUser('ownerCantLeave');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({ data: { name: 'Owner Leave Guard Project', key: 'TM13', ownerId: owner.user.id } });
+
+    const res = await request(app)
+      .post(`/api/team/projects/${project.id}/leave`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(400);
+
+    const stillOwner = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
+    expect(stillOwner.ownerId).toBe(owner.user.id);
+  });
 });
 
 describe('invitation accept / decline / cancel', () => {

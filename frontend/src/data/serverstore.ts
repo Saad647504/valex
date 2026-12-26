@@ -139,6 +139,8 @@ interface ServerTask {
   columnId: string;
   position: number;
   assignee: ServerUser | null;
+  comments?: { id: string; content: string; author: ServerUser }[];
+  checklistItems?: { id: string; text: string; completed: boolean }[];
 }
 
 interface ServerColumn {
@@ -280,30 +282,10 @@ class ServerStore {
         (serverProjects as ServerProject[]).map((p) => this.mapProject(p, people, displayKeyById.get(p.id)!))
       );
 
-      // Every task's comments and checklist, fetched up front rather than
-      // lazily per-open-task, so the board/detail screens never need a
-      // new "load this task's details" lifecycle hook of their own.
-      await Promise.all(
-        projects.map((project, pi) =>
-          Promise.all(
-            project.tasks.map(async (task) => {
-              const cuid = this.taskCuidByNumber.get(project.key)?.get(task.id);
-              if (!cuid) return;
-              const [{ comments }, { items }] = await Promise.all([taskAPI.getComments(cuid), taskAPI.getChecklist(cuid)]);
-              task.cm = (comments as any[]).map((c) => {
-                this.ensurePerson(c.author, people);
-                return [this.personKeyFor(c.author), c.content] as Comment;
-              });
-              task.ck = (items as any[]).map((it) => [it.text, it.completed] as ChecklistItem);
-              this.checklistItemIds.set(
-                cuid,
-                (items as any[]).map((it) => it.id)
-              );
-              void pi;
-            })
-          )
-        )
-      );
+      // Every task's comments and checklist arrive already embedded in
+      // the project payload above (DEEP_INCLUDE on the backend) - mapTask()
+      // reads them straight off ServerTask, no separate per-task request
+      // needed (a project with 50 tasks used to cost 100+ of them here).
 
       // Activity, per project.
       await Promise.all(
@@ -712,6 +694,15 @@ class ServerStore {
       this.ensurePerson(t.assignee, people);
       w = this.personKeyFor(t.assignee);
     }
+    // Comments/checklist only arrive embedded on the project payload
+    // (loadAll()'s DEEP_INCLUDE) - a socket echo for a task doesn't carry
+    // them, so a brand new task from one of those just starts empty.
+    const cm: Comment[] = (t.comments ?? []).map((c) => {
+      this.ensurePerson(c.author, people);
+      return [this.personKeyFor(c.author), c.content] as Comment;
+    });
+    const ck: ChecklistItem[] = (t.checklistItems ?? []).map((it) => [it.text, it.completed] as ChecklistItem);
+    if (t.checklistItems) this.checklistItemIds.set(t.id, t.checklistItems.map((it) => it.id));
     return {
       id: t.number,
       c: this.columnIndexFor(serverProjectId, t.columnId),
@@ -720,8 +711,8 @@ class ServerStore {
       p: PRIORITY_TO_DEMO[t.priority] ?? 'Medium',
       e: formatEstimate(t.estimatedMinutes),
       n: t.description ?? '',
-      cm: [],
-      ck: [],
+      cm,
+      ck,
       due: t.dueDate ? t.dueDate.slice(0, 10) : null,
       ft: 0,
     };

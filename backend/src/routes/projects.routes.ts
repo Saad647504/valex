@@ -45,7 +45,18 @@ const DEEP_INCLUDE = {
     include: {
       tasks: {
         orderBy: { position: 'asc' as const },
-        include: { assignee: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
+        include: {
+          assignee: { select: { id: true, firstName: true, lastName: true, avatar: true } },
+          // Loaded here, with the rest of the board, instead of one
+          // comments + one checklist request per task after the fact -
+          // a project with 50 tasks used to cost 100+ extra round trips
+          // just to open the board.
+          comments: {
+            orderBy: { createdAt: 'asc' as const },
+            include: { author: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
+          },
+          checklistItems: { orderBy: { position: 'asc' as const } },
+        },
       },
     },
   },

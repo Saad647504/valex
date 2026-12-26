@@ -824,4 +824,59 @@ test.describe('C: live updates', () => {
       await ctx.close();
     }
   });
+
+  test('C18: opening the board does not fire a comments+checklist request per task', async ({ browser }) => {
+    const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const projectName = `N+1 Project ${Date.now()}`;
+      const project = await createProject(anna, projectName, uniqueKey('N1'));
+      const columnId = project.columns[0].id;
+      const taskTitles = [`N1 task A ${Date.now()}`, `N1 task B ${Date.now()}`, `N1 task C ${Date.now()}`];
+      const commentText = `comment on task ${Date.now()}`;
+      const checklistText = `step on task ${Date.now()}`;
+      for (const title of taskTitles) {
+        const res = await fetch(`${BACKEND_URL}/api/tasks`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+          body: JSON.stringify({ projectId: project.id, columnId, title }),
+        });
+        const { task } = await res.json();
+        await fetch(`${BACKEND_URL}/api/tasks/${task.id}/comments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+          body: JSON.stringify({ content: commentText }),
+        });
+        await fetch(`${BACKEND_URL}/api/tasks/${task.id}/checklist`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+          body: JSON.stringify({ text: checklistText }),
+        });
+      }
+
+      const page = await ctx.newPage();
+      const perTaskRequests: string[] = [];
+      page.on('request', (req) => {
+        if (/\/api\/tasks\/[^/]+\/(comments|checklist)$/.test(req.url()) && req.method() === 'GET') {
+          perTaskRequests.push(req.url());
+        }
+      });
+
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(page.locator('article.card').filter({ hasText: taskTitles[0] })).toBeVisible({ timeout: 15000 });
+      await expect(page.locator('article.card').filter({ hasText: taskTitles[2] })).toBeVisible();
+
+      // The comment/checklist data still has to actually be there - this
+      // isn't "stopped loading it", it's "loads it a different way".
+      await page.locator('article.card').filter({ hasText: taskTitles[1] }).click();
+      await expect(page.locator('.cm').getByText(commentText)).toBeVisible();
+      await expect(page.getByText(checklistText)).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      expect(perTaskRequests, `expected no per-task comments/checklist requests, got: ${perTaskRequests.join(', ')}`).toHaveLength(0);
+    } finally {
+      await ctx.close();
+    }
+  });
 });

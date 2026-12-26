@@ -166,7 +166,7 @@ describe('team routes', () => {
     expect(res.status).toBe(400);
   });
 
-  it('only the Owner, not an Admin, can change a member\'s role', async () => {
+  it('an Admin can change a plain Member\'s role, but never their own role or the owner\'s', async () => {
     const owner = await makeUser('ownerRole');
     const admin = await makeUser('adminRole');
     const member = await makeUser('memberRole');
@@ -175,18 +175,85 @@ describe('team routes', () => {
     await prisma.projectMember.create({ data: { userId: admin.user.id, projectId: project.id, role: 'ADMIN' } });
     await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
 
-    const byAdmin = await request(app)
+    const adminChangesMember = await request(app)
       .put(`/api/team/projects/${project.id}/members/${member.user.id}/role`)
       .set('Authorization', `Bearer ${admin.token}`)
       .send({ role: 'ADMIN' });
-    expect(byAdmin.status).toBe(403);
+    expect(adminChangesMember.status).toBe(200);
+    expect(adminChangesMember.body.membership.role).toBe('ADMIN');
+
+    const adminChangesOwnRole = await request(app)
+      .put(`/api/team/projects/${project.id}/members/${admin.user.id}/role`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ role: 'MEMBER' });
+    expect(adminChangesOwnRole.status).toBe(403);
+
+    const adminChangesOwnerRole = await request(app)
+      .put(`/api/team/projects/${project.id}/members/${owner.user.id}/role`)
+      .set('Authorization', `Bearer ${admin.token}`)
+      .send({ role: 'MEMBER' });
+    expect(adminChangesOwnerRole.status).toBe(403);
 
     const byOwner = await request(app)
       .put(`/api/team/projects/${project.id}/members/${member.user.id}/role`)
       .set('Authorization', `Bearer ${owner.token}`)
-      .send({ role: 'ADMIN' });
+      .send({ role: 'VIEWER' });
     expect(byOwner.status).toBe(200);
-    expect(byOwner.body.membership.role).toBe('ADMIN');
+    expect(byOwner.body.membership.role).toBe('VIEWER');
+  });
+
+  it("includes the owner in the members list even though they have no ProjectMember row", async () => {
+    const owner = await makeUser('ownerInList');
+    const member = await makeUser('memberInList');
+    testUserIds.push(owner.user.id, member.user.id);
+    const project = await prisma.project.create({ data: { name: 'Members List Project', key: 'TM7', ownerId: owner.user.id } });
+    await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
+
+    const res = await request(app)
+      .get(`/api/team/projects/${project.id}/members`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(200);
+    const userIds = res.body.members.map((m: { user: { id: string } }) => m.user.id);
+    expect(userIds).toContain(owner.user.id);
+    expect(userIds).toContain(member.user.id);
+    const ownerEntry = res.body.members.find((m: { user: { id: string } }) => m.user.id === owner.user.id);
+    expect(ownerEntry.role).toBe('OWNER');
+  });
+
+  it('removing a member reassigns their still-open tasks to whoever removed them, but leaves finished ones alone', async () => {
+    const owner = await makeUser('ownerReassign');
+    const member = await makeUser('memberReassign');
+    testUserIds.push(owner.user.id, member.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Reassign Project',
+        key: 'TM11',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }, { name: 'Done', position: 2 }] },
+      },
+      include: { columns: true },
+    });
+    await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const done = project.columns.find((c) => c.name === 'Done')!;
+
+    const openTask = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Still open', projectId: project.id, columnId: todo.id, assigneeId: member.user.id });
+    const finishedTask = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Already done', projectId: project.id, columnId: done.id, assigneeId: member.user.id });
+
+    await request(app)
+      .delete(`/api/team/projects/${project.id}/members/${member.user.id}`)
+      .set('Authorization', `Bearer ${owner.token}`);
+
+    const openAfter = await prisma.task.findUniqueOrThrow({ where: { id: openTask.body.task.id } });
+    expect(openAfter.assigneeId).toBe(owner.user.id);
+    const finishedAfter = await prisma.task.findUniqueOrThrow({ where: { id: finishedTask.body.task.id } });
+    expect(finishedAfter.assigneeId).toBe(member.user.id);
   });
 });
 

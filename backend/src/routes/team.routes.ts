@@ -38,6 +38,24 @@ const updateRoleSchema = strictObject({
   role: z.enum(INVITABLE_ROLES),
 });
 
+/**
+ * Moves everything still open (not DONE/CANCELLED) that `fromUserId` was
+ * assigned in this project over to `toUserId` - a finished task's
+ * assignee is history, so those are left alone. Used both when someone is
+ * removed and when they leave on their own.
+ */
+async function reassignOpenTasks(
+  tx: Pick<typeof prisma, 'task'>,
+  projectId: string,
+  fromUserId: string,
+  toUserId: string
+): Promise<void> {
+  await tx.task.updateMany({
+    where: { projectId, assigneeId: fromUserId, status: { in: ['TODO', 'IN_PROGRESS', 'IN_REVIEW'] } },
+    data: { assigneeId: toUserId },
+  });
+}
+
 export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
   const router = Router();
   router.use(requireAuth(env));
@@ -174,12 +192,27 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
     '/projects/:projectId/members',
     requireProjectRole('VIEWER'),
     asyncRoute(async (req, res) => {
+      const project = await prisma.project.findUniqueOrThrow({
+        where: { id: req.params.projectId },
+        select: { ownerId: true, createdAt: true, owner: { select: SAFE_USER_SELECT } },
+      });
       const members = await prisma.projectMember.findMany({
         where: { projectId: req.params.projectId },
         include: { user: { select: SAFE_USER_SELECT } },
         orderBy: { joinedAt: 'asc' },
       });
-      res.json({ members });
+
+      // The owner isn't necessarily duplicated as a ProjectMember row -
+      // without this, they could be completely missing from their own
+      // project's member list. Their authority is always OWNER
+      // regardless of what any such row says.
+      const ownerAlreadyListed = members.some((m) => m.userId === project.ownerId);
+      const normalizedMembers = members.map((m) => (m.userId === project.ownerId ? { ...m, role: 'OWNER' as const } : m));
+      const ownerEntry = ownerAlreadyListed
+        ? []
+        : [{ id: `owner-${project.ownerId}`, role: 'OWNER' as const, joinedAt: project.createdAt, userId: project.ownerId, user: project.owner }];
+
+      res.json({ members: [...ownerEntry, ...normalizedMembers] });
     })
   );
 
@@ -264,10 +297,14 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
     requireProjectRole('ADMIN'),
     asyncRoute(async (req, res) => {
       const { projectId, userId } = req.params;
+      const removerId = asAuthed(req).user.id;
       const targetRole = await getProjectRole(userId, projectId);
       if (targetRole === 'OWNER') throw new BadRequestError('Cannot remove project owner.');
 
-      await prisma.projectMember.deleteMany({ where: { projectId, userId } });
+      await prisma.$transaction(async (tx) => {
+        await reassignOpenTasks(tx, projectId, userId, removerId);
+        await tx.projectMember.deleteMany({ where: { projectId, userId } });
+      });
       // Taken out of the live project room at once, not just denied the
       // next time they'd try to join it.
       if (io) kickFromProject(io, projectId, userId);
@@ -278,13 +315,20 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
   router.put(
     '/projects/:projectId/members/:userId/role',
     validateBody(updateRoleSchema),
-    // Role changes are owner-only - an Admin promoting themselves or
-    // another Admin is a privilege escalation path "manage people"
-    // shouldn't include.
-    requireProjectRole('OWNER'),
+    requireProjectRole('ADMIN'),
     asyncRoute(async (req, res) => {
       const { projectId, userId } = req.params;
       const body = req.body as z.infer<typeof updateRoleSchema>;
+      const callerId = asAuthed(req).user.id;
+
+      // An Admin can manage everyone else's role, but never their own
+      // (that's a privilege-escalation path "manage people" shouldn't
+      // include) and never the owner's - only the Owner can do either.
+      if (asProjectScoped(req).projectRole !== 'OWNER') {
+        if (userId === callerId) throw new ForbiddenError('Admins cannot change their own role.');
+        const targetRole = await getProjectRole(userId, projectId);
+        if (targetRole === 'OWNER') throw new ForbiddenError("Admins cannot change the project owner's role.");
+      }
 
       const membership = await prisma.projectMember
         .update({

@@ -467,8 +467,7 @@ class ServerStore {
    * Tears down everything tied to whoever was signed in, so the next
    * person to sign in on this same page gets a genuinely fresh store
    * rather than this one's leftover projects, socket and listeners.
-   * Called on sign-out, account deletion, and when a session really
-   * ends (see auth.tsx and lib/api.ts's session-ended event) - never
+   * Called on sign-out and account deletion (see auth.tsx) - never
    * reused afterwards, since getServerStore() drops this instance for a
    * brand new one on its next call.
    */
@@ -482,6 +481,20 @@ class ServerStore {
     this.socket?.disconnect();
     this.socket = null;
     this.listeners.clear();
+  }
+
+  /**
+   * Same person, same store, but the token changed under it (just
+   * changed their password - see settingsview.tsx) - the old socket's
+   * handshake auth is now stale and would get dropped by the same
+   * passwordChangedAt check the backend runs for a plain HTTP request
+   * (backend/src/routes/users.routes.ts), so reconnect with the new one
+   * instead of waiting for that to happen.
+   */
+  reconnectSocket() {
+    this.socket?.disconnect();
+    this.socket = null;
+    this.connectSocket();
   }
 
   // ---- shared state plumbing ----

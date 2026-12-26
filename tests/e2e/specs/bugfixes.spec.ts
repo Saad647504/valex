@@ -1,5 +1,13 @@
 import { test, expect } from '../support/fixtures';
-import { sharedAccounts, contextSignedInAs, createProject, inviteByEmail, acceptInviteByToken, type TestAccount } from '../support/accounts';
+import {
+  sharedAccounts,
+  registerAccount,
+  contextSignedInAs,
+  createProject,
+  inviteByEmail,
+  acceptInviteByToken,
+  type TestAccount,
+} from '../support/accounts';
 
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 
@@ -155,6 +163,50 @@ test.describe('A3: editing a note sends its color and sharing status, not just t
       // #c9b2e6 is "Paper color 4" (index 3 in NOTE_PALETTE), picked only
       // during the edit, not the create - proves the edit itself sent it.
       expect(saved.color).toBe('#c9b2e6');
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test.describe('B4: changing your password keeps you signed in', () => {
+  test("the new token the server issues is actually used, not ignored", async ({ browser }) => {
+    // A one-off account, not the shared pool - this test changes its
+    // password, which would otherwise invalidate the pool's cached
+    // token for every other spec that reuses it.
+    const pat = await registerAccount('pat');
+    const ctx = await contextSignedInAs(browser, pat, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/settings');
+      await page.getByRole('tab', { name: 'Security' }).click();
+      await page.getByLabel('Current password').fill(pat.password);
+      const newPassword = 'NewPassword456!';
+      await page.getByLabel('New password').fill(newPassword);
+      await page.getByRole('button', { name: 'Change password' }).click();
+      await expect(page.locator('#say')).toHaveText('Password changed', { timeout: 10000 });
+
+      // The old token is now stale (passwordChangedAt moved) - if the
+      // page kept using it instead of the one the server just issued,
+      // the very next authenticated action fails/signs out. Client-side
+      // nav only, no reload, so whatever token is actually in memory is
+      // what gets used here.
+      await page.locator('button.pj').click();
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: 'Your account' }).click();
+      await page.locator('.pop.mm').getByRole('button', { name: 'Settings' }).click();
+      await expect(page).toHaveURL(/\/app\/settings/);
+      await page.getByRole('tab', { name: 'Account' }).click();
+      await expect(page.getByRole('heading', { name: new RegExp(`signed in as ${pat.email}`) })).toBeVisible();
+
+      // And the token actually in use is the new one, not the old one -
+      // confirm directly rather than inferring it from the UI alone.
+      const liveToken = await page.evaluate(() => localStorage.getItem('auth_token'));
+      expect(liveToken).not.toBe(pat.token);
+      const meRes = await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/users/me`, {
+        headers: { Authorization: `Bearer ${liveToken}` },
+      });
+      expect(meRes.ok).toBe(true);
     } finally {
       await ctx.close();
     }

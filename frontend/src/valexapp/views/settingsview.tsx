@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore, type Settings } from '@/data';
 import { useAuth } from '@/data/auth';
-import { userAPI } from '@/lib/api';
+import { getServerStore } from '@/data/serverstore';
+import { setAuthToken, userAPI } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
 import { say } from '../board/toast';
@@ -102,7 +103,15 @@ function SecurityTab() {
     setError('');
     setBusy(true);
     try {
-      await userAPI.updatePassword({ currentPassword: current, newPassword: next });
+      const response = await userAPI.updatePassword({ currentPassword: current, newPassword: next });
+      // The server issues a new token - the old one stops working the
+      // instant passwordChangedAt moves (backend/src/routes/users.routes.ts),
+      // so without this, the very next request or socket reconnect would
+      // throw this same person out again, no sign-out ever asked for.
+      if (response?.token) {
+        setAuthToken(response.token);
+        getServerStore().reconnectSocket();
+      }
       setCurrent('');
       setNext('');
       say('Password changed');

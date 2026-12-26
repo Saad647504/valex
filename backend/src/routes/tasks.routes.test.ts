@@ -395,6 +395,66 @@ describe('tasks routes - permission levels', () => {
     expect(activities.map((a) => a.type)).toEqual(['TASK_CREATED', 'TASK_ASSIGNED']);
   });
 
+  it('refuses to assign a task to a Viewer, at creation and on update - they cannot work on it', async () => {
+    const owner = await makeUser('ownerAssignViewer');
+    const viewer = await makeUser('viewerAssignTarget');
+    testUserIds.push(owner.user.id, viewer.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'AV1');
+    await prisma.projectMember.create({ data: { userId: viewer.user.id, projectId: project.id, role: 'VIEWER' } });
+
+    const createRes = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Should not go to a viewer', projectId: project.id, columnId: column.id, assigneeId: viewer.user.id });
+    expect(createRes.status).toBe(400);
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Unassigned for now', projectId: project.id, columnId: column.id });
+
+    const updateRes = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ assigneeId: viewer.user.id });
+    expect(updateRes.status).toBe(400);
+  });
+
+  it('auto-assign skips Viewers entirely, even when they have the lightest load', async () => {
+    const owner = await makeUser('ownerAutoAssignSkipsViewer');
+    const viewer = await makeUser('viewerAutoAssignSkip');
+    const member = await makeUser('memberAutoAssignSkip');
+    testUserIds.push(owner.user.id, viewer.user.id, member.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'AA2');
+    await prisma.projectMember.create({ data: { userId: viewer.user.id, projectId: project.id, role: 'VIEWER' } });
+    await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
+
+    // Load up the owner and the member so the viewer (never assigned
+    // anything, so always "least loaded" by task count alone) would
+    // otherwise win.
+    for (let i = 0; i < 3; i++) {
+      await request(app)
+        .post('/api/tasks')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ title: `Owner load ${i}`, projectId: project.id, columnId: column.id, assigneeId: owner.user.id });
+      await request(app)
+        .post('/api/tasks')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ title: `Member load ${i}`, projectId: project.id, columnId: column.id, assigneeId: member.user.id });
+    }
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'To be auto-assigned', projectId: project.id, columnId: column.id });
+
+    const res = await request(app)
+      .post(`/api/tasks/${created.body.task.id}/auto-assign`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(200);
+    expect(res.body.task.assigneeId).not.toBe(viewer.user.id);
+  });
+
   it("a task's label follows the project's current key, not whatever key it had when the task was created", async () => {
     const owner = await makeUser('ownerKeyChange');
     testUserIds.push(owner.user.id);
@@ -524,6 +584,28 @@ describe('task comments', () => {
     expect(add.status).toBe(404);
   });
 
+  it('BUILD.md: a Viewer can read a task\'s comments but never write one', async () => {
+    const owner = await makeUser('ownerCommentsViewer');
+    const viewer = await makeUser('viewerComments');
+    testUserIds.push(owner.user.id, viewer.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'CMT4');
+    await prisma.projectMember.create({ data: { userId: viewer.user.id, projectId: project.id, role: 'VIEWER' } });
+    const task = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Viewer-visible task', projectId: project.id, columnId: column.id });
+    const taskId = task.body.task.id as string;
+
+    const list = await request(app).get(`/api/tasks/${taskId}/comments`).set('Authorization', `Bearer ${viewer.token}`);
+    expect(list.status).toBe(200);
+
+    const add = await request(app)
+      .post(`/api/tasks/${taskId}/comments`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ content: 'Viewers should not be able to post this' });
+    expect(add.status).toBe(403);
+  });
+
   it('rejects an empty comment', async () => {
     const owner = await makeUser('ownerCommentsEmpty');
     testUserIds.push(owner.user.id);
@@ -611,6 +693,39 @@ describe('task checklist', () => {
       .set('Authorization', `Bearer ${stranger.token}`)
       .send({ text: 'Should not be allowed' });
     expect(add.status).toBe(404);
+  });
+
+  it('BUILD.md: a Viewer can read a checklist but never add, tick or delete an item', async () => {
+    const owner = await makeUser('ownerChecklistViewer');
+    const viewer = await makeUser('viewerChecklist');
+    testUserIds.push(owner.user.id, viewer.user.id);
+    const { project, taskId } = await makeTask(owner, 'CHK5');
+    await prisma.projectMember.create({ data: { userId: viewer.user.id, projectId: project.id, role: 'VIEWER' } });
+
+    const item = await request(app)
+      .post(`/api/tasks/${taskId}/checklist`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ text: 'Existing item' });
+
+    const list = await request(app).get(`/api/tasks/${taskId}/checklist`).set('Authorization', `Bearer ${viewer.token}`);
+    expect(list.status).toBe(200);
+
+    const add = await request(app)
+      .post(`/api/tasks/${taskId}/checklist`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ text: 'Viewers should not be able to add this' });
+    expect(add.status).toBe(403);
+
+    const tick = await request(app)
+      .patch(`/api/tasks/${taskId}/checklist/${item.body.item.id}`)
+      .set('Authorization', `Bearer ${viewer.token}`)
+      .send({ completed: true });
+    expect(tick.status).toBe(403);
+
+    const del = await request(app)
+      .delete(`/api/tasks/${taskId}/checklist/${item.body.item.id}`)
+      .set('Authorization', `Bearer ${viewer.token}`);
+    expect(del.status).toBe(403);
   });
 
   it("refuses to toggle or delete a checklist item that belongs to a different task", async () => {

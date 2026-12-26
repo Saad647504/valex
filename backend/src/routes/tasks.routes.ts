@@ -102,6 +102,7 @@ async function assertColumnInProject(columnId: string, projectId: string) {
 async function assertAssigneeInProject(assigneeId: string, projectId: string) {
   const role = await getProjectRole(assigneeId, projectId);
   if (!role) throw new BadRequestError("That person isn't a member of this project.");
+  if (role === 'VIEWER') throw new BadRequestError('A Viewer cannot be assigned a task - they can only look.');
 }
 
 export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
@@ -315,10 +316,13 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       await requireTaskEditRole(userId, existing.projectId);
       const project = await prisma.project.findUniqueOrThrow({
         where: { id: existing.projectId },
-        include: { members: { select: { userId: true } } },
+        include: { members: { select: { userId: true, role: true } } },
       });
 
-      const candidateIds = [project.ownerId, ...project.members.map((m) => m.userId)];
+      // A Viewer can never actually work the task, so they're never a
+      // candidate - the owner always is, since they aren't duplicated
+      // as a ProjectMember row (same gap as the members list).
+      const candidateIds = [project.ownerId, ...project.members.filter((m) => m.role !== 'VIEWER').map((m) => m.userId)];
       const workloads = await Promise.all(
         candidateIds.map(async (candidateId) => ({
           userId: candidateId,
@@ -388,6 +392,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const task = await loadAccessibleTask(req.params.taskId, userId);
+      await requireTaskEditRole(userId, task.projectId);
       const body = req.body as z.infer<typeof createCommentSchema>;
 
       const comment = await prisma.comment.create({
@@ -417,6 +422,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const task = await loadAccessibleTask(req.params.taskId, userId);
+      await requireTaskEditRole(userId, task.projectId);
       const body = req.body as z.infer<typeof createChecklistItemSchema>;
 
       const last = await prisma.checklistItem.findFirst({ where: { taskId: task.id }, orderBy: { position: 'desc' } });
@@ -440,6 +446,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const task = await loadAccessibleTask(req.params.taskId, userId);
+      await requireTaskEditRole(userId, task.projectId);
       const existing = await loadChecklistItem(task.id, req.params.itemId);
       const body = req.body as z.infer<typeof updateChecklistItemSchema>;
 
@@ -456,6 +463,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const task = await loadAccessibleTask(req.params.taskId, userId);
+      await requireTaskEditRole(userId, task.projectId);
       const existing = await loadChecklistItem(task.id, req.params.itemId);
       await prisma.checklistItem.delete({ where: { id: existing.id } });
       res.json({ message: 'Checklist item deleted' });

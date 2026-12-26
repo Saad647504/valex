@@ -65,6 +65,17 @@ export function createSocketServer(
 ): SocketIOServer {
   const io = new SocketIOServer(httpServer, {
     cors: { origin: env.corsOrigins, credentials: true },
+    // engine.io's HTTP long-polling transport has a known crash: a client
+    // going offline mid-poll (a dropped connection, a tab closing, this
+    // app's own "lost connection" path) can make it call writeHead() on a
+    // response it already finished, which throws ERR_HTTP_HEADERS_SENT
+    // from deep inside engine.io/on-headers - uncaught, since it happens
+    // off the request's own call stack, which takes down the whole
+    // process for every connected user, not just the one that dropped.
+    // Skipping polling (the client is WebSocket-only too, below) avoids
+    // that code path entirely rather than trying to catch it after the
+    // fact.
+    transports: ['websocket'],
   });
 
   io.use((socket, next) => {

@@ -384,7 +384,12 @@ class ServerStore {
     const token = getAuthToken();
     if (!token) return;
     const wsUrl = process.env.NEXT_PUBLIC_WS_URL || undefined;
-    const socket = io(wsUrl || '', { auth: { token } });
+    // WebSocket-only, matching the server (backend/src/realtime/socket.ts)
+    // - engine.io's HTTP long-polling transport has a crash on a dropped
+    // connection that takes the whole backend process down, not just
+    // this one socket; skipping it client-side too avoids ever
+    // negotiating it in the first place.
+    const socket = io(wsUrl || '', { auth: { token }, transports: ['websocket'] });
     this.socket = socket;
 
     // BUILD.md point 5: reconnect catches up, and "Connected" is only

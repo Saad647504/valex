@@ -12,6 +12,29 @@ jobs:
     strategy:
       matrix:
         node-version: [18.x]
+    # A throwaway Postgres for this job only - never the real database.
+    # Exposed on localhost, which is also what scripts/assert-local-db.js
+    # requires before it lets any migration or test touch it.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: valex_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/valex_test?schema=public
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-real-00000000000000
+      JWT_EXPIRES_IN: 7d
+      NODE_ENV: test
+      CORS_ORIGIN: http://localhost:3000
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -37,10 +60,6 @@ jobs:
         working-directory: backend
         run: npm run typecheck
 
-      - name: Backend syntax check (the server that actually runs)
-        working-directory: backend
-        run: node --check src/ultra-minimal.js
-
       - name: Frontend typecheck
         working-directory: frontend
         run: npx tsc --noEmit --skipLibCheck
@@ -55,6 +74,18 @@ jobs:
       - name: Backend build
         working-directory: backend
         run: npm run build
+
+      - name: Backend - confirm the database is local before touching it
+        working-directory: backend
+        run: npm run assert-local-db
+
+      - name: Backend migrate (throwaway CI database)
+        working-directory: backend
+        run: npx prisma migrate deploy
+
+      - name: Backend tests
+        working-directory: backend
+        run: npx vitest run
 
       - name: Frontend build
         working-directory: frontend

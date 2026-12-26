@@ -2,7 +2,7 @@
   "name": "valex-backend",
   "version": "1.0.0",
   "description": "Backend API for Valex - Professional task management system",
-  "main": "src/ultra-minimal.js",
+  "main": "dist/server.js",
   "scripts": {
     "dev": "dotenv -e .env.local-dev -- npm run assert-local-db && dotenv -e .env.local-dev -- nodemon --watch src --ext ts --exec \"ts-node -r tsconfig-paths/register src/server.ts\"",
     "build": "tsc -p . && tsc-alias -p tsconfig.json",

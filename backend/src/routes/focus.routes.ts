@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { elapsedActiveSeconds, MIN_SAVED_SESSION_SECONDS } from '@/lib/focusSession';
-import { asyncRoute, NotFoundError } from '@/lib/errors';
+import { asyncRoute, BadRequestError, NotFoundError } from '@/lib/errors';
+import { getProjectRole } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
 import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
@@ -45,6 +46,20 @@ export function focusRoutes(env: AppEnv): Router {
     asyncRoute(async (req, res) => {
       const userId = asAuthed(req).user.id;
       const body = req.body as z.infer<typeof startSchema>;
+
+      // Both the project and (if given) the task get folded into the
+      // response (project name, task title) - never accept one the
+      // caller has no access to, or a task that doesn't actually belong
+      // to that project.
+      if (body.projectId && !(await getProjectRole(userId, body.projectId))) {
+        throw new BadRequestError("That project doesn't exist or you don't have access to it.");
+      }
+      if (body.taskId) {
+        const task = await prisma.task.findUnique({ where: { id: body.taskId }, select: { projectId: true } });
+        if (!task || task.projectId !== body.projectId) {
+          throw new BadRequestError("That task doesn't belong to the given project.");
+        }
+      }
 
       // One running session per person: end anything still ACTIVE or
       // PAUSED first - the old route only ended ACTIVE sessions, so a

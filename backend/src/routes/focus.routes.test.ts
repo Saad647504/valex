@@ -25,8 +25,54 @@ const testUserIds: string[] = [];
 
 afterAll(async () => {
   await prisma.focusSession.deleteMany({ where: { userId: { in: testUserIds } } });
+  await prisma.project.deleteMany({ where: { ownerId: { in: testUserIds } } });
   await prisma.user.deleteMany({ where: { id: { in: testUserIds } } });
   await prisma.$disconnect();
+});
+
+describe('focus session routes', () => {
+  it('refuses to start a session against a project the caller does not belong to, even though the response would show its name', async () => {
+    const owner = await makeUser('secretOwner');
+    const stranger = await makeUser('secretStranger');
+    testUserIds.push(owner.user.id, stranger.user.id);
+    const project = await prisma.project.create({ data: { name: 'Secret Project Name', key: 'FS1', ownerId: owner.user.id } });
+
+    const res = await request(app)
+      .post('/api/sessions/start')
+      .set('Authorization', `Bearer ${stranger.token}`)
+      .send({ duration: 1500, projectId: project.id });
+    expect(res.status).toBe(400);
+  });
+
+  it("refuses a taskId that isn't actually in the given project", async () => {
+    const owner = await makeUser('taskOwner');
+    testUserIds.push(owner.user.id);
+    const projectA = await prisma.project.create({
+      data: { name: 'Project A', key: 'FS2', ownerId: owner.user.id, columns: { create: [{ name: 'To Do', position: 1 }] } },
+      include: { columns: true },
+    });
+    const projectB = await prisma.project.create({
+      data: { name: 'Project B', key: 'FS3', ownerId: owner.user.id, columns: { create: [{ name: 'To Do', position: 1 }] } },
+      include: { columns: true },
+    });
+    const taskInB = await prisma.task.create({
+      data: {
+        title: 'Lives in B',
+        key: 'FS3-1',
+        number: 1,
+        projectId: projectB.id,
+        columnId: projectB.columns[0].id,
+        creatorId: owner.user.id,
+        position: 1,
+      },
+    });
+
+    const res = await request(app)
+      .post('/api/sessions/start')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ duration: 1500, projectId: projectA.id, taskId: taskInB.id });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('focus session routes', () => {

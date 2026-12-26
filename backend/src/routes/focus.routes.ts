@@ -65,37 +65,34 @@ export function focusRoutes(env: AppEnv): Router {
       // One running session per person, enforced by a partial unique
       // index (focus_sessions_one_live_per_user) - not just this
       // check-then-create, which several simultaneous requests could
-      // all pass before any of them commits. Interrupting whatever's
-      // still live, then creating, can itself race: two requests can
-      // both see nothing to interrupt and then collide on create, so
-      // the loser retries - by then the winner's session is the live
-      // one, so the retry's own updateMany correctly interrupts it and
-      // this request becomes the new live session instead of failing.
-      let session;
-      for (let attempt = 0; ; attempt++) {
-        await prisma.focusSession.updateMany({
+      // all pass before any of them commits. Rather than let them race
+      // and retry the loser around the unique violation (which only
+      // has so many retries to spend before genuinely heavy concurrency
+      // exhausts them and starts 500ing), an advisory lock scoped to
+      // this userId serializes every concurrent /start for the same
+      // person: each one fully interrupts-then-creates in turn, so
+      // there's never a collision to retry around, and all of them
+      // succeed. Different users hash to (almost certainly) different
+      // lock keys, so this never serializes across people.
+      const session = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${userId}))`;
+        await tx.focusSession.updateMany({
           where: { userId, status: { in: ['ACTIVE', 'PAUSED'] } },
           data: { status: 'INTERRUPTED', endedAt: new Date() },
         });
-        try {
-          session = await prisma.focusSession.create({
-            data: {
-              userId,
-              projectId: body.projectId,
-              taskId: body.taskId,
-              duration: body.duration,
-              sessionType: body.sessionType ?? 'FOCUS',
-              status: 'ACTIVE',
-              startedAt: new Date(),
-            },
-            include: SESSION_INCLUDE,
-          });
-          break;
-        } catch (err) {
-          const isUniqueViolation = err instanceof Object && 'code' in err && err.code === 'P2002';
-          if (!isUniqueViolation || attempt >= 4) throw err;
-        }
-      }
+        return tx.focusSession.create({
+          data: {
+            userId,
+            projectId: body.projectId,
+            taskId: body.taskId,
+            duration: body.duration,
+            sessionType: body.sessionType ?? 'FOCUS',
+            status: 'ACTIVE',
+            startedAt: new Date(),
+          },
+          include: SESSION_INCLUDE,
+        });
+      });
       res.status(201).json({ session, message: 'Focus session started' });
     })
   );

@@ -175,16 +175,16 @@ describe('focus session routes', () => {
     expect(completed.body.session.actualDuration).toBeLessThanOrEqual(1500);
   });
 
-  it('four simultaneous starts leave exactly one live session, never more', async () => {
+  it('twelve simultaneous starts for the same person all answer 201, leaving exactly one live session', async () => {
     const owner = await makeUser('concurrentStart');
     testUserIds.push(owner.user.id);
 
     const results = await Promise.all(
-      Array.from({ length: 4 }, () =>
+      Array.from({ length: 12 }, () =>
         request(app).post('/api/sessions/start').set('Authorization', `Bearer ${owner.token}`).send({ duration: 1500 })
       )
     );
-    expect(results.every((r) => r.status === 201)).toBe(true);
+    expect(results.map((r) => r.status)).toEqual(Array.from({ length: 12 }, () => 201));
 
     const liveSessions = await prisma.focusSession.findMany({
       where: { userId: owner.user.id, status: { in: ['ACTIVE', 'PAUSED'] } },

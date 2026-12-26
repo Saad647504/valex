@@ -213,8 +213,11 @@ Format as a simple list.`;
       try {
         aiResponse = await callOpenAI([{ role: 'user', content: prompt }], { maxTokens: 300, temperature: 0.8 });
       } catch (err) {
+        // BUILD.md: "never a prepared answer" when the AI itself fails -
+        // the fallback list below is only for when it answered but its
+        // text didn't parse into anything usable, a different case.
         if (!(err instanceof AiUnavailableError)) throw err;
-        res.json({ suggestions: fallbackSuggestions, aiUnavailable: true });
+        res.status(503).json(AI_UNAVAILABLE_RESPONSE);
         return;
       }
 

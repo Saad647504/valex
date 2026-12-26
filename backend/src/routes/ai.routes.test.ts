@@ -81,4 +81,28 @@ describe('ai routes', () => {
       .send({ projectId: project.id });
     expect(res.status).toBe(404);
   });
+
+  it('suggest-tasks degrades to the same 503, not a prepared list of suggestions, when AI is unavailable', async () => {
+    const user = await makeUser('suggestDegrade');
+    testUserIds.push(user.user.id);
+    const project = await prisma.project.create({ data: { name: 'Suggest Project', key: 'SGT1', ownerId: user.user.id } });
+
+    const res = await request(app)
+      .post('/api/ai/suggest-tasks')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ projectId: project.id });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('AI_UNAVAILABLE');
+    expect(res.body.message).toBe("The AI can't answer right now. Try again.");
+    expect(res.body.suggestions).toBeUndefined();
+  });
+
+  it('the public demo chat route works with no account and degrades to the same 503 when AI is unavailable', async () => {
+    const res = await request(app)
+      .post('/api/ai/demo/chat')
+      .send({ message: 'hello', context: { projectName: 'Demo', people: ['Alex'], tasks: [] } });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('AI_UNAVAILABLE');
+    expect(res.body.message).toBe("The AI can't answer right now. Try again.");
+  });
 });

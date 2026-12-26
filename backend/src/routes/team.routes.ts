@@ -327,7 +327,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const { projectId } = req.params;
       const userId = asAuthed(req).user.id;
       const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
-      if (project.ownerId === userId) throw new BadRequestError('The owner cannot leave their own project - transfer ownership or delete it instead.');
+      if (project.ownerId === userId) throw new BadRequestError('The owner cannot leave their own project - delete it instead.');
 
       await prisma.$transaction(async (tx) => {
         await reassignOpenTasks(tx, projectId, userId, project.ownerId);

@@ -338,6 +338,7 @@ describe('team routes', () => {
       .post(`/api/team/projects/${project.id}/leave`)
       .set('Authorization', `Bearer ${owner.token}`);
     expect(res.status).toBe(400);
+    expect(res.body.error).not.toMatch(/transfer ownership/i);
 
     const stillOwner = await prisma.project.findUniqueOrThrow({ where: { id: project.id } });
     expect(stillOwner.ownerId).toBe(owner.user.id);

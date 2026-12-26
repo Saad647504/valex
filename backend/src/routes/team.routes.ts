@@ -151,57 +151,41 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       if (!callerRole) throw new NotFoundError('Project not found.');
       if (!roleAtLeast(callerRole, 'ADMIN')) throw new ForbiddenError();
 
-      const project = await prisma.project.findUniqueOrThrow({ where: { id: body.projectId } });
+      await prisma.project.findUniqueOrThrow({ where: { id: body.projectId } });
 
+      // Every invite is pending until accepted, whether or not the email
+      // already has an account - adding an existing user straight to the
+      // project with no consent step, and echoing their name back to the
+      // inviter, is exactly the bug this route used to have. The response
+      // below never differs based on account existence, and never
+      // includes the invitation (which would leak its token).
       const invitedUser = await prisma.user.findUnique({ where: { email: body.email }, select: { id: true } });
 
-      if (!invitedUser) {
-        // No account yet: hold a pending invitation instead of 404ing -
-        // the old route required the email to already belong to a user.
-        const existingPending = await prisma.projectInvitation.findFirst({
-          where: { projectId: body.projectId, email: body.email, status: 'PENDING' },
+      if (invitedUser) {
+        const existingMember = await prisma.projectMember.findFirst({
+          where: { projectId: body.projectId, userId: invitedUser.id },
         });
-        if (existingPending) throw new ConflictError('That email already has a pending invitation.');
-
-        const invitation = await prisma.projectInvitation.create({
-          data: {
-            email: body.email,
-            role,
-            projectId: body.projectId,
-            inviterId,
-            token: crypto.randomBytes(32).toString('hex'),
-            expiresAt: new Date(Date.now() + INVITE_EXPIRY_MS),
-          },
-        });
-        res.status(201).json({ invitation, message: 'Invitation sent - they can join once they create an account.' });
-        return;
+        if (existingMember) throw new ConflictError('User is already a project member.');
       }
 
-      const existingMember = await prisma.projectMember.findFirst({
-        where: { projectId: body.projectId, userId: invitedUser.id },
+      const existingPending = await prisma.projectInvitation.findFirst({
+        where: { projectId: body.projectId, email: body.email, status: 'PENDING' },
       });
-      if (existingMember) throw new ConflictError('User is already a project member.');
+      if (existingPending) throw new ConflictError('That email already has a pending invitation.');
 
-      const membership = await prisma.projectMember.create({
-        data: { projectId: body.projectId, userId: invitedUser.id, role },
-        include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
+      await prisma.projectInvitation.create({
+        data: {
+          email: body.email,
+          role,
+          projectId: body.projectId,
+          inviterId,
+          inviteeId: invitedUser?.id,
+          token: crypto.randomBytes(32).toString('hex'),
+          expiresAt: new Date(Date.now() + INVITE_EXPIRY_MS),
+        },
       });
 
-      try {
-        await prisma.notification.create({
-          data: {
-            userId: invitedUser.id,
-            type: 'PROJECT_UPDATED',
-            title: 'Added to a project',
-            message: `You've been added to "${project.name}"`,
-            data: { projectId: project.id },
-          },
-        });
-      } catch {
-        // Best-effort - a failed notification shouldn't fail the invite itself.
-      }
-
-      res.status(201).json({ membership, message: 'User added to project successfully' });
+      res.status(201).json({ message: 'Invitation sent - they need to accept it to join.' });
     })
   );
 

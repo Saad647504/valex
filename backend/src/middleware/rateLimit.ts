@@ -1,5 +1,5 @@
 import type { Request } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { ipKeyGenerator, rateLimit } from 'express-rate-limit';
 import type { AuthedRequest } from '@/middleware/auth';
 
 const commonOptions = {
@@ -45,7 +45,7 @@ export const registerLimiter = rateLimit({
 export const passwordChangeLimiter = rateLimit({
   ...commonOptions,
   limit: 10,
-  keyGenerator: (req: Request) => (req as AuthedRequest).user?.id ?? req.ip ?? 'unknown',
+  keyGenerator: (req: Request) => (req as AuthedRequest).user?.id ?? ipKeyGenerator(req.ip ?? 'unknown'),
   message: { error: 'Too many attempts. Try again later.' },
 });
 

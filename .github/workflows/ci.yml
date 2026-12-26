@@ -38,6 +38,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Full history, not the default shallow clone - leakedSecret.test.ts
+          # reads an old commit (f865fc3) straight out of git history, which
+          # a depth-1 checkout wouldn't have.
+          fetch-depth: 0
 
       - name: Use Node.js ${{ matrix.node-version }}
         uses: actions/setup-node@v4

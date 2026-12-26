@@ -210,6 +210,7 @@ export const taskAPI = {
     assigneeId?: string;
     priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
     estimatedMinutes?: number;
+    dueDate?: string | null;
     useAI?: boolean;
   }) => apiRequest('/api/tasks', {
     method: 'POST',

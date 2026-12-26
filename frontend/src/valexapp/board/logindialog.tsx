@@ -2,6 +2,9 @@
 
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useAuth } from '@/data/auth';
+import { getDemoStore } from '@/data/store';
+import type { DemoState } from '@/data/types';
+import { migrateDemoProjects } from '@/data/migratedemo';
 import { SLOW_REQUEST_EVENT, type SlowRequestDetail } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import { CloseIcon } from './icons';
@@ -15,6 +18,10 @@ function errorMessage(err: unknown): string {
   return anyErr?.body?.error || anyErr?.message || 'Something went wrong. Try again.';
 }
 
+function plural(n: number): string {
+  return `${n} project${n === 1 ? '' : 's'}`;
+}
+
 /** The "log in, on a page from the same notebook" dialog, ported from login() in extra.js. */
 const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, ref) {
   const { route, navigate } = useAppRouter();
@@ -26,6 +33,10 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
   // BUILD.md point 3: if this takes longer than 3 seconds, say so and
   // offer the demo meanwhile - nobody should just see a frozen button.
   const [slow, setSlow] = useState(false);
+  // BUILD.md point 9: ask, once, whether to bring the demo's projects
+  // into the new account - but never its sample people.
+  const [demoToMigrate, setDemoToMigrate] = useState<DemoState | null>(null);
+  const [migrating, setMigrating] = useState(false);
 
   useEffect(() => {
     if (!busy) {
@@ -45,6 +56,7 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
       setSignup(up);
       setError('');
       setBusy(false);
+      setDemoToMigrate(null);
       dialogRef.current?.showModal();
     },
   }));
@@ -68,19 +80,69 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
     setBusy(true);
     try {
       if (signup) {
+        // Captured before register() swaps the dispatcher over to the
+        // server store - this is the only chance to see the demo's data.
+        const demoSnapshot = getDemoStore().getSnapshot();
         const firstName = String(data.get('firstName') || '').trim();
         const lastName = String(data.get('lastName') || '').trim();
         await register({ firstName, lastName, email, password });
+        form.reset();
+        if (demoSnapshot.signedIn) {
+          setDemoToMigrate(demoSnapshot);
+          return;
+        }
       } else {
         await login(email, password);
+        form.reset();
       }
-      form.reset();
       goToApp();
     } catch (err) {
       setError(errorMessage(err));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function bringDemoAlong() {
+    if (!demoToMigrate) return;
+    setMigrating(true);
+    try {
+      await migrateDemoProjects(demoToMigrate);
+    } finally {
+      setMigrating(false);
+      goToApp();
+      window.location.reload();
+    }
+  }
+
+  function startFresh() {
+    goToApp();
+  }
+
+  if (demoToMigrate) {
+    return (
+      <dialog ref={dialogRef} id="lg" aria-label="Bring your demo along?" onClick={(e) => e.target === dialogRef.current && close()}>
+        <div className="book2">
+          <button type="button" className="x" aria-label="Close" onClick={close}>
+            <CloseIcon />
+          </button>
+          <h2>Bring your demo along?</h2>
+          <p>
+            You were trying out {plural(demoToMigrate.projects.length)} in this browser. Add{' '}
+            {demoToMigrate.projects.length === 1 ? 'it' : 'them'} to your new account? The people in the demo stay
+            behind - only your tasks come along, assigned to you.
+          </p>
+          <button className="yb" onClick={bringDemoAlong} disabled={migrating}>
+            {migrating ? 'Adding your projects…' : `Bring ${demoToMigrate.projects.length === 1 ? 'it' : 'them'} along`}
+          </button>
+          <p className="or">
+            <button type="button" className="lk k2" onClick={startFresh} disabled={migrating}>
+              Start fresh instead
+            </button>
+          </p>
+        </div>
+      </dialog>
+    );
   }
 
   return (

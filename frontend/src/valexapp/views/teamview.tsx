@@ -21,13 +21,7 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
     if (!hidden) document.title = 'Team – Valex';
   }, [hidden]);
 
-  // Every app page mounts unconditionally (see shell.tsx) - a brand new
-  // real account genuinely has zero projects until it creates one, so
-  // this (like BoardView already did) has to tolerate that rather than
-  // dereference a project that doesn't exist yet.
-  if (!project) return null;
-
-  const admin = project.own;
+  const admin = project?.own;
 
   function personName(w: string): string {
     return w === 'DU' ? 'You' : state.people[w]?.name ?? w;
@@ -72,6 +66,15 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
     if (!state.lastInviteLink || state.lastInviteLink === copiedLink) return;
     setCopiedLink(null);
   }, [state.lastInviteLink, copiedLink]);
+
+  // Every app page mounts unconditionally (see shell.tsx) - a brand new
+  // real account genuinely has zero projects until it creates one, so
+  // this (like BoardView already did) has to tolerate that rather than
+  // dereference a project that doesn't exist yet. Placed after every
+  // hook above, never before - an early return earlier than this would
+  // make this component call a different number of hooks depending on
+  // whether a project exists yet, which is exactly what broke it before.
+  if (!project) return null;
 
   function copyInviteLink() {
     if (!state.lastInviteLink) return;

@@ -54,7 +54,13 @@ async function buildProjectFixture() {
   testUserIds.push(owner.user.id, admin.user.id, member.user.id, viewer.user.id, stranger.user.id);
 
   const project = await prisma.project.create({
-    data: { name: `Matrix fixture ${label}`, key: `MX${fixtureCounter}`, ownerId: owner.user.id },
+    data: {
+      name: `Matrix fixture ${label}`,
+      key: `MX${fixtureCounter}`,
+      ownerId: owner.user.id,
+      columns: { create: [{ name: 'To Do', position: 1 }, { name: 'Doing', position: 2 }] },
+    },
+    include: { columns: true },
   });
   await prisma.projectMember.createMany({
     data: [
@@ -64,8 +70,25 @@ async function buildProjectFixture() {
     ],
   });
 
+  const [columnId, secondColumnId] = project.columns.map((c) => c.id);
+  // A high, unlikely-to-collide number - real task numbers come from
+  // nextTaskNumber()'s own per-project counter, starting at 1, which
+  // POST /api/tasks's own matrix entry actually exercises against this
+  // same project.
+  const task = await prisma.task.create({
+    data: { title: 'Matrix fixture task', number: 900000, status: 'TODO', priority: 'MEDIUM', position: 1, projectId: project.id, columnId, creatorId: owner.user.id },
+  });
+  const checklistItem = await prisma.checklistItem.create({ data: { text: 'Matrix fixture item', taskId: task.id, position: 1 } });
+
   const tokens: Record<ProjectRole, string> = { VIEWER: viewer.token, MEMBER: member.token, ADMIN: admin.token, OWNER: owner.token };
-  const ctx: ProjectRequestContext = { projectId: project.id, memberUserId: member.user.id };
+  const ctx: ProjectRequestContext = {
+    projectId: project.id,
+    memberUserId: member.user.id,
+    columnId,
+    secondColumnId,
+    taskId: task.id,
+    checklistItemId: checklistItem.id,
+  };
   return { ctx, tokens, strangerToken: stranger.token };
 }
 

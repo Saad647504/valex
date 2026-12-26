@@ -40,6 +40,13 @@ export interface ProjectRequestContext {
    * time a later tier's call runs buildRequest again.
    */
   memberUserId: string;
+  /** A column in the fixture project, and a second one to move a task into. */
+  columnId: string;
+  secondColumnId: string;
+  /** A task already sitting in columnId, owned by the fixture - safe to read, update or move repeatedly. */
+  taskId: string;
+  /** A checklist item already on taskId - safe to read or PATCH (toggle) repeatedly; never deleted by a route under test here. */
+  checklistItemId: string;
 }
 
 export interface ProjectRouteRequest {
@@ -98,21 +105,90 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   },
   'GET /api/projects/:projectId/activity': { kind: 'project', minRole: 'VIEWER' },
 
-  // tasks - keyed by a task id, not a :projectId path segment, so they
-  // aren't part of the project-role matrix; their own MEMBER-vs-VIEWER
-  // edit gate is covered directly in tasks.routes.test.ts.
+  // tasks - keyed by a task id, not a :projectId path segment, so each
+  // needs its own buildRequest to find the project through the
+  // fixture's task instead of substituting :projectId directly. Reads
+  // are VIEWER+; every write is MEMBER+ (a Viewer only looks).
   'GET /api/tasks': { kind: 'authenticated' },
-  'POST /api/tasks': { kind: 'authenticated' },
-  'PATCH /api/tasks/:id': { kind: 'authenticated' },
-  'PATCH /api/tasks/:id/move': { kind: 'authenticated' },
-  'DELETE /api/tasks/:id': { kind: 'authenticated' },
-  'POST /api/tasks/:id/auto-assign': { kind: 'authenticated' },
-  'GET /api/tasks/:taskId/comments': { kind: 'authenticated' },
-  'POST /api/tasks/:taskId/comments': { kind: 'authenticated' },
-  'GET /api/tasks/:taskId/checklist': { kind: 'authenticated' },
-  'POST /api/tasks/:taskId/checklist': { kind: 'authenticated' },
-  'PATCH /api/tasks/:taskId/checklist/:itemId': { kind: 'authenticated' },
-  'DELETE /api/tasks/:taskId/checklist/:itemId': { kind: 'authenticated' },
+  'POST /api/tasks': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    buildRequest: (ctx) => ({ method: 'POST', path: '/api/tasks', body: { title: 'Matrix task', projectId: ctx.projectId, columnId: ctx.columnId } }),
+  },
+  'PATCH /api/tasks/:id': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    buildRequest: (ctx) => ({ method: 'PATCH', path: `/api/tasks/${ctx.taskId}`, body: { title: 'Matrix check' } }),
+  },
+  'PATCH /api/tasks/:id/move': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    buildRequest: (ctx) => ({ method: 'PATCH', path: `/api/tasks/${ctx.taskId}/move`, body: { columnId: ctx.secondColumnId } }),
+  },
+  'DELETE /api/tasks/:id': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    // Destructive - a fresh disposable task per call, not the fixture's
+    // shared taskId, so one tier's successful delete can't 404 the next.
+    buildRequest: async (ctx) => {
+      const { prisma } = await import('@/lib/prisma');
+      // A random high number, not nextTaskNumber(), is enough here - just
+      // needs to not collide with the fixture's own task.
+      const task = await prisma.task.create({
+        data: {
+          title: 'Matrix disposable',
+          number: 100000 + Math.floor(Math.random() * 100000),
+          status: 'TODO',
+          priority: 'MEDIUM',
+          position: 1,
+          projectId: ctx.projectId,
+          columnId: ctx.columnId,
+          creatorId: ctx.memberUserId,
+        },
+      });
+      return { method: 'DELETE', path: `/api/tasks/${task.id}` };
+    },
+  },
+  'POST /api/tasks/:id/auto-assign': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    buildRequest: (ctx) => ({ method: 'POST', path: `/api/tasks/${ctx.taskId}/auto-assign` }),
+  },
+  'GET /api/tasks/:taskId/comments': {
+    kind: 'project',
+    minRole: 'VIEWER',
+    buildRequest: (ctx) => ({ method: 'GET', path: `/api/tasks/${ctx.taskId}/comments` }),
+  },
+  'POST /api/tasks/:taskId/comments': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    buildRequest: (ctx) => ({ method: 'POST', path: `/api/tasks/${ctx.taskId}/comments`, body: { content: 'Matrix comment' } }),
+  },
+  'GET /api/tasks/:taskId/checklist': {
+    kind: 'project',
+    minRole: 'VIEWER',
+    buildRequest: (ctx) => ({ method: 'GET', path: `/api/tasks/${ctx.taskId}/checklist` }),
+  },
+  'POST /api/tasks/:taskId/checklist': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    buildRequest: (ctx) => ({ method: 'POST', path: `/api/tasks/${ctx.taskId}/checklist`, body: { text: 'Matrix item' } }),
+  },
+  'PATCH /api/tasks/:taskId/checklist/:itemId': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    buildRequest: (ctx) => ({ method: 'PATCH', path: `/api/tasks/${ctx.taskId}/checklist/${ctx.checklistItemId}`, body: { completed: true } }),
+  },
+  'DELETE /api/tasks/:taskId/checklist/:itemId': {
+    kind: 'project',
+    minRole: 'MEMBER',
+    // Destructive - a fresh disposable item per call, same reasoning as the task delete above.
+    buildRequest: async (ctx) => {
+      const { prisma } = await import('@/lib/prisma');
+      const item = await prisma.checklistItem.create({ data: { text: 'Matrix disposable item', taskId: ctx.taskId, position: Math.random() * 1000 + 1000 } });
+      return { method: 'DELETE', path: `/api/tasks/${ctx.taskId}/checklist/${item.id}` };
+    },
+  },
 
   // notes - a personal (optionally project-shared) resource, scoped by
   // ownership/sharing rather than by project role.

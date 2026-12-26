@@ -135,6 +135,22 @@ describe('focus session routes', () => {
     expect(completed.body.session.actualDuration).toBeLessThan(90);
   });
 
+  it('never saves more than the planned length, even if the session was left running for hours', async () => {
+    const owner = await makeUser('overrun');
+    testUserIds.push(owner.user.id);
+
+    const started = await request(app)
+      .post('/api/sessions/start')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ duration: 1500 }); // a planned 25-minute session
+    const id = started.body.session.id as string;
+    // Left running for 10 hours instead of being completed at 25 minutes.
+    await prisma.focusSession.update({ where: { id }, data: { startedAt: new Date(Date.now() - 10 * 60 * 60 * 1000) } });
+
+    const completed = await request(app).post(`/api/sessions/${id}/complete`).set('Authorization', `Bearer ${owner.token}`).send({});
+    expect(completed.body.session.actualDuration).toBeLessThanOrEqual(1500);
+  });
+
   it('starting a new session ends a still-paused one, not just an active one', async () => {
     const owner = await makeUser('orphan');
     testUserIds.push(owner.user.id);

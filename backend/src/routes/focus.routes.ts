@@ -127,7 +127,10 @@ export function focusRoutes(env: AppEnv): Router {
       if (!session) throw new NotFoundError('Active session not found.');
 
       const now = new Date();
-      const actualDuration = elapsedActiveSeconds(session, now);
+      // Never more than what was planned - a session left running (or
+      // never paused) well past its own duration shouldn't save more
+      // time than it was ever meant to run.
+      const actualDuration = Math.min(elapsedActiveSeconds(session, now), session.duration);
 
       if (actualDuration < MIN_SAVED_SESSION_SECONDS) {
         // Not saved at all - too short to mean anything, and keeping a

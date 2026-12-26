@@ -201,6 +201,8 @@ class ServerStore {
   private meUserId: string | null = null;
   private socket: Socket | null = null;
   private loadPromise: Promise<void> | null = null;
+  private onOffline: (() => void) | null = null;
+  private onOnline: (() => void) | null = null;
 
   private projectIdByKey = new Map<string, string>();
   private columnIdsByProjectId = new Map<string, string[]>();
@@ -252,7 +254,17 @@ class ServerStore {
         UN: { name: 'Unassigned', color: '#c7c7c7' },
         SYS: { name: 'Valex', color: '#8f8f8f' },
       };
-      const projects = await Promise.all((serverProjects as ServerProject[]).map((p) => this.mapProject(p, people)));
+      // Project.key is unique per *owner* on the server, not worldwide -
+      // someone who owns "FT" and is also a member of someone else's "FT"
+      // would otherwise get two projects presenting the exact same key,
+      // and every lookup below keys off that string. Disambiguating once,
+      // here, before anything else touches it, means every one of this
+      // class's other ~30 call sites (which all already read p.key, never
+      // the raw server key) just keeps working unchanged.
+      const displayKeyById = displayKeysFor(serverProjects as ServerProject[]);
+      const projects = await Promise.all(
+        (serverProjects as ServerProject[]).map((p) => this.mapProject(p, people, displayKeyById.get(p.id)!))
+      );
 
       // Every task's comments and checklist, fetched up front rather than
       // lazily per-open-task, so the board/detail screens never need a
@@ -421,11 +433,13 @@ class ServerStore {
     // say so right away instead of waiting on the slower path, and nudge
     // the client to retry as soon as the network's back rather than
     // waiting out its own backoff delay.
+    this.onOffline = markDisconnected;
+    this.onOnline = () => {
+      if (!socket.connected) socket.connect();
+    };
     if (typeof window !== 'undefined') {
-      window.addEventListener('offline', markDisconnected);
-      window.addEventListener('online', () => {
-        if (!socket.connected) socket.connect();
-      });
+      window.addEventListener('offline', this.onOffline);
+      window.addEventListener('online', this.onOnline);
     }
 
     socket.on('task-created', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
@@ -447,6 +461,27 @@ class ServerStore {
     socket.on('notification-created', ({ notification }: { notification: any }) => this.onNotificationCreated(notification));
 
     rejoin();
+  }
+
+  /**
+   * Tears down everything tied to whoever was signed in, so the next
+   * person to sign in on this same page gets a genuinely fresh store
+   * rather than this one's leftover projects, socket and listeners.
+   * Called on sign-out, account deletion, and when a session really
+   * ends (see auth.tsx and lib/api.ts's session-ended event) - never
+   * reused afterwards, since getServerStore() drops this instance for a
+   * brand new one on its next call.
+   */
+  teardown() {
+    if (typeof window !== 'undefined') {
+      if (this.onOffline) window.removeEventListener('offline', this.onOffline);
+      if (this.onOnline) window.removeEventListener('online', this.onOnline);
+    }
+    this.onOffline = null;
+    this.onOnline = null;
+    this.socket?.disconnect();
+    this.socket = null;
+    this.listeners.clear();
   }
 
   // ---- shared state plumbing ----
@@ -555,8 +590,8 @@ class ServerStore {
     return (idx >= 0 ? idx : 0) as Column;
   }
 
-  private async mapProject(p: ServerProject, people: DemoState['people']): Promise<Project> {
-    this.projectIdByKey.set(p.key, p.id);
+  private async mapProject(p: ServerProject, people: DemoState['people'], displayKey: string): Promise<Project> {
+    this.projectIdByKey.set(displayKey, p.id);
     const sortedColumns = [...p.columns].sort((a, b) => a.position - b.position);
     this.columnIdsByProjectId.set(
       p.id,
@@ -581,7 +616,7 @@ class ServerStore {
     }
 
     return {
-      key: p.key,
+      key: displayKey,
       name: p.name,
       desc: p.description ?? '',
       own: isOwner,
@@ -1140,6 +1175,8 @@ class ServerStore {
           content: note.b,
           tags: note.g != null ? [note.g].filter(Boolean) : undefined,
           isPinned: note.pinned,
+          color: note.c != null ? NOTE_COLOR_HEX(note.c) : undefined,
+          isPrivate: note.pv,
         })
         .catch((err: unknown) => say(apiErrorMessage(err)));
       return;
@@ -1507,6 +1544,32 @@ async function fetchActivity(projectId: string): Promise<any[]> {
   return activities || [];
 }
 
+/**
+ * Project.key is unique per owner on the server, not across everyone who
+ * can see it - someone who owns "FT" and is also a member of someone
+ * else's "FT" sees both in the same list. Picks a display key for every
+ * project in that list: the plain key normally, or key + a short slice
+ * of that project's own id for every project in a colliding group, so
+ * the one place this is genuinely ambiguous (two of *this* person's own
+ * projects sharing a key) is resolved once, up front, rather than left
+ * for every lookup downstream to get wrong.
+ */
+function displayKeysFor(projects: ServerProject[]): Map<string, string> {
+  const byRawKey = new Map<string, ServerProject[]>();
+  for (const p of projects) {
+    const list = byRawKey.get(p.key) ?? [];
+    list.push(p);
+    byRawKey.set(p.key, list);
+  }
+  const result = new Map<string, string>();
+  byRawKey.forEach((list) => {
+    for (const p of list) {
+      result.set(p.id, list.length > 1 ? `${p.key}-${p.id.slice(-5)}` : p.key);
+    }
+  });
+  return result;
+}
+
 const NOTE_PALETTE = ['#fdd14b', '#f3b9a0', '#b5cfa0', '#c9b2e6', '#f3e7d3'];
 function NOTE_COLOR_INDEX(hex: string): number {
   const idx = NOTE_PALETTE.indexOf(hex);
@@ -1529,6 +1592,18 @@ let singleton: ServerStore | null = null;
 export function getServerStore(): ServerStore {
   if (!singleton) singleton = new ServerStore();
   return singleton;
+}
+
+/**
+ * Drops this browser tab's store entirely - the next getServerStore()
+ * call builds a brand new one. Without this, signing out and someone
+ * else signing in on the same page (no refresh) would keep reading the
+ * first person's projects forever, since the module-level singleton
+ * above is otherwise never replaced.
+ */
+export function resetServerStore() {
+  singleton?.teardown();
+  singleton = null;
 }
 
 export type { ServerStore };

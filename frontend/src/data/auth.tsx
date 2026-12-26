@@ -10,6 +10,7 @@
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { authAPI, getAuthToken, pingBackendHealth, setAuthToken, userAPI } from '@/lib/api';
+import { resetServerStore } from './serverstore';
 
 export interface AuthUser {
   id: string;
@@ -77,6 +78,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   function logout() {
+    // Drop this tab's server-backed store (socket included) before
+    // clearing the token, so whoever signs in next - on this same page,
+    // no refresh - gets a genuinely fresh one instead of this person's
+    // leftover projects.
+    resetServerStore();
     authAPI.logout();
     setUser(null);
     setStatus('guest');

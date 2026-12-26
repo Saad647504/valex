@@ -93,4 +93,17 @@ describe('users routes', () => {
       .send({ firstName: 'New', isAdmin: true });
     expect(res.status).toBe(400);
   });
+
+  it('can set avatarColor, chosenDesk and reducedMotion', async () => {
+    const user = await makeUser('prefs');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ avatarColor: '#ff00aa', chosenDesk: 'walnut', reducedMotion: true });
+    expect(res.status).toBe(200);
+    expect(res.body.user.avatarColor).toBe('#ff00aa');
+    expect(res.body.user.chosenDesk).toBe('walnut');
+    expect(res.body.user.reducedMotion).toBe(true);
+  });
 });

@@ -17,6 +17,9 @@ const PUBLIC_USER_SELECT = {
   lastName: true,
   role: true,
   avatar: true,
+  avatarColor: true,
+  chosenDesk: true,
+  reducedMotion: true,
   isActive: true,
   isDemo: true,
   createdAt: true,
@@ -34,6 +37,9 @@ const updateProfileSchema = strictObject({
     .optional(),
   email: z.string().trim().toLowerCase().email().max(255).optional(),
   avatar: z.string().trim().max(2000).optional(),
+  avatarColor: z.string().trim().max(32).optional(),
+  chosenDesk: z.string().trim().max(64).optional(),
+  reducedMotion: z.boolean().optional(),
 });
 
 const updatePasswordSchema = strictObject({

@@ -470,6 +470,11 @@ class ServerStore {
     this.onOffline = markDisconnected;
     this.onOnline = () => {
       if (!socket.connected) socket.connect();
+      // A blip the socket itself survived (brief enough that it never
+      // missed its heartbeat) never disconnects, so 'connect' never fires
+      // again to clear wasDisconnected and say "Connected" - without this,
+      // the last thing the person ever heard was "Reconnecting…".
+      else rejoin();
     };
     if (typeof window !== 'undefined') {
       window.addEventListener('offline', this.onOffline);

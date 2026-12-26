@@ -793,4 +793,35 @@ test.describe('C: live updates', () => {
       await ctx.close();
     }
   });
+
+  test('C17: a wifi blip the socket itself survives still ends with "Connected", not stuck on "Reconnecting…"', async ({ browser }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/board');
+      // connectSocket() (where the offline/online listeners this test
+      // exercises get attached) only runs once loadAll() resolves - but
+      // the board renders immediately from the same seed data every page
+      // starts from, "DU" initials included, well before that real load
+      // finishes. Wait for the avatar to show anna's own real initials
+      // ("AT", from registerAccount('anna')'s firstName/lastName) rather
+      // than something that's already on screen from the seed.
+      await expect(page.locator('#meb')).toHaveText('AT', { timeout: 20000 });
+
+      // A synthetic 'offline'/'online' pair - unlike context.setOffline(),
+      // this never touches the real network, so the real socket connection
+      // (and the real server round trip "Connected" needs) stays up the
+      // whole time: exactly "a blip the socket itself survives".
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')));
+      await expect(page.locator('#say')).toHaveText('Reconnecting…');
+
+      await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      // The toast's own 2.6s auto-hide would otherwise make a bug here
+      // look like a pass - wait past it, then confirm "Connected" was the
+      // next thing actually said, not just that "Reconnecting…" faded.
+      await expect(page.locator('#say')).toHaveText('Connected', { timeout: 10000 });
+    } finally {
+      await ctx.close();
+    }
+  });
 });

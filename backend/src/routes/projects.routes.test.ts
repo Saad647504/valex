@@ -112,4 +112,39 @@ describe('projects routes', () => {
 
     expect(res.status).toBe(403);
   });
+
+  it("lets a Viewer read the project's activity feed, most recent first, but 404s a stranger", async () => {
+    const owner = await makeUser('ownerActivity');
+    const viewer = await makeUser('viewerActivity');
+    const stranger = await makeUser('strangerActivity');
+    const created = await request(app)
+      .post('/api/projects')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ name: 'Activity Feed Project', key: 'FEED' });
+    const projectId = created.body.project.id as string;
+    await prisma.projectMember.create({ data: { userId: viewer.user.id, projectId, role: 'VIEWER' } });
+
+    const columnId = created.body.project.columns[0].id as string;
+    const first = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'First tracked task', projectId, columnId });
+    await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Second tracked task', projectId, columnId });
+
+    const asViewer = await request(app).get(`/api/projects/${projectId}/activity`).set('Authorization', `Bearer ${viewer.token}`);
+    expect(asViewer.status).toBe(200);
+    expect(asViewer.body.activities.map((a: { description: string }) => a.description)).toEqual([
+      'created "Second tracked task"',
+      'created "First tracked task"',
+    ]);
+    expect(asViewer.body.activities[0].actor.id).toBe(owner.user.id);
+
+    const asStranger = await request(app)
+      .get(`/api/projects/${projectId}/activity`)
+      .set('Authorization', `Bearer ${stranger.token}`);
+    expect(asStranger.status).toBe(404);
+  });
 });

@@ -324,11 +324,24 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       );
       const leastLoaded = workloads.reduce((min, current) => (current.taskCount < min.taskCount ? current : min));
 
-      const task = await prisma.task.update({
-        where: { id: existing.id },
-        data: { assigneeId: leastLoaded.userId },
-        include: TASK_INCLUDE,
+      const task = await prisma.$transaction(async (tx) => {
+        const updated = await tx.task.update({
+          where: { id: existing.id },
+          data: { assigneeId: leastLoaded.userId },
+          include: TASK_INCLUDE,
+        });
+        await recordActivity(tx, {
+          projectId: updated.projectId,
+          actorId: userId,
+          type: 'TASK_ASSIGNED',
+          description: `auto-assigned "${updated.title}" to ${updated.assignee?.firstName ?? 'a team member'}`,
+          taskId: updated.id,
+        });
+        return updated;
       });
+
+      const labeledTask = withTaskLabel(task);
+      emitToProject(io, task.projectId, 'task-updated', { task: labeledTask });
 
       if (task.assigneeId) {
         try {
@@ -346,7 +359,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         }
       }
 
-      res.json({ task: withTaskLabel(task), message: `Task auto-assigned to ${task.assignee?.firstName ?? 'team member'}` });
+      res.json({ task: labeledTask, message: `Task auto-assigned to ${task.assignee?.firstName ?? 'team member'}` });
     })
   );
 

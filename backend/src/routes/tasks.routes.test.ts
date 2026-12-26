@@ -377,6 +377,24 @@ describe('tasks routes - permission levels', () => {
     expect(activities.every((a) => a.projectId === project.id && a.actorId === owner.user.id)).toBe(true);
   });
 
+  it('auto-assign writes an activity row too, not silently', async () => {
+    const owner = await makeUser('ownerAutoAssign');
+    testUserIds.push(owner.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'AA1');
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Needs an assignee', projectId: project.id, columnId: column.id });
+
+    const res = await request(app)
+      .post(`/api/tasks/${created.body.task.id}/auto-assign`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(200);
+
+    const activities = await prisma.activity.findMany({ where: { taskId: created.body.task.id } });
+    expect(activities.map((a) => a.type)).toEqual(['TASK_CREATED', 'TASK_ASSIGNED']);
+  });
+
   it("a task's label follows the project's current key, not whatever key it had when the task was created", async () => {
     const owner = await makeUser('ownerKeyChange');
     testUserIds.push(owner.user.id);

@@ -159,5 +159,18 @@ export function projectsRoutes(env: AppEnv): Router {
     })
   );
 
+  router.get(
+    '/:projectId/activity',
+    requireProjectRole('VIEWER'),
+    asyncRoute(async (req, res) => {
+      const activities = await prisma.activity.findMany({
+        where: { projectId: req.params.projectId },
+        include: { actor: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({ activities });
+    })
+  );
+
   return router;
 }

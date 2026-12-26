@@ -31,7 +31,7 @@ async function makeColumn(label: string) {
 
 async function makeTask(projectId: string, columnId: string, ownerId: string, position: number, n: number) {
   return prisma.task.create({
-    data: { title: `Task ${n}`, key: `T-${n}`, number: n, position, projectId, columnId, creatorId: ownerId },
+    data: { title: `Task ${n}`, number: n, position, projectId, columnId, creatorId: ownerId },
   });
 }
 

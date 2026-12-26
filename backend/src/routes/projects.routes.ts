@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { asyncRoute, ConflictError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
+import { taskLabel } from '@/lib/taskLabel';
 import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { requireProjectRole } from '@/middleware/projectRole';
@@ -42,6 +43,19 @@ const DEEP_INCLUDE = {
   },
 };
 
+// Every nested task's display label is derived fresh from its own
+// project's current key, same as the dedicated task routes - never a
+// value stored on the task itself, which could outlive a key change.
+function withNestedTaskLabels<T extends { key: string; columns: { tasks: { number: number }[] }[] }>(project: T) {
+  return {
+    ...project,
+    columns: project.columns.map((column) => ({
+      ...column,
+      tasks: column.tasks.map((task) => ({ ...task, key: taskLabel(project, task) })),
+    })),
+  };
+}
+
 export function projectsRoutes(env: AppEnv): Router {
   const router = Router();
   router.use(requireAuth(env));
@@ -55,7 +69,7 @@ export function projectsRoutes(env: AppEnv): Router {
         include: DEEP_INCLUDE,
         orderBy: { createdAt: 'desc' },
       });
-      res.json({ projects });
+      res.json({ projects: projects.map(withNestedTaskLabels) });
     })
   );
 
@@ -67,7 +81,7 @@ export function projectsRoutes(env: AppEnv): Router {
         where: { id: req.params.projectId },
         include: DEEP_INCLUDE,
       });
-      res.json({ project });
+      res.json({ project: withNestedTaskLabels(project) });
     })
   );
 
@@ -99,7 +113,7 @@ export function projectsRoutes(env: AppEnv): Router {
         },
         include: DEEP_INCLUDE,
       });
-      res.status(201).json({ project, message: 'Project created successfully' });
+      res.status(201).json({ project: withNestedTaskLabels(project), message: 'Project created successfully' });
     })
   );
 
@@ -132,7 +146,7 @@ export function projectsRoutes(env: AppEnv): Router {
         },
         include: DEEP_INCLUDE,
       });
-      res.json({ project, message: 'Project updated successfully' });
+      res.json({ project: withNestedTaskLabels(project), message: 'Project updated successfully' });
     })
   );
 

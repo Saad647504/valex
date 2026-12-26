@@ -93,7 +93,6 @@ async function main() {
     data: {
       title: 'Set up authentication system',
       description: 'Implement JWT-based authentication with bcrypt password hashing',
-      key: 'VALEX-1',
       number: 1,
       status: 'IN_PROGRESS',
       priority: 'HIGH',
@@ -109,7 +108,6 @@ async function main() {
     data: {
       title: 'Design Kanban board UI',
       description: 'Create responsive drag-and-drop interface using @dnd-kit',
-      key: 'VALEX-2',
       number: 2,
       status: 'TODO',
       priority: 'MEDIUM',
@@ -125,7 +123,6 @@ async function main() {
     data: {
       title: 'Configure Docker deployment',
       description: 'Set up containerization for production deployment',
-      key: 'VALEX-3',
       number: 3,
       status: 'DONE',
       priority: 'MEDIUM',
@@ -138,7 +135,7 @@ async function main() {
     },
   });
 
-  console.log('✅ Created sample tasks:', [task1.key, task2.key, task3.key]);
+  console.log('✅ Created sample tasks:', [task1, task2, task3].map((t) => `${project.key}-${t.number}`));
 
   // add a comment to a task
   await prisma.comment.create({

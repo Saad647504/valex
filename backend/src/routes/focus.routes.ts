@@ -11,7 +11,7 @@ import { validateBody } from '@/middleware/validate';
 
 const SESSION_INCLUDE = {
   project: { select: { id: true, name: true, key: true } },
-  task: { select: { id: true, title: true, key: true } },
+  task: { select: { id: true, title: true, number: true } },
 } as const;
 
 const startSchema = strictObject({

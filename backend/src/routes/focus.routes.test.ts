@@ -58,7 +58,6 @@ describe('focus session routes', () => {
     const taskInB = await prisma.task.create({
       data: {
         title: 'Lives in B',
-        key: 'FS3-1',
         number: 1,
         projectId: projectB.id,
         columnId: projectB.columns[0].id,

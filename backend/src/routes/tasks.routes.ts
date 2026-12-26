@@ -7,6 +7,7 @@ import { resolveCardPosition } from '@/lib/cardOrder';
 import { asyncRoute, BadRequestError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import { getProjectRole, roleAtLeast } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
+import { withTaskLabel } from '@/lib/taskLabel';
 import { nextTaskNumber } from '@/lib/taskNumber';
 import { resolveTaskStatusChange } from '@/lib/taskStatus';
 import { isoDateString, strictObject } from '@/lib/validation';
@@ -98,7 +99,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         include: TASK_INCLUDE,
         orderBy: { createdAt: 'desc' },
       });
-      res.json({ tasks });
+      res.json({ tasks: tasks.map(withTaskLabel) });
     })
   );
 
@@ -129,7 +130,6 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
           data: {
             title: body.title,
             description: body.description,
-            key: `${project.key}-${number}`,
             number,
             status,
             completedAt,
@@ -153,8 +153,9 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         return created;
       });
 
-      emitToProject(io, project.id, 'task-created', { task });
-      res.status(201).json({ task, message: 'Task created successfully' });
+      const labeledTask = withTaskLabel(task);
+      emitToProject(io, project.id, 'task-created', { task: labeledTask });
+      res.status(201).json({ task: labeledTask, message: 'Task created successfully' });
     })
   );
 
@@ -211,8 +212,9 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         return updated;
       });
 
-      emitToProject(io, task.projectId, 'task-updated', { task });
-      res.json({ task, message: 'Task updated successfully' });
+      const labeledTask = withTaskLabel(task);
+      emitToProject(io, task.projectId, 'task-updated', { task: labeledTask });
+      res.json({ task: labeledTask, message: 'Task updated successfully' });
     })
   );
 
@@ -254,8 +256,9 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         return moved;
       });
 
-      emitToProject(io, task.projectId, 'task-moved', { task, fromColumn: existing.columnId, toColumn: body.columnId });
-      res.json({ task, message: 'Task moved successfully' });
+      const labeledTask = withTaskLabel(task);
+      emitToProject(io, task.projectId, 'task-moved', { task: labeledTask, fromColumn: existing.columnId, toColumn: body.columnId });
+      res.json({ task: labeledTask, message: 'Task moved successfully' });
     })
   );
 
@@ -328,7 +331,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         }
       }
 
-      res.json({ task, message: `Task auto-assigned to ${task.assignee?.firstName ?? 'team member'}` });
+      res.json({ task: withTaskLabel(task), message: `Task auto-assigned to ${task.assignee?.firstName ?? 'team member'}` });
     })
   );
 

@@ -376,4 +376,32 @@ describe('tasks routes - permission levels', () => {
     expect(activities.map((a) => a.type)).toEqual(['TASK_CREATED', 'TASK_UPDATED', 'TASK_MOVED', 'TASK_DELETED']);
     expect(activities.every((a) => a.projectId === project.id && a.actorId === owner.user.id)).toBe(true);
   });
+
+  it("a task's label follows the project's current key, not whatever key it had when the task was created", async () => {
+    const owner = await makeUser('ownerKeyChange');
+    testUserIds.push(owner.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'ABC');
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Renamed project task', projectId: project.id, columnId: column.id });
+    expect(created.body.task.key).toBe('ABC-1');
+
+    const renamed = await request(app)
+      .put(`/api/projects/${project.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ key: 'XYZ' });
+    expect(renamed.status).toBe(200);
+
+    const refetched = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Renamed project task (still)' });
+    expect(refetched.body.task.key).toBe('XYZ-1');
+
+    const listed = await request(app).get('/api/tasks').set('Authorization', `Bearer ${owner.token}`);
+    const sameTask = listed.body.tasks.find((t: { id: string }) => t.id === created.body.task.id);
+    expect(sameTask.key).toBe('XYZ-1');
+  });
 });

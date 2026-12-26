@@ -108,11 +108,12 @@ model Task {
   id              String     @id @default(cuid())
   title           String
   description     String?
-  // Display key ("FT-14") kept for convenience but not itself the source of
-  // truth for uniqueness - two different owners' projects can now share a
-  // project key, so only (projectId, number) is guaranteed unique. number
-  // is assigned by nextTaskNumber() (lib/taskNumber.ts), never reused.
-  key             String
+  // No stored display key ("FT-14") - a project's key can change after
+  // the task exists, and a copy baked in at creation time would then be
+  // wrong forever. The label is always `${project.key}-${number}`,
+  // computed fresh wherever a task is returned (lib/taskLabel.ts).
+  // number is assigned by nextTaskNumber() (lib/taskNumber.ts), never
+  // reused, and (projectId, number) is what uniqueness rests on.
   number          Int
   status          TaskStatus @default(TODO)
   priority        Priority   @default(MEDIUM)

@@ -86,7 +86,6 @@ describe('analytics routes', () => {
     await prisma.task.create({
       data: {
         title: 'Finished a while ago',
-        key: 'AN2-1',
         number: 1,
         status: 'DONE',
         priority: 'HIGH',

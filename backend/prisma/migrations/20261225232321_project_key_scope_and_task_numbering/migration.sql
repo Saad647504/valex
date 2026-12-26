@@ -13,9 +13,15 @@ DROP INDEX "projects_key_key";
 
 -- Give any automated-test-looking key (two letters followed by six digits -
 -- the shape every "ugly" key in this database happens to have) a short key
--- derived from its own project name instead.
+-- derived from its own project name instead. A name with no Latin letters
+-- or digits at all (Arabic, Japanese, emoji-only, ...) strips down to
+-- nothing - "PROJ" is the fallback rather than leaving the key empty.
 UPDATE "projects"
-SET "key" = upper(left(regexp_replace("name", '[^a-zA-Z0-9]', '', 'g'), 6))
+SET "key" = CASE
+  WHEN length(regexp_replace("name", '[^a-zA-Z0-9]', '', 'g')) > 0
+    THEN upper(left(regexp_replace("name", '[^a-zA-Z0-9]', '', 'g'), 6))
+  ELSE 'PROJ'
+END
 WHERE "key" ~ '^[A-Za-z]{2}[0-9]{6}$';
 
 -- Deduplicate within the same owner, in the unlikely case the derivation
@@ -34,9 +40,9 @@ WHERE p."id" = ranked."id" AND ranked.rn > 1;
 CREATE UNIQUE INDEX "projects_ownerId_key_key" ON "projects"("ownerId", "key");
 
 -- 2. Tasks get a per-project sequential number, assigned in creation order
---    for existing rows, that is never reused - the display `key` stays but
---    (projectId, number) is what uniqueness actually rests on now, since a
---    project key is no longer guaranteed unique system-wide.
+--    for existing rows, that is never reused - (projectId, number) is what
+--    uniqueness actually rests on now, since a project key is no longer
+--    guaranteed unique system-wide.
 ALTER TABLE "tasks" ADD COLUMN "number" INTEGER;
 
 WITH numbered AS (
@@ -49,8 +55,14 @@ FROM numbered
 WHERE t."id" = numbered."id";
 
 ALTER TABLE "tasks" ALTER COLUMN "number" SET NOT NULL;
-DROP INDEX "tasks_key_key";
 CREATE UNIQUE INDEX "tasks_projectId_number_key" ON "tasks"("projectId", "number");
+
+-- The stored display key ("VALEX-14") is dropped outright, not just
+-- reindexed: a project's key can change after the task exists, so a copy
+-- baked in at creation time goes stale. The label is now always derived
+-- as `${project.key}-${number}` wherever a task is returned.
+DROP INDEX "tasks_key_key";
+ALTER TABLE "tasks" DROP COLUMN "key";
 
 -- 3. One counter row per project, seeded from the highest number it has
 --    right now, so the next task created picks up where the backfill left

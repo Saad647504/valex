@@ -43,6 +43,45 @@ afterAll(async () => {
 });
 
 describe('tasks routes - permission levels', () => {
+  it('a title-only PATCH leaves a CANCELLED or IN_REVIEW task\'s status alone, even if the column name would imply TODO', async () => {
+    const owner = await makeUser('ownerStatusPreserve');
+    testUserIds.push(owner.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'SP1');
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Will be cancelled', projectId: project.id, columnId: column.id });
+    const taskId = created.body.task.id as string;
+
+    const cancelled = await request(app)
+      .patch(`/api/tasks/${taskId}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ status: 'CANCELLED' });
+    expect(cancelled.body.task.status).toBe('CANCELLED');
+
+    // No columnId, no status - just a title edit. The column ("To Do")
+    // would otherwise re-derive TODO and silently revive the task.
+    const retitled = await request(app)
+      .patch(`/api/tasks/${taskId}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Renamed while cancelled' });
+    expect(retitled.status).toBe(200);
+    expect(retitled.body.task.status).toBe('CANCELLED');
+    expect(retitled.body.task.title).toBe('Renamed while cancelled');
+
+    const inReview = await request(app)
+      .patch(`/api/tasks/${taskId}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ status: 'IN_REVIEW' });
+    expect(inReview.body.task.status).toBe('IN_REVIEW');
+
+    const retitledAgain = await request(app)
+      .patch(`/api/tasks/${taskId}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Renamed while in review' });
+    expect(retitledAgain.body.task.status).toBe('IN_REVIEW');
+  });
+
   it('refuses every task route with no login at all', async () => {
     const noAuth = await Promise.all([
       request(app).get('/api/tasks'),

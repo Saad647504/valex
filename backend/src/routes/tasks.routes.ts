@@ -194,12 +194,20 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       // The column decides status, in this route exactly as much as
       // /move - a columnId that disagrees with an explicitly requested
       // status (or a requested status with no columnId to back it) is
-      // rejected rather than left to silently pick one.
-      const { status, completedAt } = resolveTaskStatusChange({
-        existingStatus: existing.status,
-        columnName: targetColumn.name,
-        requestedStatus: body.status,
-      });
+      // rejected rather than left to silently pick one. But a PATCH that
+      // touches neither must leave status alone entirely - re-deriving
+      // it from the *current* column on every edit (a title change, say)
+      // would silently turn a CANCELLED or IN_REVIEW task back into
+      // whatever its column's name implies, since those two statuses
+      // have no column-name equivalent of their own to re-derive.
+      const changingColumnOrStatus = body.columnId !== undefined || body.status !== undefined;
+      const { status, completedAt } = changingColumnOrStatus
+        ? resolveTaskStatusChange({
+            existingStatus: existing.status,
+            columnName: targetColumn.name,
+            requestedStatus: body.status,
+          })
+        : { status: undefined, completedAt: undefined };
 
       const targetColumnId = body.columnId ?? existing.columnId;
       const reordering = body.columnId !== undefined || body.afterTaskId !== undefined;

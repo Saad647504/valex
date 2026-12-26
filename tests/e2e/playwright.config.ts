@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const BASE_URL = process.env.BASE_URL || 'https://valex-delta.vercel.app';
+// Local by default - this suite must never run against the live site or
+// its live database unless BASE_URL/BACKEND_URL are explicitly overridden.
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 
 export default defineConfig({
   testDir: './specs',

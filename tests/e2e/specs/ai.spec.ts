@@ -47,7 +47,7 @@ test.describe('AI assistant', () => {
     await page.goto('/app/ai', { waitUntil: 'load' });
     await page.waitForTimeout(800);
     const token = await page.evaluate(() => localStorage.getItem('auth_token'));
-    const backendUrl = process.env.BACKEND_URL || 'https://valex-backend-n3w0.onrender.com';
+    const backendUrl = process.env.BACKEND_URL || 'http://localhost:5001';
 
     // Robust to however much quota earlier tests in this file already used -
     // drive real calls until the 429 shows up, rather than assuming an

@@ -52,6 +52,7 @@ const updateProfileSchema = strictObject({
   avatarColor: z.string().trim().max(32).optional(),
   chosenDesk: z.string().trim().max(64).optional(),
   reducedMotion: z.boolean().optional(),
+  currentPassword: z.string().min(1).max(200).optional(),
 });
 
 const updatePasswordSchema = strictObject({
@@ -114,10 +115,21 @@ export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
     '/profile',
     validateBody(updateProfileSchema),
     asyncRoute(async (req, res) => {
-      const body = req.body as z.infer<typeof updateProfileSchema>;
+      const { currentPassword, ...body } = req.body as z.infer<typeof updateProfileSchema>;
+      const userId = asAuthed(req).user.id;
+
+      if (body.email !== undefined) {
+        const existing = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+        if (body.email !== existing.email) {
+          if (!currentPassword || !(await verifyPassword(currentPassword, existing.password))) {
+            throw new UnauthorizedError('Current password is incorrect.');
+          }
+        }
+      }
+
       try {
         const user = await prisma.user.update({
-          where: { id: asAuthed(req).user.id },
+          where: { id: userId },
           data: body,
           select: PUBLIC_USER_SELECT,
         });

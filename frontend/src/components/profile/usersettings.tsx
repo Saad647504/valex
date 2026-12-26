@@ -46,6 +46,7 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
     newPassword: '',
     confirmPassword: ''
   });
+  const [currentPasswordForEmail, setCurrentPasswordForEmail] = useState('');
   const [showPasswords, setShowPasswords] = useState(false);
   const [loading, setLoading] = useState(false);
   const [avatarColor, setAvatarColor] = useState(AVATAR_COLORS[0]);
@@ -78,7 +79,14 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
     }
   };
 
+  const emailChanged = profileData.email !== (user?.email || '');
+
   const handleProfileSave = async () => {
+    if (emailChanged && !currentPasswordForEmail) {
+      notifyError('Current Password Required', 'Enter your current password to change your email', { variant: 'center', duration: 2600 });
+      return;
+    }
+
     setLoading(true);
     try {
       await userAPI.updateProfile({
@@ -86,11 +94,13 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
         lastName: profileData.lastName,
         username: profileData.username,
         email: profileData.email,
-        avatar: profileData.avatar
+        avatar: profileData.avatar,
+        ...(emailChanged ? { currentPassword: currentPasswordForEmail } : {})
       });
 
       const TOAST_DURATION_MS = 2200;
       notifySuccess('Profile Updated', 'Your profile was saved.', { variant: 'center', duration: TOAST_DURATION_MS });
+      setCurrentPasswordForEmail('');
 
       // Reload to refresh the sidebar's name/avatar with the saved values -
       // delayed past the toast's own duration so it's fully visible first
@@ -345,12 +355,24 @@ export default function UserSettings({ onBack }: UserSettingsProps) {
                             className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                           />
                         </div>
+                        {emailChanged && (
+                          <div>
+                            <label className="block text-sm font-medium text-muted mb-2">Current Password</label>
+                            <input
+                              type="password"
+                              value={currentPasswordForEmail}
+                              onChange={(e) => setCurrentPasswordForEmail(e.target.value)}
+                              placeholder="Required to change your email"
+                              className="w-full px-4 py-3 bg-bg border border-line rounded-btn text-ink placeholder-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                            />
+                          </div>
+                        )}
                       </div>
 
                       <div className="flex justify-end">
                         <button
                           onClick={handleProfileSave}
-                          disabled={loading}
+                          disabled={loading || (emailChanged && !currentPasswordForEmail)}
                           className="px-6 py-3 rounded-btn bg-cta hover:opacity-90 disabled:opacity-40 text-white transition-opacity font-semibold flex items-center space-x-2"
                         >
                           {loading ? (

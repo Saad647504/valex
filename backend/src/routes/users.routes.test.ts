@@ -125,6 +125,64 @@ describe('users routes', () => {
     expect(unchanged.email).toBe(user.user.email);
   });
 
+  it('refuses to change the email without the current password', async () => {
+    const user = await makeUser('emailNoPassword');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ email: `vitest-users-changed-${Date.now()}@example.com` });
+    expect(res.status).toBe(401);
+
+    const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } });
+    expect(unchanged.email).toBe(user.user.email);
+  });
+
+  it('refuses to change the email with the wrong current password', async () => {
+    const user = await makeUser('emailWrongPassword');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ email: `vitest-users-changed-${Date.now()}@example.com`, currentPassword: 'not-the-right-password' });
+    expect(res.status).toBe(401);
+
+    const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } });
+    expect(unchanged.email).toBe(user.user.email);
+  });
+
+  it('changes the email with the correct current password', async () => {
+    const user = await makeUser('emailRightPassword');
+    testUserIds.push(user.user.id);
+    const newEmail = `vitest-users-changed-${Date.now()}@example.com`;
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ email: newEmail, currentPassword: 'irrelevant-password-1' });
+    expect(res.status).toBe(200);
+    expect(res.body.user.email).toBe(newEmail);
+  });
+
+  it('does not require a password when nothing but non-email fields change', async () => {
+    const user = await makeUser('noEmailChange');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ firstName: 'Changed' });
+    expect(res.status).toBe(200);
+  });
+
+  it('does not require a password when the email is sent unchanged', async () => {
+    const user = await makeUser('sameemailresend');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ email: user.user.email, firstName: 'Changed' });
+    expect(res.status).toBe(200);
+  });
+
   it('can set avatarColor, chosenDesk and reducedMotion', async () => {
     const user = await makeUser('prefs');
     testUserIds.push(user.user.id);

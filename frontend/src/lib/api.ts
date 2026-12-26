@@ -375,6 +375,7 @@ export const userAPI = {
     username?: string;
     email?: string;
     avatar?: string;
+    currentPassword?: string;
   }) => apiRequest('/api/users/profile', {
     method: 'PUT',
     body: JSON.stringify(profileData),

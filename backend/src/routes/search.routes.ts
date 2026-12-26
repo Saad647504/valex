@@ -66,7 +66,12 @@ export function searchRoutes(env: AppEnv): Router {
 
       if (body.includeProjects !== false) {
         const projects = await prisma.project.findMany({
-          where: { ...myProjectsFilter, OR: [{ name: { contains: q, mode: 'insensitive' } }, { description: { contains: q, mode: 'insensitive' } }] },
+          where: {
+            AND: [
+              myProjectsFilter,
+              { OR: [{ name: { contains: q, mode: 'insensitive' } }, { description: { contains: q, mode: 'insensitive' } }] },
+            ],
+          },
           take: 10,
         });
         results.push(...projects.map((p) => ({ id: p.id, type: 'project', title: p.name, description: p.description ?? undefined })));

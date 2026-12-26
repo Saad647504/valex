@@ -45,6 +45,23 @@ describe('search routes', () => {
     expect(ids).not.toContain(outsider.user.id);
   });
 
+  it('never returns a project the caller is not a member of in results of type "project"', async () => {
+    const searcher = await makeUser('projSearcher');
+    const stranger = await makeUser('projStranger');
+    testUserIds.push(searcher.user.id, stranger.user.id);
+    // Spreading { OR: [...membership] } then adding another OR key for the
+    // text match overwrites the membership check entirely - this project
+    // belongs to someone the searcher shares nothing with.
+    const strangersProject = await prisma.project.create({
+      data: { name: 'FindmeStrangerProject', key: 'SR3', ownerId: stranger.user.id },
+    });
+
+    const res = await request(app).post('/api/search').set('Authorization', `Bearer ${searcher.token}`).send({ query: 'Findme' });
+    const projectResults = res.body.results.filter((r: { type: string }) => r.type === 'project');
+    const ids = projectResults.map((r: { id: string }) => r.id);
+    expect(ids).not.toContain(strangersProject.id);
+  });
+
   it('refuses an unknown field instead of silently ignoring it', async () => {
     const searcher = await makeUser('strict');
     testUserIds.push(searcher.user.id);

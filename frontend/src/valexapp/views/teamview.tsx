@@ -55,7 +55,27 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
     store.invite(state.activeProjectIndex, v, role);
     setEmail('');
     setRole('Member');
-    say('Invite sent');
+    say('Invite sent - they need to accept it before they join');
+  }
+
+  // No email service (BUILD.md point 6) - the link itself is the only
+  // way the invite reaches anyone, so it's offered right after sending,
+  // never alongside a claim that an email went out.
+  const [copiedLink, setCopiedLink] = useState<string | null>(null);
+  useEffect(() => {
+    if (!state.lastInviteLink || state.lastInviteLink === copiedLink) return;
+    setCopiedLink(null);
+  }, [state.lastInviteLink, copiedLink]);
+
+  function copyInviteLink() {
+    if (!state.lastInviteLink) return;
+    navigator.clipboard
+      ?.writeText(state.lastInviteLink)
+      .then(() => {
+        setCopiedLink(state.lastInviteLink);
+        say('Invite link copied');
+      })
+      .catch(() => say("Couldn't copy - here's the link: " + state.lastInviteLink));
   }
 
   return (
@@ -133,6 +153,14 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
             </label>
             <p>Admins manage people. Members edit tasks. Viewers can only look.</p>
             <button className="yb">Send invite</button>
+            {state.lastInviteLink && (
+              <p className="or">
+                No email was sent.{' '}
+                <button type="button" className="lk k2" onClick={copyInviteLink}>
+                  {copiedLink === state.lastInviteLink ? 'Copied' : 'Copy invite link'}
+                </button>
+              </p>
+            )}
           </form>
         ) : (
           <div className="inv">

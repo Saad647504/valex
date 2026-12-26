@@ -8,6 +8,7 @@ export type ViewId =
   | 'projects'
   | 'team'
   | 'settings'
+  | 'invite'
   | 'not-found';
 
 export interface ResolvedRoute {
@@ -15,6 +16,7 @@ export interface ResolvedRoute {
   projectId?: string;
   taskId?: string;
   noteId?: string;
+  inviteToken?: string;
   path: string;
 }
 
@@ -61,6 +63,11 @@ export function resolveRoute(pathname: string, search: string): ResolvedRoute | 
       taskId,
       path: withSearch(clean, search),
     };
+  }
+
+  const inviteMatch = clean.match(/^\/invite\/([^/]+)$/);
+  if (inviteMatch) {
+    return { view: 'invite', inviteToken: decodeURIComponent(inviteMatch[1]), path: withSearch(clean, search) };
   }
 
   if (clean === '/app/notes') {

@@ -15,6 +15,7 @@ import ProjectsView from './views/projectsview';
 import TeamView from './views/teamview';
 import SettingsView from './views/settingsview';
 import NotFoundView from './views/notfoundview';
+import InviteView from './views/inviteview';
 
 /**
  * Every app page is always mounted, hidden with the plain [hidden] attribute,
@@ -41,6 +42,16 @@ function AppBody() {
 
   if (route.view === 'not-found') {
     return <NotFoundView />;
+  }
+
+  if (route.view === 'invite') {
+    return (
+      <>
+        <InviteView token={route.inviteToken ?? ''} />
+        <div id="say" role="status" />
+        <LoginDialog ref={loginRef} />
+      </>
+    );
   }
 
   return (

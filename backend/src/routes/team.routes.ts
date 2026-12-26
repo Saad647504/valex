@@ -57,6 +57,76 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
     })
   );
 
+  /** Loads an invitation the caller may act on (they're its invitee, by id or by email), whatever its status - or throws 404, never 403, so a stranger learns nothing about whether the invitation exists. */
+  async function loadOwnInvitation(invitationId: string, userId: string, userEmail: string) {
+    const invitation = await prisma.projectInvitation.findFirst({
+      where: { id: invitationId, OR: [{ inviteeId: userId }, { email: userEmail }] },
+    });
+    if (!invitation) throw new NotFoundError('Invitation not found.');
+    return invitation;
+  }
+
+  router.post(
+    '/invitations/:invitationId/accept',
+    asyncRoute(async (req, res) => {
+      const { id: userId, email } = asAuthed(req).user;
+      const invitation = await loadOwnInvitation(req.params.invitationId, userId, email);
+      if (invitation.status !== 'PENDING') throw new ConflictError('This invitation is no longer pending.');
+
+      if (invitation.expiresAt < new Date()) {
+        await prisma.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'EXPIRED' } });
+        throw new BadRequestError('This invitation has expired.');
+      }
+
+      await prisma.$transaction(async (tx) => {
+        await tx.projectMember.upsert({
+          where: { userId_projectId: { userId, projectId: invitation.projectId } },
+          update: {},
+          create: { userId, projectId: invitation.projectId, role: invitation.role },
+        });
+        await tx.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'ACCEPTED', inviteeId: userId } });
+      });
+
+      res.json({ message: 'Invitation accepted' });
+    })
+  );
+
+  router.post(
+    '/invitations/:invitationId/decline',
+    asyncRoute(async (req, res) => {
+      const { id: userId, email } = asAuthed(req).user;
+      const invitation = await loadOwnInvitation(req.params.invitationId, userId, email);
+      if (invitation.status !== 'PENDING') throw new ConflictError('This invitation is no longer pending.');
+      await prisma.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'DECLINED', inviteeId: userId } });
+      res.json({ message: 'Invitation declined' });
+    })
+  );
+
+  router.get(
+    '/projects/:projectId/invitations',
+    requireProjectRole('ADMIN'),
+    asyncRoute(async (req, res) => {
+      const invitations = await prisma.projectInvitation.findMany({
+        where: { projectId: req.params.projectId, status: 'PENDING' },
+        select: { id: true, email: true, role: true, createdAt: true, expiresAt: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      res.json({ invitations });
+    })
+  );
+
+  router.delete(
+    '/projects/:projectId/invitations/:invitationId',
+    requireProjectRole('ADMIN'),
+    asyncRoute(async (req, res) => {
+      const { count } = await prisma.projectInvitation.deleteMany({
+        where: { id: req.params.invitationId, projectId: req.params.projectId, status: 'PENDING' },
+      });
+      if (count === 0) throw new NotFoundError('Invitation not found.');
+      res.json({ message: 'Invitation canceled' });
+    })
+  );
+
   router.get(
     '/colleagues',
     asyncRoute(async (req, res) => {

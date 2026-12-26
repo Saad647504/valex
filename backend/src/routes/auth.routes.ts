@@ -75,6 +75,15 @@ export function authRoutes(env: AppEnv): Router {
             data: { email, username, firstName, lastName, password: hashedPassword },
             select: PUBLIC_USER_SELECT,
           });
+
+          // An invite sent to this email before it had an account couldn't
+          // be linked by inviteeId at the time - link it now, so it shows
+          // up in this person's pending invitations the moment they exist.
+          await prisma.projectInvitation.updateMany({
+            where: { email, inviteeId: null, status: 'PENDING' },
+            data: { inviteeId: user.id },
+          });
+
           const token = signToken({ userId: user.id }, env);
           res.status(201).json({ message: 'Registration successful', user, token });
           return;

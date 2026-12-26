@@ -189,3 +189,166 @@ describe('team routes', () => {
     expect(byOwner.body.membership.role).toBe('ADMIN');
   });
 });
+
+describe('invitation accept / decline / cancel', () => {
+  it('an invitee can see their pending invite, accept it, and becomes a member with the invited role', async () => {
+    const owner = await makeUser('ownerAccept');
+    const invitee = await makeUser('inviteeAccept');
+    testUserIds.push(owner.user.id, invitee.user.id);
+    const project = await prisma.project.create({ data: { name: 'Accept Project', key: 'ACC1', ownerId: owner.user.id } });
+
+    await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id, role: 'ADMIN' });
+
+    const pending = await request(app).get('/api/team/invitations/pending').set('Authorization', `Bearer ${invitee.token}`);
+    expect(pending.body.invitations).toHaveLength(1);
+    const invitationId = pending.body.invitations[0].id as string;
+
+    const accepted = await request(app)
+      .post(`/api/team/invitations/${invitationId}/accept`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(accepted.status).toBe(200);
+
+    const membership = await prisma.projectMember.findUnique({
+      where: { userId_projectId: { userId: invitee.user.id, projectId: project.id } },
+    });
+    expect(membership?.role).toBe('ADMIN');
+
+    const invitation = await prisma.projectInvitation.findUniqueOrThrow({ where: { id: invitationId } });
+    expect(invitation.status).toBe('ACCEPTED');
+
+    // No longer shows up as pending once accepted.
+    const pendingAfter = await request(app).get('/api/team/invitations/pending').set('Authorization', `Bearer ${invitee.token}`);
+    expect(pendingAfter.body.invitations).toHaveLength(0);
+  });
+
+  it('an invitee can decline instead - no membership is created, and the invite cannot be accepted afterward', async () => {
+    const owner = await makeUser('ownerDecline');
+    const invitee = await makeUser('inviteeDecline');
+    testUserIds.push(owner.user.id, invitee.user.id);
+    const project = await prisma.project.create({ data: { name: 'Decline Project', key: 'DEC1', ownerId: owner.user.id } });
+    await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id });
+    const invitation = await prisma.projectInvitation.findFirstOrThrow({ where: { projectId: project.id } });
+
+    const declined = await request(app)
+      .post(`/api/team/invitations/${invitation.id}/decline`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(declined.status).toBe(200);
+
+    const membership = await prisma.projectMember.findUnique({
+      where: { userId_projectId: { userId: invitee.user.id, projectId: project.id } },
+    });
+    expect(membership).toBeNull();
+
+    const acceptAfterDecline = await request(app)
+      .post(`/api/team/invitations/${invitation.id}/accept`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(acceptAfterDecline.status).toBe(409);
+  });
+
+  it('a stranger gets 404 trying to accept or decline someone else\'s invitation', async () => {
+    const owner = await makeUser('ownerStrangerInvite');
+    const invitee = await makeUser('inviteeStrangerInvite');
+    const stranger = await makeUser('strangerInvite');
+    testUserIds.push(owner.user.id, invitee.user.id, stranger.user.id);
+    const project = await prisma.project.create({ data: { name: 'Stranger Invite Project', key: 'STR1', ownerId: owner.user.id } });
+    await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id });
+    const invitation = await prisma.projectInvitation.findFirstOrThrow({ where: { projectId: project.id } });
+
+    const acceptAttempt = await request(app)
+      .post(`/api/team/invitations/${invitation.id}/accept`)
+      .set('Authorization', `Bearer ${stranger.token}`);
+    expect(acceptAttempt.status).toBe(404);
+
+    const declineAttempt = await request(app)
+      .post(`/api/team/invitations/${invitation.id}/decline`)
+      .set('Authorization', `Bearer ${stranger.token}`);
+    expect(declineAttempt.status).toBe(404);
+  });
+
+  it('an admin can list a project\'s pending invitations and cancel one before it is accepted', async () => {
+    const owner = await makeUser('ownerCancel');
+    const invitee = await makeUser('inviteeCancel');
+    testUserIds.push(owner.user.id, invitee.user.id);
+    const project = await prisma.project.create({ data: { name: 'Cancel Project', key: 'CAN1', ownerId: owner.user.id } });
+    await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id });
+
+    const list = await request(app)
+      .get(`/api/team/projects/${project.id}/invitations`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(list.status).toBe(200);
+    expect(list.body.invitations).toHaveLength(1);
+    expect(list.body.invitations[0].email).toBe(invitee.user.email);
+
+    const cancelled = await request(app)
+      .delete(`/api/team/projects/${project.id}/invitations/${list.body.invitations[0].id}`)
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(cancelled.status).toBe(200);
+
+    const acceptAfterCancel = await request(app)
+      .post(`/api/team/invitations/${list.body.invitations[0].id}/accept`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(acceptAfterCancel.status).toBe(404);
+  });
+
+  it('an expired invitation cannot be accepted', async () => {
+    const owner = await makeUser('ownerExpired');
+    const invitee = await makeUser('inviteeExpired');
+    testUserIds.push(owner.user.id, invitee.user.id);
+    const project = await prisma.project.create({ data: { name: 'Expired Project', key: 'EXP1', ownerId: owner.user.id } });
+    await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id });
+    const invitation = await prisma.projectInvitation.findFirstOrThrow({ where: { projectId: project.id } });
+    await prisma.projectInvitation.update({ where: { id: invitation.id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+
+    const res = await request(app)
+      .post(`/api/team/invitations/${invitation.id}/accept`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(res.status).toBe(400);
+
+    const membership = await prisma.projectMember.findUnique({
+      where: { userId_projectId: { userId: invitee.user.id, projectId: project.id } },
+    });
+    expect(membership).toBeNull();
+  });
+
+  it('an invite created before an account existed becomes visible once that email signs up', async () => {
+    const owner = await makeUser('ownerPreAccount');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({ data: { name: 'Pre Account Project', key: 'PRE1', ownerId: owner.user.id } });
+    const freshEmail = `vitest-team-presignup-${Date.now()}@example.com`;
+
+    const invite = await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: freshEmail, projectId: project.id });
+    expect(invite.status).toBe(201);
+
+    const invitationBefore = await prisma.projectInvitation.findFirstOrThrow({ where: { projectId: project.id } });
+    expect(invitationBefore.inviteeId).toBeNull();
+
+    const registered = await request(app)
+      .post('/api/auth/register')
+      .send({ email: freshEmail, password: 'correcthorsebattery' });
+    expect(registered.status).toBe(201);
+    testUserIds.push(registered.body.user.id);
+
+    const pending = await request(app)
+      .get('/api/team/invitations/pending')
+      .set('Authorization', `Bearer ${registered.body.token}`);
+    expect(pending.body.invitations).toHaveLength(1);
+  });
+});

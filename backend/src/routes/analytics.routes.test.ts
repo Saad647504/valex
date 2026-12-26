@@ -106,4 +106,50 @@ describe('analytics routes', () => {
     const dayWithTask = res.body.daily.find((d: { tasksFinished: number }) => d.tasksFinished > 0);
     expect(dayWithTask).toBeTruthy();
   });
+
+  it('only counts FOCUS sessions toward focusMinutes, never BREAK or LONG_BREAK', async () => {
+    const owner = await makeUser('ownerBreaks');
+    testUserIds.push(owner.user.id);
+    const now = new Date();
+
+    await prisma.focusSession.create({
+      data: {
+        userId: owner.user.id,
+        sessionType: 'FOCUS',
+        status: 'COMPLETED',
+        duration: 1500,
+        actualDuration: 1500,
+        startedAt: now,
+        endedAt: now,
+      },
+    });
+    await prisma.focusSession.create({
+      data: {
+        userId: owner.user.id,
+        sessionType: 'BREAK',
+        status: 'COMPLETED',
+        duration: 300,
+        actualDuration: 300,
+        startedAt: now,
+        endedAt: now,
+      },
+    });
+    await prisma.focusSession.create({
+      data: {
+        userId: owner.user.id,
+        sessionType: 'LONG_BREAK',
+        status: 'COMPLETED',
+        duration: 900,
+        actualDuration: 900,
+        startedAt: now,
+        endedAt: now,
+      },
+    });
+
+    const res = await request(app).get('/api/analytics/me?timezone=UTC&days=7').set('Authorization', `Bearer ${owner.token}`);
+    const totalFocusMinutes = res.body.daily.reduce((sum: number, d: { focusMinutes: number }) => sum + d.focusMinutes, 0);
+    // Only the 1500s FOCUS session (25 minutes) - the 300s break and
+    // 900s long break must not be folded in.
+    expect(totalFocusMinutes).toBe(25);
+  });
 });

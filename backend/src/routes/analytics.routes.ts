@@ -36,7 +36,9 @@ async function buildWindowAnalytics(params: {
 
   const [sessions, finishedTasks] = await Promise.all([
     prisma.focusSession.findMany({
-      where: { ...params.focusSessionWhere, status: 'COMPLETED', endedAt: { gte: since } },
+      // BREAK/LONG_BREAK rows live in the same table and can also end up
+      // COMPLETED - only FOCUS time counts toward focusMinutes.
+      where: { ...params.focusSessionWhere, sessionType: 'FOCUS', status: 'COMPLETED', endedAt: { gte: since } },
       select: { endedAt: true, actualDuration: true, duration: true },
     }),
     prisma.task.findMany({

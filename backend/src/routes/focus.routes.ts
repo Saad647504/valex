@@ -61,26 +61,40 @@ export function focusRoutes(env: AppEnv): Router {
         }
       }
 
-      // One running session per person: end anything still ACTIVE or
-      // PAUSED first - the old route only ended ACTIVE sessions, so a
-      // paused one could be left orphaned alongside a brand new one.
-      await prisma.focusSession.updateMany({
-        where: { userId, status: { in: ['ACTIVE', 'PAUSED'] } },
-        data: { status: 'INTERRUPTED', endedAt: new Date() },
-      });
-
-      const session = await prisma.focusSession.create({
-        data: {
-          userId,
-          projectId: body.projectId,
-          taskId: body.taskId,
-          duration: body.duration,
-          sessionType: body.sessionType ?? 'FOCUS',
-          status: 'ACTIVE',
-          startedAt: new Date(),
-        },
-        include: SESSION_INCLUDE,
-      });
+      // One running session per person, enforced by a partial unique
+      // index (focus_sessions_one_live_per_user) - not just this
+      // check-then-create, which several simultaneous requests could
+      // all pass before any of them commits. Interrupting whatever's
+      // still live, then creating, can itself race: two requests can
+      // both see nothing to interrupt and then collide on create, so
+      // the loser retries - by then the winner's session is the live
+      // one, so the retry's own updateMany correctly interrupts it and
+      // this request becomes the new live session instead of failing.
+      let session;
+      for (let attempt = 0; ; attempt++) {
+        await prisma.focusSession.updateMany({
+          where: { userId, status: { in: ['ACTIVE', 'PAUSED'] } },
+          data: { status: 'INTERRUPTED', endedAt: new Date() },
+        });
+        try {
+          session = await prisma.focusSession.create({
+            data: {
+              userId,
+              projectId: body.projectId,
+              taskId: body.taskId,
+              duration: body.duration,
+              sessionType: body.sessionType ?? 'FOCUS',
+              status: 'ACTIVE',
+              startedAt: new Date(),
+            },
+            include: SESSION_INCLUDE,
+          });
+          break;
+        } catch (err) {
+          const isUniqueViolation = err instanceof Object && 'code' in err && err.code === 'P2002';
+          if (!isUniqueViolation || attempt >= 4) throw err;
+        }
+      }
       res.status(201).json({ session, message: 'Focus session started' });
     })
   );

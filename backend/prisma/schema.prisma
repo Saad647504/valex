@@ -276,6 +276,12 @@ model FocusSession {
   task           Task?            @relation(fields: [taskId], references: [id])
   taskId         String?
 
+  // "At most one ACTIVE/PAUSED row per user" is enforced by a partial
+  // unique index (focus_sessions_one_live_per_user, migration
+  // 20261226020000) - Prisma's schema DSL can't express a WHERE clause
+  // on @@unique, so it isn't declared here. A future `prisma migrate dev`
+  // diffing against this file alone could otherwise generate a migration
+  // that drops it - if one does, re-add it by hand.
   @@map("focus_sessions")
 }
 

@@ -375,7 +375,12 @@ class ServerStore {
       this.emit();
       this.connectSocket();
     } catch (err) {
-      say(apiErrorMessage(err));
+      // A load that was already in flight when the connection dropped
+      // fails with a raw "Failed to fetch" - truthful, but it would stomp
+      // the clearer "Reconnecting…" that the offline/disconnect handlers
+      // below already put up, undoing the honesty this is for in the
+      // first place. Offline, that message already says what's going on.
+      if (typeof navigator === 'undefined' || navigator.onLine) say(apiErrorMessage(err));
     }
   }
 
@@ -403,11 +408,25 @@ class ServerStore {
         void this.loadAll().then(() => say('Connected'));
       }
     };
-    socket.on('connect', rejoin);
-    socket.on('disconnect', () => {
+    const markDisconnected = () => {
       wasDisconnected = true;
       say('Reconnecting…');
-    });
+    };
+    socket.on('connect', rejoin);
+    socket.on('disconnect', markDisconnected);
+    // The socket's own 'disconnect' only fires once the server misses a
+    // heartbeat - up to the ping interval/timeout combined, tens of
+    // seconds on a connection that just went silent rather than erroring.
+    // The browser knows its network dropped immediately, so use that to
+    // say so right away instead of waiting on the slower path, and nudge
+    // the client to retry as soon as the network's back rather than
+    // waiting out its own backoff delay.
+    if (typeof window !== 'undefined') {
+      window.addEventListener('offline', markDisconnected);
+      window.addEventListener('online', () => {
+        if (!socket.connected) socket.connect();
+      });
+    }
 
     socket.on('task-created', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
     socket.on('task-updated', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));

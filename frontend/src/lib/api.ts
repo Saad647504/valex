@@ -265,7 +265,7 @@ export const taskAPI = {
   // Matches the real move route's shape ({columnId, afterTaskId}) - added
   // alongside the older moveTask above rather than changing it, since that
   // one's still called from the pre-redesign (now unreachable) UI.
-  moveTaskTo: (taskId: string, moveData: { columnId: string; afterTaskId: string | null }) =>
+  moveTaskTo: (taskId: string, moveData: { columnId: string; afterTaskId: string | null | undefined }) =>
     apiRequest(`/api/tasks/${taskId}/move`, {
       method: 'PATCH',
       body: JSON.stringify(moveData),

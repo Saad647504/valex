@@ -42,7 +42,12 @@ const DEEP_INCLUDE = {
   members: { include: { user: { select: { id: true, firstName: true, lastName: true, email: true, avatar: true, role: true } } } },
   columns: {
     orderBy: { position: 'asc' as const },
-    include: { tasks: { include: { assignee: { select: { id: true, firstName: true, lastName: true, avatar: true } } } } },
+    include: {
+      tasks: {
+        orderBy: { position: 'asc' as const },
+        include: { assignee: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
+      },
+    },
   },
 };
 

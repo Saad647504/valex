@@ -484,4 +484,76 @@ test.describe('C: live updates', () => {
       await ctxBen.close();
     }
   });
+
+  test('C12: dragging a card lands it where it was dropped, live for a watcher, and stays put after a refresh', async ({ browser }) => {
+    const ctxAnna = await contextSignedInAs(browser, anna, BASE_URL);
+    const ctxBen = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const projectName = `Drag Project ${Date.now()}`;
+      const project = await createProject(anna, projectName, uniqueKey('DR'));
+      const token = await inviteByEmail(anna, project.id, ben.email, 'MEMBER');
+      await acceptInviteByToken(ben, token);
+
+      const pageAnna = await ctxAnna.newPage();
+      await pageAnna.goto('/app/projects');
+      await pageAnna.getByRole('button', { name: `Open ${projectName}` }).click();
+
+      const pageBen = await ctxBen.newPage();
+      await pageBen.goto('/app/projects');
+      await pageBen.getByRole('button', { name: `Open ${projectName}` }).click();
+      await pageBen.waitForTimeout(1000);
+
+      const titleA = `Drag A ${Date.now()}`;
+      const titleB = `Drag B ${Date.now()}`;
+      const titleC = `Drag C ${Date.now()}`;
+      for (const title of [titleA, titleB, titleC]) {
+        await pageAnna.getByRole('button', { name: 'Add a task to To do' }).click();
+        await pageAnna.getByLabel('New task in To do').fill(title);
+        await pageAnna.getByLabel('New task in To do').press('Enter');
+        await expect(pageAnna.locator('article.card').filter({ hasText: title })).toHaveCount(1);
+      }
+      // New tasks land at the top (both locally and, now, on the server -
+      // see tasks.routes.ts), so the column reads top to bottom: C, B, A.
+      const listAnna = pageAnna.locator('.sheet[data-c="0"] .list');
+      const listBen = pageBen.locator('.sheet[data-c="0"] .list');
+      await expect(listAnna.locator('article.card')).toHaveCount(3);
+      await expect(listAnna.locator('article.card b')).toHaveText([titleC, titleB, titleA]);
+
+      // Drag A (currently last) to land right after C - between C and B.
+      const cardA = pageAnna.locator('article.card').filter({ hasText: titleA });
+      const cardC = pageAnna.locator('article.card').filter({ hasText: titleC });
+      const aBox = (await cardA.boundingBox())!;
+      const cBox = (await cardC.boundingBox())!;
+      await pageAnna.mouse.move(aBox.x + aBox.width / 2, aBox.y + aBox.height / 2);
+      await pageAnna.mouse.down();
+      await pageAnna.mouse.move(aBox.x + aBox.width / 2, aBox.y + aBox.height / 2 - 20, { steps: 5 });
+      await pageAnna.mouse.move(cBox.x + cBox.width / 2, cBox.y + cBox.height + 2, { steps: 10 });
+      await pageAnna.mouse.up();
+
+      await expect(listAnna.locator('article.card b')).toHaveText([titleC, titleA, titleB], { timeout: 10000 });
+      // Live, on Ben's screen too, no refresh.
+      await expect(listBen.locator('article.card b')).toHaveText([titleC, titleA, titleB], { timeout: 10000 });
+
+      // Now drag C (currently first) to the very end of the column.
+      const cardCagain = pageAnna.locator('article.card').filter({ hasText: titleC });
+      const ccBox = (await cardCagain.boundingBox())!;
+      const lastBox = (await listAnna.locator('article.card').last().boundingBox())!;
+      await pageAnna.mouse.move(ccBox.x + ccBox.width / 2, ccBox.y + ccBox.height / 2);
+      await pageAnna.mouse.down();
+      await pageAnna.mouse.move(ccBox.x + ccBox.width / 2, ccBox.y + ccBox.height / 2 + 20, { steps: 5 });
+      await pageAnna.mouse.move(lastBox.x + lastBox.width / 2, lastBox.y + lastBox.height + 40, { steps: 10 });
+      await pageAnna.mouse.up();
+
+      await expect(listAnna.locator('article.card b')).toHaveText([titleA, titleB, titleC], { timeout: 10000 });
+      await expect(listBen.locator('article.card b')).toHaveText([titleA, titleB, titleC], { timeout: 10000 });
+
+      await pageAnna.reload();
+      await expect(pageAnna.locator('.sheet[data-c="0"] .list article.card b')).toHaveText([titleA, titleB, titleC], {
+        timeout: 10000,
+      });
+    } finally {
+      await ctxAnna.close();
+      await ctxBen.close();
+    }
+  });
 });

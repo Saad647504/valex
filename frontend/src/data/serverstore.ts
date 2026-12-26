@@ -137,6 +137,7 @@ interface ServerTask {
   dueDate: string | null;
   projectId: string;
   columnId: string;
+  position: number;
   assignee: ServerUser | null;
 }
 
@@ -210,6 +211,12 @@ class ServerStore {
   private taskLocation = new Map<string, { projectId: string; number: number }>();
   private taskCuidByNumber = new Map<string, Map<number, string>>();
   private checklistItemIds = new Map<string, string[]>();
+  // The client's own Task has no position field - order within a column
+  // is just array order. This is the only record of each task's real,
+  // server-side float position, keyed by its cuid - needed to put a task
+  // created/updated/moved by someone else in the right spot among
+  // siblings instead of just wherever (see insertTaskInOrder()).
+  private taskPositionByCuid = new Map<string, number>();
   // Per server project id: locally-created tasks' provisional ids, oldest
   // first, not yet confirmed as settled by either this client's own
   // createTask() response or the task-created echo for the same task -
@@ -675,6 +682,7 @@ class ServerStore {
 
   private mapTask(t: ServerTask, serverProjectId: string, people: DemoState['people'] = this.state.people): Task {
     this.registerTask(serverProjectId, t.number, t.id);
+    this.taskPositionByCuid.set(t.id, t.position);
     let w: PersonKey = 'UN';
     if (t.assignee) {
       this.ensurePerson(t.assignee, people);
@@ -888,7 +896,23 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     const serverProjectId = p && this.projectIdByKey.get(p.key);
     const cuid = p && this.taskCuid(p.key, taskId);
-    const afterCuid = p && beforeTaskId != null ? this.taskCuid(p.key, beforeTaskId) : null;
+    // beforeTaskId is "whatever card should end up right after this drop"
+    // (dragcontroller.ts reads it off the drop target's next sibling), but
+    // the server's afterTaskId means the opposite - "place right after
+    // this card" - so what the server needs is the id of whichever card
+    // currently sits right before beforeTaskId in its column, not
+    // beforeTaskId itself. No beforeTaskId at all means "drop at the very
+    // end", which the server spells by omitting afterTaskId - undefined,
+    // not null (null means "at the top").
+    let afterCuid: string | null | undefined;
+    if (!p || beforeTaskId == null) {
+      afterCuid = undefined;
+    } else {
+      const columnTasks = p.tasks.filter((t) => t.c === toColumn && t.id !== taskId);
+      const idx = columnTasks.findIndex((t) => t.id === beforeTaskId);
+      const anchor = idx > 0 ? columnTasks[idx - 1] : null;
+      afterCuid = anchor ? this.taskCuid(p.key, anchor.id) ?? null : null;
+    }
     void this.withRollback(
       (d) => {
         const proj = d.projects[projectIndex];
@@ -904,7 +928,7 @@ class ServerStore {
         if (!serverProjectId || !cuid) return;
         const columnId = this.columnIdFor(serverProjectId, toColumn);
         if (!columnId) return;
-        await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: afterCuid ?? null });
+        await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: afterCuid });
       }
     );
   }
@@ -1475,8 +1499,10 @@ class ServerStore {
       const proj = d.projects[projectIndex];
       const existing = proj.tasks.find((t) => t.id === serverTask.number);
       const mapped = this.mapTask(serverTask, serverTask.projectId, d.people);
+      let task: Task;
       if (existing) {
         Object.assign(existing, mapped, { cm: existing.cm, ck: existing.ck, ft: existing.ft });
+        task = existing;
       } else {
         const pending = this.pendingTaskCreates.get(serverTask.projectId);
         const pendingId = pending?.shift();
@@ -1484,12 +1510,41 @@ class ServerStore {
         if (optimistic) {
           optimistic.id = mapped.id;
           if (d.focus.projectKey === proj.key && d.focus.taskId === pendingId) d.focus.taskId = mapped.id;
+          task = optimistic;
         } else {
-          proj.tasks.unshift(mapped);
+          task = mapped;
         }
         proj.seq = Math.max(proj.seq, mapped.id);
       }
+      proj.tasks = proj.tasks.filter((t) => t !== task);
+      this.insertTaskInOrder(proj, task, serverTask.id);
     });
+  }
+
+  /**
+   * Puts `task` into proj.tasks (already removed from it by the caller) at
+   * the spot its server-confirmed position says it belongs, relative to
+   * whichever of its new column's siblings also have a known position -
+   * the client's own Task has no position field, order is just array
+   * order, so this is the only place that order gets corrected for a
+   * create/update/move that didn't originate from this client's own
+   * optimistic update. Also what lets the dragger's own optimistic guess
+   * self-correct on the rare occasion it was slightly off.
+   */
+  private insertTaskInOrder(proj: Project, task: Task, cuid: string) {
+    const myPos = this.taskPositionByCuid.get(cuid);
+    if (myPos == null) {
+      proj.tasks.unshift(task);
+      return;
+    }
+    const nextSibling = proj.tasks.find((t) => {
+      if (t.c !== task.c) return false;
+      const sibCuid = this.taskCuid(proj.key, t.id);
+      const sibPos = sibCuid ? this.taskPositionByCuid.get(sibCuid) : undefined;
+      return sibPos != null && sibPos > myPos;
+    });
+    if (!nextSibling) proj.tasks.push(task);
+    else proj.tasks.splice(proj.tasks.indexOf(nextSibling), 0, task);
   }
 
   private onTaskDeleted(taskCuid: string) {

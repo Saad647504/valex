@@ -144,7 +144,11 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const { status, completedAt } = resolveTaskStatusChange({ existingStatus: 'TODO', columnName: column.name });
 
       const task = await prisma.$transaction(async (tx) => {
-        const position = await resolveCardPosition(tx, body.columnId, undefined);
+        // Top of the column, not the end - the client places a task it
+        // just created (its own, or echoed live from someone else's) at
+        // the top of its column, so a reload has to agree or the card
+        // jumps the moment the page is refreshed.
+        const position = await resolveCardPosition(tx, body.columnId, null);
         const number = await nextTaskNumber(tx, project.id);
         const created = await tx.task.create({
           data: {

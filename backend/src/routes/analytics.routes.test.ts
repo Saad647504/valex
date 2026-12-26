@@ -152,4 +152,20 @@ describe('analytics routes', () => {
     // 900s long break must not be folded in.
     expect(totalFocusMinutes).toBe(25);
   });
+
+  it('days=30 answers 400, not 500 - only 7 or 14 are allowed', async () => {
+    const owner = await makeUser('ownerBadDays');
+    testUserIds.push(owner.user.id);
+    const res = await request(app).get('/api/analytics/me?days=30').set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(400);
+  });
+
+  it('an unrecognized timezone answers 400, not 500', async () => {
+    const owner = await makeUser('ownerBadTz');
+    testUserIds.push(owner.user.id);
+    const res = await request(app)
+      .get('/api/analytics/me?timezone=Definitely/Not_A_Real_Zone')
+      .set('Authorization', `Bearer ${owner.token}`);
+    expect(res.status).toBe(400);
+  });
 });

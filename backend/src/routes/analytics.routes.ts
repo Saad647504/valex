@@ -8,8 +8,17 @@ import { getProjectRole } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 
+function isValidTimezone(timezone: string): boolean {
+  try {
+    new Intl.DateTimeFormat(undefined, { timeZone: timezone });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const WINDOW_SCHEMA = z.object({
-  timezone: z.string().trim().min(1).max(64).optional(),
+  timezone: z.string().trim().min(1).max(64).refine(isValidTimezone, 'timezone must be a recognized IANA zone name').optional(),
   days: z.coerce.number().int().refine((n) => n === 7 || n === 14, 'days must be 7 or 14').optional(),
 });
 

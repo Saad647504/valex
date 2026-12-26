@@ -236,6 +236,32 @@ describe('tasks routes - permission levels', () => {
     expect(row.columnId).toBe(todo.id);
   });
 
+  it('PATCH /:id with a dueDate that is not a real date answers 400, not 500', async () => {
+    const owner = await makeUser('ownerBadDueDate');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Due Date Project',
+        key: 'DUE',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }] },
+      },
+      include: { columns: true },
+    });
+    const todo = project.columns[0];
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Due date task', projectId: project.id, columnId: todo.id });
+
+    const res = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ dueDate: 'not-a-real-date' });
+    expect(res.status).toBe(400);
+  });
+
   it('PATCH /:id with only columnId moves the status to match the new column, same as the dedicated move route', async () => {
     const owner = await makeUser('ownerColumnOnly');
     testUserIds.push(owner.user.id);

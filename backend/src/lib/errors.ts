@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { ZodError } from 'zod';
 
 /**
  * Thrown deliberately by routes/services for a specific, expected failure.
@@ -67,6 +68,28 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
   if (err instanceof AppError) {
     res.status(err.statusCode).json({ error: err.message });
     return;
+  }
+
+  // A route schema that calls .parse() directly (instead of going
+  // through validateBody/validateQuery) throws a raw ZodError rather
+  // than a BadRequestError - still the caller's fault, not ours.
+  if (err instanceof ZodError) {
+    res.status(400).json({ error: err.issues.map((issue) => issue.message).join(' ') });
+    return;
+  }
+
+  // body-parser's own errors for a malformed or oversized request body
+  // already carry the right status - express.json() throws before any
+  // route runs, so these never reach validateBody either.
+  if (err instanceof Object && 'type' in err) {
+    if (err.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'The request body is not valid JSON.' });
+      return;
+    }
+    if (err.type === 'entity.too.large') {
+      res.status(413).json({ error: 'The request body is too large.' });
+      return;
+    }
   }
 
   console.error(`Unhandled error on ${req.method} ${req.path}:`, err);

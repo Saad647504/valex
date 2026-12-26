@@ -9,7 +9,7 @@ import { getProjectRole, roleAtLeast } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
 import { nextTaskNumber } from '@/lib/taskNumber';
 import { resolveTaskStatusChange } from '@/lib/taskStatus';
-import { strictObject } from '@/lib/validation';
+import { isoDateString, strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { validateBody } from '@/middleware/validate';
 import { emitToProject } from '@/realtime/socket';
@@ -43,7 +43,7 @@ const updateTaskSchema = strictObject({
   status: z.enum(['TODO', 'IN_PROGRESS', 'IN_REVIEW', 'DONE', 'CANCELLED']).optional(),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
   assigneeId: z.string().optional(),
-  dueDate: z.string().nullable().optional(),
+  dueDate: isoDateString().nullable().optional(),
 });
 
 // afterTaskId: the task this one should land right after - omit to

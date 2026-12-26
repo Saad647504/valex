@@ -11,6 +11,11 @@ export function strictObject<Shape extends z.ZodRawShape>(shape: Shape) {
 
 export const cuid = () => z.string().min(1).max(40);
 
+// Accepts any string `new Date()` can actually parse - rejects things
+// like "not-a-date" up front instead of letting them become an
+// Invalid Date that only blows up later, wherever it's eventually used.
+export const isoDateString = () => z.string().refine((value) => !Number.isNaN(Date.parse(value)), 'Must be a valid date.');
+
 // Generous but finite - no column accepts an unbounded string.
 export const shortText = (max: number) => z.string().trim().min(1).max(max);
 export const optionalText = (max: number) => z.string().trim().max(max).optional();

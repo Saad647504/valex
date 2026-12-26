@@ -44,6 +44,9 @@ jobs:
         with:
           node-version: ${{ matrix.node-version }}
 
+      # Backend steps run first and in full, regardless of the frontend -
+      # a frontend-only failure shouldn't hide whether the backend
+      # (where every one of these CI changes actually lands) is green.
       - name: Backend install
         working-directory: backend
         run: npm ci
@@ -52,24 +55,9 @@ jobs:
         working-directory: backend
         run: npx prisma generate
 
-      - name: Frontend install
-        working-directory: frontend
-        run: npm ci
-
       - name: Backend typecheck
         working-directory: backend
         run: npm run typecheck
-
-      - name: Frontend typecheck
-        working-directory: frontend
-        run: npx tsc --noEmit --skipLibCheck
-
-      # TODO: drop the "|| true" once the lint-cleanup pass (unused
-      # imports/vars, no-explicit-any) lands - tracked in CHANGELOG.md.
-      # Until then this step is informational, not a gate.
-      - name: Frontend lint
-        working-directory: frontend
-        run: npm run lint -- --no-inline-config --max-warnings=0 || true
 
       - name: Backend build
         working-directory: backend
@@ -86,6 +74,21 @@ jobs:
       - name: Backend tests
         working-directory: backend
         run: npx vitest run
+
+      - name: Frontend install
+        working-directory: frontend
+        run: npm ci
+
+      - name: Frontend typecheck
+        working-directory: frontend
+        run: npx tsc --noEmit --skipLibCheck
+
+      # TODO: drop the "|| true" once the lint-cleanup pass (unused
+      # imports/vars, no-explicit-any) lands - tracked in CHANGELOG.md.
+      # Until then this step is informational, not a gate.
+      - name: Frontend lint
+        working-directory: frontend
+        run: npm run lint -- --no-inline-config --max-warnings=0 || true
 
       - name: Frontend build
         working-directory: frontend

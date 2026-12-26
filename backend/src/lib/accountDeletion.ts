@@ -1,34 +1,19 @@
-import crypto from 'crypto';
 import { prisma } from '@/lib/prisma';
 
-// A fixed, well-known email so every deletion finds (or creates) the same
-// row - never a real address, and distinct from the "no account" dummy
-// hash used for login timing. isActive: false means it can never log in
-// even if someone guessed its password.
-const DELETED_USER_EMAIL = 'deleted-user@system.internal';
-
 /**
- * Several foreign keys pointing at a user (tasks.creatorId,
- * comments.authorId, activities.actorId, github_connections.connectedById,
- * project_invitations.inviterId) are ON DELETE RESTRICT - rows other
- * people still rely on for context, so Postgres refuses to delete a user
- * who authored any of them until they're reattributed somewhere first.
- * This is that somewhere: a single placeholder account, created lazily.
+ * The one "Deleted User" placeholder account that everything RESTRICT
+ * would otherwise block gets reattributed to - created once, by
+ * migration 20261226030000_system_deleted_user_placeholder, with this
+ * fixed id. It used to be found-or-created here on demand, which meant:
+ * several first-ever deletions at the same moment could all try to
+ * create it and collide: only one could win, and the others 500'd.
+ * Looked up by email, a real sign-up for deleted-user@system.internal
+ * would have been handed deleted people's authorship outright (that
+ * email, and the hyphenated username this row actually has, are both
+ * now refused at sign-up and in profile changes - see
+ * isReservedSystemEmail in lib/validation.ts).
  */
-async function getOrCreateDeletedUserPlaceholder() {
-  const existing = await prisma.user.findUnique({ where: { email: DELETED_USER_EMAIL } });
-  if (existing) return existing;
-  return prisma.user.create({
-    data: {
-      email: DELETED_USER_EMAIL,
-      username: 'deleted_user',
-      firstName: 'Deleted',
-      lastName: 'User',
-      password: crypto.randomBytes(32).toString('hex'),
-      isActive: false,
-    },
-  });
-}
+const DELETED_USER_ID = 'system-deleted-user';
 
 /**
  * Deletes a person's own account. Order matters: everything below has to
@@ -47,8 +32,6 @@ async function getOrCreateDeletedUserPlaceholder() {
  * colleague relations) cascades automatically once the row itself goes.
  */
 export async function deleteOwnAccount(userId: string): Promise<void> {
-  const placeholder = await getOrCreateDeletedUserPlaceholder();
-
   await prisma.$transaction(async (tx) => {
     const tasksAssignedElsewhere = await tx.task.findMany({
       where: { assigneeId: userId, project: { ownerId: { not: userId } } },
@@ -58,11 +41,11 @@ export async function deleteOwnAccount(userId: string): Promise<void> {
       await tx.task.update({ where: { id: task.id }, data: { assigneeId: task.project.ownerId } });
     }
 
-    await tx.task.updateMany({ where: { creatorId: userId }, data: { creatorId: placeholder.id } });
-    await tx.comment.updateMany({ where: { authorId: userId }, data: { authorId: placeholder.id } });
-    await tx.activity.updateMany({ where: { actorId: userId }, data: { actorId: placeholder.id } });
-    await tx.githubConnection.updateMany({ where: { connectedById: userId }, data: { connectedById: placeholder.id } });
-    await tx.projectInvitation.updateMany({ where: { inviterId: userId }, data: { inviterId: placeholder.id } });
+    await tx.task.updateMany({ where: { creatorId: userId }, data: { creatorId: DELETED_USER_ID } });
+    await tx.comment.updateMany({ where: { authorId: userId }, data: { authorId: DELETED_USER_ID } });
+    await tx.activity.updateMany({ where: { actorId: userId }, data: { actorId: DELETED_USER_ID } });
+    await tx.githubConnection.updateMany({ where: { connectedById: userId }, data: { connectedById: DELETED_USER_ID } });
+    await tx.projectInvitation.updateMany({ where: { inviterId: userId }, data: { inviterId: DELETED_USER_ID } });
 
     await tx.timeEntry.deleteMany({ where: { userId } });
     await tx.project.deleteMany({ where: { ownerId: userId } });

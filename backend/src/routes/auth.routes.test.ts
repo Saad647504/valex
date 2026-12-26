@@ -92,6 +92,22 @@ describe('POST /api/auth/register', () => {
     expect(results.filter((r) => r.status === 201)).toHaveLength(1);
     expect(results.filter((r) => r.status === 409)).toHaveLength(3);
   });
+
+  it('refuses to register with a @system.internal email - reserved for the Deleted User placeholder', async () => {
+    const email = `vitest-auth-reserved-${Date.now()}@system.internal`;
+    const res = await request(app).post('/api/auth/register').send({ email, password: testPassword });
+    expect(res.status).toBe(400);
+
+    const created = await prisma.user.findUnique({ where: { email } });
+    expect(created).toBeNull();
+  });
+
+  it('a username with a hyphen, like the placeholder\'s own, is rejected - the regex never accepted one anyway', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ email: `vitest-auth-hyphen-${Date.now()}@example.com`, username: 'deleted-user', password: testPassword });
+    expect(res.status).toBe(400);
+  });
 });
 
 describe('POST /api/auth/login', () => {

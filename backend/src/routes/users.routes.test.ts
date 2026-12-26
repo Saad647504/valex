@@ -112,6 +112,19 @@ describe('users routes', () => {
     expect(res.status).toBe(400);
   });
 
+  it('refuses to change an email to @system.internal - reserved for the Deleted User placeholder', async () => {
+    const user = await makeUser('reservedEmailProfile');
+    testUserIds.push(user.user.id);
+    const res = await request(app)
+      .put('/api/users/profile')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ email: 'anything@system.internal' });
+    expect(res.status).toBe(400);
+
+    const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } });
+    expect(unchanged.email).toBe(user.user.email);
+  });
+
   it('can set avatarColor, chosenDesk and reducedMotion', async () => {
     const user = await makeUser('prefs');
     testUserIds.push(user.user.id);
@@ -188,6 +201,7 @@ describe('DELETE /api/users/me', () => {
     expect(taskAfter.assigneeId).toBe(other.user.id);
 
     const placeholder = await prisma.user.findUniqueOrThrow({ where: { email: 'deleted-user@system.internal' } });
+    expect(placeholder.id).toBe('system-deleted-user');
     expect(taskAfter.creatorId).toBe(placeholder.id);
 
     const commentAfter = await prisma.comment.findUniqueOrThrow({ where: { id: comment.body.comment.id } });
@@ -200,5 +214,39 @@ describe('DELETE /api/users/me', () => {
     // Adding this placeholder, and reattributing content to it, must not
     // make the unrelated demo-cleanup job start throwing.
     await expect(cleanupExpiredDemoUsers()).resolves.not.toThrow();
+  });
+
+  it('several different accounts deleting themselves at the same moment all succeed - the placeholder is pre-created, not raced into existence', async () => {
+    const deleters = await Promise.all(Array.from({ length: 5 }, (_, i) => makeUser(`concurrentDeleter${i}`)));
+    const owner = await makeUser('concurrentDeleteProjectOwner');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({
+      data: { name: 'Shared Project', key: 'DELC', ownerId: owner.user.id, columns: { create: [{ name: 'To Do', position: 1 }] } },
+      include: { columns: true },
+    });
+    for (const d of deleters) {
+      await prisma.projectMember.create({ data: { userId: d.user.id, projectId: project.id, role: 'MEMBER' } });
+      const task = await request(app)
+        .post('/api/tasks')
+        .set('Authorization', `Bearer ${d.token}`)
+        .send({ title: `Made by ${d.user.id}`, projectId: project.id, columnId: project.columns[0].id });
+      await request(app)
+        .post(`/api/tasks/${task.body.task.id}/comments`)
+        .set('Authorization', `Bearer ${d.token}`)
+        .send({ content: 'A comment' });
+    }
+
+    const results = await Promise.all(
+      deleters.map((d) => request(app).delete('/api/users/me').set('Authorization', `Bearer ${d.token}`).send({ password: 'irrelevant-password-1' }))
+    );
+    expect(results.map((r) => r.status)).toEqual(deleters.map(() => 200));
+  });
+
+  it('a real sign-up for username "deleted_user" (underscore, unlike the placeholder\'s hyphen) never collides with it', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ email: `vitest-users-deleted-underscore-${Date.now()}@example.com`, username: 'deleted_user', password: 'irrelevant-password-1' });
+    expect(res.status).toBe(201);
+    testUserIds.push(res.body.user.id);
   });
 });

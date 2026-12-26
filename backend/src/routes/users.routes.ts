@@ -9,7 +9,7 @@ import { asyncRoute, BadRequestError, ConflictError, UnauthorizedError } from '@
 import { prisma } from '@/lib/prisma';
 import { disconnectUserSockets } from '@/realtime/socket';
 import { sharedPersonIds } from '@/lib/sharedPeople';
-import { strictObject } from '@/lib/validation';
+import { isReservedSystemEmail, strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { passwordChangeLimiter } from '@/middleware/rateLimit';
 import { validateBody } from '@/middleware/validate';
@@ -40,7 +40,14 @@ const updateProfileSchema = strictObject({
     .max(32)
     .regex(/^[a-z0-9_]+$/i)
     .optional(),
-  email: z.string().trim().toLowerCase().email().max(255).optional(),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email()
+    .max(255)
+    .refine((email) => !isReservedSystemEmail(email), '@system.internal is reserved and cannot be used.')
+    .optional(),
   avatar: z.string().trim().max(2000).optional(),
   avatarColor: z.string().trim().max(32).optional(),
   chosenDesk: z.string().trim().max(64).optional(),

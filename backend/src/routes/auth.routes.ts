@@ -5,13 +5,19 @@ import type { AppEnv } from '@/config/env';
 import { DUMMY_PASSWORD_HASH, hashPassword, signToken, verifyPassword } from '@/lib/auth';
 import { asyncRoute, ConflictError, UnauthorizedError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
-import { strictObject } from '@/lib/validation';
+import { isReservedSystemEmail, strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { loginEmailLimiter, loginLimiter, registerLimiter } from '@/middleware/rateLimit';
 import { validateBody } from '@/middleware/validate';
 
 const registerSchema = strictObject({
-  email: z.string().trim().toLowerCase().email().max(255),
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .email()
+    .max(255)
+    .refine((email) => !isReservedSystemEmail(email), '@system.internal is reserved and cannot be used to register.'),
   username: z
     .string()
     .trim()

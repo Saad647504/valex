@@ -222,6 +222,11 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   'GET /api/team/invitations/pending': { kind: 'authenticated' },
   'POST /api/team/invitations/:invitationId/accept': { kind: 'authenticated' },
   'POST /api/team/invitations/:invitationId/decline': { kind: 'authenticated' },
+  // The "Copy invite link" route - a stranger with the link but no
+  // account yet must be able to see who invited them before signing up.
+  'GET /api/team/invitations/by-token/:token': { kind: 'public' },
+  'POST /api/team/invitations/by-token/:token/accept': { kind: 'authenticated' },
+  'POST /api/team/invitations/by-token/:token/decline': { kind: 'authenticated' },
   'GET /api/team/colleagues': { kind: 'authenticated' },
   'DELETE /api/team/colleagues/:colleagueId': { kind: 'authenticated' },
   'POST /api/team/invite': { kind: 'authenticated' },

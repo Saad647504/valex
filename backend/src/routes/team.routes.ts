@@ -57,8 +57,76 @@ async function reassignOpenTasks(
   });
 }
 
+/** Runs the shared accept logic once an invitation (loaded however the caller matched it) is confirmed pending and unexpired. */
+async function acceptInvitation(invitation: { id: string; projectId: string; role: 'ADMIN' | 'MEMBER' | 'VIEWER' }, userId: string) {
+  await prisma.$transaction(async (tx) => {
+    await tx.projectMember.upsert({
+      where: { userId_projectId: { userId, projectId: invitation.projectId } },
+      update: {},
+      create: { userId, projectId: invitation.projectId, role: invitation.role },
+    });
+    await tx.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'ACCEPTED', inviteeId: userId } });
+  });
+}
+
 export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
   const router = createTrackedRouter('/api/team');
+
+  // Public: a link's recipient may not have an account yet, so this has to
+  // work before requireAuth - only enough to show "you're invited" (never
+  // the project id or the token itself back out), never which account
+  // exists or doesn't.
+  router.get(
+    '/invitations/by-token/:token',
+    asyncRoute(async (req, res) => {
+      const invitation = await prisma.projectInvitation.findUnique({
+        where: { token: req.params.token },
+        include: { project: { select: { name: true } }, inviter: { select: { firstName: true, lastName: true } } },
+      });
+      if (!invitation) throw new NotFoundError('Invitation not found.');
+      const expired = invitation.status === 'PENDING' && invitation.expiresAt < new Date();
+      res.json({
+        email: invitation.email,
+        role: invitation.role,
+        projectName: invitation.project.name,
+        inviterName: `${invitation.inviter.firstName} ${invitation.inviter.lastName}`.trim(),
+        status: expired ? 'EXPIRED' : invitation.status,
+      });
+    })
+  );
+
+  router.post(
+    '/invitations/by-token/:token/accept',
+    requireAuth(env),
+    asyncRoute(async (req, res) => {
+      const { id: userId, email } = asAuthed(req).user;
+      const invitation = await prisma.projectInvitation.findUnique({ where: { token: req.params.token } });
+      if (!invitation) throw new NotFoundError('Invitation not found.');
+      if (invitation.email !== email.toLowerCase()) throw new ForbiddenError('This invite is for a different email address.');
+      if (invitation.status !== 'PENDING') throw new ConflictError('This invitation is no longer pending.');
+      if (invitation.expiresAt < new Date()) {
+        await prisma.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'EXPIRED' } });
+        throw new BadRequestError('This invitation has expired.');
+      }
+      await acceptInvitation(invitation, userId);
+      res.json({ message: 'Invitation accepted' });
+    })
+  );
+
+  router.post(
+    '/invitations/by-token/:token/decline',
+    requireAuth(env),
+    asyncRoute(async (req, res) => {
+      const { email } = asAuthed(req).user;
+      const invitation = await prisma.projectInvitation.findUnique({ where: { token: req.params.token } });
+      if (!invitation) throw new NotFoundError('Invitation not found.');
+      if (invitation.email !== email.toLowerCase()) throw new ForbiddenError('This invite is for a different email address.');
+      if (invitation.status !== 'PENDING') throw new ConflictError('This invitation is no longer pending.');
+      await prisma.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'DECLINED', inviteeId: asAuthed(req).user.id } });
+      res.json({ message: 'Invitation declined' });
+    })
+  );
+
   router.use(requireAuth(env));
 
   router.get(
@@ -97,15 +165,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         throw new BadRequestError('This invitation has expired.');
       }
 
-      await prisma.$transaction(async (tx) => {
-        await tx.projectMember.upsert({
-          where: { userId_projectId: { userId, projectId: invitation.projectId } },
-          update: {},
-          create: { userId, projectId: invitation.projectId, role: invitation.role },
-        });
-        await tx.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'ACCEPTED', inviteeId: userId } });
-      });
-
+      await acceptInvitation(invitation, userId);
       res.json({ message: 'Invitation accepted' });
     })
   );
@@ -265,8 +325,10 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       // already has an account - adding an existing user straight to the
       // project with no consent step, and echoing their name back to the
       // inviter, is exactly the bug this route used to have. The response
-      // below never differs based on account existence, and never
-      // includes the invitation (which would leak its token).
+      // below never differs based on account existence or echoes the
+      // invitee's name - but it does hand the token back to the inviter
+      // themselves, the one person who legitimately needs it to build the
+      // "Copy invite link" BUILD.md calls for (there's no email service).
       const invitedUser = await prisma.user.findUnique({ where: { email: body.email }, select: { id: true } });
 
       if (invitedUser) {
@@ -281,6 +343,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       });
       if (existingPending) throw new ConflictError('That email already has a pending invitation.');
 
+      const token = crypto.randomBytes(32).toString('hex');
       await prisma.projectInvitation.create({
         data: {
           email: body.email,
@@ -288,12 +351,12 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
           projectId: body.projectId,
           inviterId,
           inviteeId: invitedUser?.id,
-          token: crypto.randomBytes(32).toString('hex'),
+          token,
           expiresAt: new Date(Date.now() + INVITE_EXPIRY_MS),
         },
       });
 
-      res.status(201).json({ message: 'Invitation sent - they need to accept it to join.' });
+      res.status(201).json({ token, message: 'Invitation sent - they need to accept it to join.' });
     })
   );
 

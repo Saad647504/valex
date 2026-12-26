@@ -61,7 +61,7 @@ describe('team routes', () => {
     expect(invitation.inviteeId).toBe(invitee.user.id);
   });
 
-  it('an invite for an existing account and one for an unknown email get an identical response, and neither ever includes the invite token', async () => {
+  it('an invite for an existing account and one for an unknown email get an identically shaped response, and never echo the invitee\'s name or email', async () => {
     const owner = await makeUser('ownerSameResp');
     const existingInvitee = await makeUser('inviteeSameResp');
     testUserIds.push(owner.user.id, existingInvitee.user.id);
@@ -79,9 +79,12 @@ describe('team routes', () => {
 
     expect(forExisting.status).toBe(forUnknown.status);
     expect(Object.keys(forExisting.body).sort()).toEqual(Object.keys(forUnknown.body).sort());
-    expect(forExisting.body).toEqual(forUnknown.body);
-    expect(JSON.stringify(forExisting.body)).not.toMatch(/token/i);
-    expect(JSON.stringify(forUnknown.body)).not.toMatch(/token/i);
+    // The token itself is per-invite and necessarily differs - everything
+    // else about the shape must not, so it can't be used to tell whether
+    // the invited address already has an account.
+    expect(forExisting.body.message).toEqual(forUnknown.body.message);
+    expect(JSON.stringify(forExisting.body)).not.toMatch(/inviteeSameResp/i);
+    expect(JSON.stringify(forExisting.body)).not.toContain(existingInvitee.user.email);
   });
 
   it('refuses an invite from a plain Member', async () => {
@@ -427,6 +430,88 @@ describe('invitation accept / decline / cancel', () => {
       .post(`/api/team/invitations/${invitation.id}/decline`)
       .set('Authorization', `Bearer ${stranger.token}`);
     expect(declineAttempt.status).toBe(404);
+  });
+
+  it('invite creation returns a token, and anyone (no account needed) can look up its public preview', async () => {
+    const owner = await makeUser('ownerToken');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({ data: { name: 'Token Project', key: 'TOK1', ownerId: owner.user.id } });
+
+    const created = await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: 'not-yet-registered@example.com', projectId: project.id, role: 'MEMBER' });
+    expect(created.status).toBe(201);
+    expect(typeof created.body.token).toBe('string');
+    expect(created.body.token.length).toBeGreaterThan(20);
+
+    const preview = await request(app).get(`/api/team/invitations/by-token/${created.body.token}`);
+    expect(preview.status).toBe(200);
+    expect(preview.body).toMatchObject({
+      email: 'not-yet-registered@example.com',
+      role: 'MEMBER',
+      projectName: 'Token Project',
+      status: 'PENDING',
+    });
+    expect(preview.body.inviterName).toContain(owner.user.firstName);
+  });
+
+  it('a link only accepts for the email it was sent to, works once, and a stranger learns nothing from the id', async () => {
+    const owner = await makeUser('ownerTokenAccept');
+    const invitee = await makeUser('inviteeTokenAccept');
+    const stranger = await makeUser('strangerTokenAccept');
+    testUserIds.push(owner.user.id, invitee.user.id, stranger.user.id);
+    const project = await prisma.project.create({ data: { name: 'Token Accept Project', key: 'TOK2', ownerId: owner.user.id } });
+
+    const created = await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id, role: 'VIEWER' });
+    const token = created.body.token as string;
+
+    const wrongEmail = await request(app)
+      .post(`/api/team/invitations/by-token/${token}/accept`)
+      .set('Authorization', `Bearer ${stranger.token}`);
+    expect(wrongEmail.status).toBe(403);
+
+    const accepted = await request(app)
+      .post(`/api/team/invitations/by-token/${token}/accept`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(accepted.status).toBe(200);
+    const membership = await prisma.projectMember.findUnique({
+      where: { userId_projectId: { userId: invitee.user.id, projectId: project.id } },
+    });
+    expect(membership?.role).toBe('VIEWER');
+
+    // Works once - a second accept on the same link finds it already resolved.
+    const again = await request(app)
+      .post(`/api/team/invitations/by-token/${token}/accept`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(again.status).toBe(409);
+
+    // An unauthenticated, bogus token gets 404, not a 500 or a leak.
+    const bogus = await request(app).get('/api/team/invitations/by-token/not-a-real-token');
+    expect(bogus.status).toBe(404);
+  });
+
+  it('a link can be declined by its invitee', async () => {
+    const owner = await makeUser('ownerTokenDecline');
+    const invitee = await makeUser('inviteeTokenDecline');
+    testUserIds.push(owner.user.id, invitee.user.id);
+    const project = await prisma.project.create({ data: { name: 'Token Decline Project', key: 'TOK3', ownerId: owner.user.id } });
+    const created = await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id });
+    const token = created.body.token as string;
+
+    const declined = await request(app)
+      .post(`/api/team/invitations/by-token/${token}/decline`)
+      .set('Authorization', `Bearer ${invitee.token}`);
+    expect(declined.status).toBe(200);
+
+    const invitation = await prisma.projectInvitation.findFirstOrThrow({ where: { projectId: project.id } });
+    expect(invitation.status).toBe('DECLINED');
   });
 
   it('an admin can list a project\'s pending invitations and cancel one before it is accepted', async () => {

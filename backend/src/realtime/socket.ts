@@ -1,9 +1,8 @@
 import type { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, type Socket } from 'socket.io';
 import type { AppEnv } from '@/config/env';
-import { verifyToken } from '@/lib/auth';
 import { getProjectRole } from '@/lib/projectAccess';
-import { prisma } from '@/lib/prisma';
+import { authenticateToken, SessionInvalidError } from '@/lib/session';
 
 interface SocketData {
   userId: string;
@@ -35,16 +34,27 @@ export function createSocketServer(
         return;
       }
       try {
-        const payload = verifyToken(token, env);
-        const user = await prisma.user.findUnique({ where: { id: payload.userId } });
-        if (!user || !user.isActive) {
+        // Same check requireAuth() uses for REST - isActive and
+        // passwordChangedAt included, so a password change or a
+        // deactivated/deleted account can't connect a new socket either.
+        const { user, payload } = await authenticateToken(token, env);
+        (socket.data as SocketData).userId = user.id;
+        next();
+
+        // The connection itself never re-checks the token once open, so
+        // without this a session could keep receiving live updates well
+        // past its own expiry. Scheduled here, not derived from
+        // env.jwtExpiresIn, so it tracks this exact token's real exp.
+        if (typeof payload.exp === 'number') {
+          const msUntilExpiry = payload.exp * 1000 - Date.now();
+          setTimeout(() => socket.disconnect(true), Math.max(0, msUntilExpiry));
+        }
+      } catch (err) {
+        if (err instanceof SessionInvalidError) {
           next(new Error('unauthorized'));
           return;
         }
-        (socket.data as SocketData).userId = user.id;
-        next();
-      } catch {
-        next(new Error('unauthorized'));
+        next(err instanceof Error ? err : new Error('unauthorized'));
       }
     })();
   });
@@ -75,6 +85,20 @@ export function kickFromProject(io: SocketIOServer, projectId: string, userId: s
   for (const [, socket] of io.sockets.sockets) {
     if ((socket.data as SocketData).userId === userId) {
       void socket.leave(projectRoom(projectId));
+    }
+  }
+}
+
+/**
+ * Forcibly disconnects every open socket for a user - not just removed
+ * from rooms, the connection itself is closed. Called when their
+ * password changes or their account is deleted, so an already-open tab
+ * can't keep receiving live updates on a session that should be over.
+ */
+export function disconnectUserSockets(io: SocketIOServer, userId: string): void {
+  for (const [, socket] of io.sockets.sockets) {
+    if ((socket.data as SocketData).userId === userId) {
+      socket.disconnect(true);
     }
   }
 }

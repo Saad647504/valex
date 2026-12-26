@@ -84,6 +84,23 @@ describe('users routes', () => {
     expect(reuse.status).toBe(401);
   });
 
+  it('returns a fresh token on password change, so the person who changed it stays logged in', async () => {
+    const user = await makeUser('pwNewToken');
+    testUserIds.push(user.user.id);
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+
+    const res = await request(app)
+      .put('/api/users/password')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ currentPassword: 'irrelevant-password-1', newPassword: 'brand-new-password-1' });
+    expect(res.status).toBe(200);
+    expect(typeof res.body.token).toBe('string');
+    expect(res.body.token).not.toBe(user.token);
+
+    const usingNewToken = await request(app).get('/api/users/me').set('Authorization', `Bearer ${res.body.token}`);
+    expect(usingNewToken.status).toBe(200);
+  });
+
   it('refuses an unknown field on the profile update instead of silently ignoring it', async () => {
     const user = await makeUser('strictprofile');
     testUserIds.push(user.user.id);

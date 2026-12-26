@@ -6,7 +6,8 @@ import { loadEnv } from '@/config/env';
 import { signToken } from '@/lib/auth';
 import { hashPassword } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { createSocketServer, kickFromProject, projectRoom } from '@/realtime/socket';
+import { createSocketServer, disconnectUserSockets, kickFromProject, projectRoom } from '@/realtime/socket';
+import jwt from 'jsonwebtoken';
 
 const env = loadEnv();
 let httpServer: http.Server;
@@ -102,5 +103,42 @@ describe('realtime project rooms', () => {
     kickFromProject(io, project.id, member.user.id);
     await new Promise((resolve) => setTimeout(resolve, 150));
     expect(io.sockets.adapter.rooms.get(projectRoom(project.id))?.has(memberSocket.id!)).toBeFalsy();
+  });
+
+  it('refuses to even connect with a token issued before the password was last changed', async () => {
+    const user = await makeUser('stalePassword');
+    const staleToken = jwt.sign({ userId: user.user.id, iat: Math.floor(Date.now() / 1000) - 10 }, env.jwtSecret, {
+      expiresIn: env.jwtExpiresIn,
+    } as jwt.SignOptions);
+    await prisma.user.update({ where: { id: user.user.id }, data: { passwordChangedAt: new Date() } });
+
+    const bad = ioClient(baseUrl, { auth: { token: staleToken }, transports: ['websocket'] });
+    clients.push(bad);
+    await expect(
+      new Promise((resolve, reject) => {
+        bad.on('connect_error', resolve);
+        bad.on('connect', () => reject(new Error('should not have connected')));
+      })
+    ).resolves.toBeTruthy();
+  });
+
+  it('disconnectUserSockets actually disconnects the socket, not just removes it from rooms', async () => {
+    const user = await makeUser('toDisconnect');
+    const socket = await connectClient(user.token);
+    const disconnected = new Promise<void>((resolve) => socket.on('disconnect', () => resolve()));
+
+    disconnectUserSockets(io, user.user.id);
+    await disconnected;
+    expect(socket.connected).toBe(false);
+  });
+
+  it("a socket is force-disconnected once its token's own expiry time arrives, even though the connection itself never re-checks", async () => {
+    const user = await makeUser('expiring');
+    const shortLivedToken = jwt.sign({ userId: user.user.id }, env.jwtSecret, { expiresIn: '1s' });
+    const socket = await connectClient(shortLivedToken);
+    const disconnected = new Promise<void>((resolve) => socket.on('disconnect', () => resolve()));
+
+    await Promise.race([disconnected, new Promise((_, reject) => setTimeout(() => reject(new Error('timed out')), 3000))]);
+    expect(socket.connected).toBe(false);
   });
 });

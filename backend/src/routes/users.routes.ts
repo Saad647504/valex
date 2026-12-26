@@ -1,9 +1,11 @@
 import { Router } from 'express';
+import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
-import { hashPassword, verifyPassword } from '@/lib/auth';
+import { hashPassword, signToken, verifyPassword } from '@/lib/auth';
 import { asyncRoute, BadRequestError, ConflictError, UnauthorizedError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
+import { disconnectUserSockets } from '@/realtime/socket';
 import { sharedPersonIds } from '@/lib/sharedPeople';
 import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
@@ -47,7 +49,7 @@ const updatePasswordSchema = strictObject({
   newPassword: z.string().min(8).max(200),
 });
 
-export function usersRoutes(env: AppEnv): Router {
+export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
   const router = Router();
   router.use(requireAuth(env));
 
@@ -127,13 +129,22 @@ export function usersRoutes(env: AppEnv): Router {
         throw new UnauthorizedError('Current password is incorrect.');
       }
 
-      // Every session issued before now ends - see requireAuth's
-      // passwordChangedAt check.
+      // Every session issued before now ends - see requireAuth's and the
+      // socket handshake's shared passwordChangedAt check (lib/session.ts).
       await prisma.user.update({
         where: { id: userId },
         data: { password: await hashPassword(body.newPassword), passwordChangedAt: new Date() },
       });
-      res.json({ message: 'Password updated successfully' });
+
+      // Anyone else's open tab - stop them receiving live updates at
+      // once, don't just wait for their next request/reconnect.
+      if (io) disconnectUserSockets(io, userId);
+
+      // The caller who just changed it stays logged in: their *old*
+      // token is now stale too (same passwordChangedAt check), so a new
+      // one is issued here instead of forcing them to log in again.
+      const token = signToken({ userId }, env);
+      res.json({ message: 'Password updated successfully', token });
     })
   );
 

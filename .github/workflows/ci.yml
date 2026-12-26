@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, redesign ]
   pull_request:
     branches: [ main, master ]
 
@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [18.x]
+        node-version: [22.x]
     # A throwaway Postgres for this job only - never the real database.
     # Exposed on localhost, which is also what scripts/assert-local-db.js
     # requires before it lets any migration or test touch it.

@@ -523,6 +523,9 @@ class DemoStore {
       const p = d.projects[projectIndex];
       if (!p || p.invites.some((inv) => inv[0] === email)) return;
       p.invites.push([email, role]);
+      // No real link in the demo - a plausible-looking placeholder is
+      // enough for "Copy invite link" to have something to show/copy.
+      d.lastInviteLink = `${typeof window !== 'undefined' ? window.location.origin : ''}/invite/demo-${localId('')}`;
     });
   }
 

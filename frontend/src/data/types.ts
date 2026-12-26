@@ -117,4 +117,8 @@ export interface DemoState {
   boardFilter: 'all' | 'mine' | 'high';
   activityRailOpen: boolean;
   signedIn: boolean;
+  // Set right after invite() succeeds, so the team screen can offer "Copy
+  // invite link" - BUILD.md point 6: there's no email service, so this is
+  // the only way the inviter hands the link over.
+  lastInviteLink: string | null;
 }

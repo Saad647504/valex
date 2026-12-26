@@ -201,6 +201,7 @@ export function buildSeedState(): DemoState {
     boardFilter: 'all',
     activityRailOpen: true,
     signedIn: false,
+    lastInviteLink: null,
   };
 }
 

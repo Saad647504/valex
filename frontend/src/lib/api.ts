@@ -196,6 +196,8 @@ export const projectAPI = {
       method: 'PUT',
       body: JSON.stringify(projectData),
     }),
+
+  getActivity: (projectId: string) => apiRequest(`/api/projects/${projectId}/activity`),
 };
 
 // Task APIs
@@ -379,6 +381,10 @@ export const sessionAPI = {
     method: 'POST',
   }),
 
+  resumeSession: (sessionId: string) => apiRequest(`/api/sessions/${sessionId}/resume`, {
+    method: 'POST',
+  }),
+
   getStats: (period?: '1d' | '7d' | '30d') => apiRequest('/api/sessions/stats', {
     method: 'GET',
   }),
@@ -402,6 +408,7 @@ export const notesAPI = {
     color?: string;
     tags?: string[];
     projectId?: string;
+    isPrivate?: boolean;
   }) => apiRequest('/api/notes', {
     method: 'POST',
     body: JSON.stringify(noteData),
@@ -447,6 +454,9 @@ export const userAPI = {
     username?: string;
     email?: string;
     avatar?: string;
+    avatarColor?: string;
+    chosenDesk?: string;
+    reducedMotion?: boolean;
     currentPassword?: string;
   }) => apiRequest('/api/users/profile', {
     method: 'PUT',
@@ -502,16 +512,39 @@ export const teamAPI = {
   // Get project members
   getMembers: (projectId: string) => apiRequest(`/api/team/projects/${projectId}/members`),
 
+  // Get a project's own pending invitations (admin/owner only)
+  getProjectInvitations: (projectId: string) => apiRequest(`/api/team/projects/${projectId}/invitations`),
+
   // Remove member from project
   removeMember: (projectId: string, memberId: string) => apiRequest(`/api/team/projects/${projectId}/members/${memberId}`, {
     method: 'DELETE',
   }),
+
+  // Leave a project you don't own
+  leaveProject: (projectId: string) => apiRequest(`/api/team/projects/${projectId}/leave`, {
+    method: 'POST',
+  }),
+
+  // Cancel a pending invitation by its own id
+  cancelInvitation: (projectId: string, invitationId: string) =>
+    apiRequest(`/api/team/projects/${projectId}/invitations/${invitationId}`, {
+      method: 'DELETE',
+    }),
 
   // Update member role
   updateMemberRole: (projectId: string, memberId: string, role: string) => apiRequest(`/api/team/projects/${projectId}/members/${memberId}/role`, {
     method: 'PATCH',
     body: JSON.stringify({ role }),
   }),
+
+  // Matches the real route's method (PUT, not PATCH) - added alongside
+  // updateMemberRole above rather than changing it, since that's still
+  // called from the pre-redesign (now unreachable) UI.
+  setMemberRole: (projectId: string, memberId: string, role: 'ADMIN' | 'MEMBER' | 'VIEWER') =>
+    apiRequest(`/api/team/projects/${projectId}/members/${memberId}/role`, {
+      method: 'PUT',
+      body: JSON.stringify({ role }),
+    }),
 
   // Get pending invitations for current user
   getPendingInvitations: () => apiRequest('/api/team/invitations/pending'),

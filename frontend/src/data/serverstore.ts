@@ -1,0 +1,1488 @@
+import { io, type Socket } from 'socket.io-client';
+import {
+  analyticsAPI,
+  getAuthToken,
+  notesAPI,
+  notificationsAPI,
+  projectAPI,
+  sessionAPI,
+  taskAPI,
+  teamAPI,
+  userAPI,
+} from '@/lib/api';
+import { say } from '@/valexapp/board/toast';
+import type {
+  ChecklistItem,
+  Column,
+  Comment,
+  DemoState,
+  Note,
+  Notification,
+  PersonKey,
+  Priority,
+  Project,
+  Role,
+  Task,
+} from './types';
+
+function clone<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+let idCounter = 0;
+function localId(prefix: string): string {
+  idCounter += 1;
+  return `${prefix}${Date.now().toString(36)}${idCounter}`;
+}
+
+function apiErrorMessage(err: unknown): string {
+  const anyErr = err as { body?: { error?: string; message?: string }; message?: string } | null;
+  return anyErr?.body?.error || anyErr?.body?.message || anyErr?.message || "That didn't work. Try again.";
+}
+
+const PRIORITY_TO_DEMO: Record<string, Priority> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', URGENT: 'Urgent' };
+const PRIORITY_TO_SERVER: Record<Priority, 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'> = {
+  Low: 'LOW',
+  Medium: 'MEDIUM',
+  High: 'HIGH',
+  Urgent: 'URGENT',
+};
+
+const ROLE_TO_DEMO: Record<string, Role> = { OWNER: 'Admin', ADMIN: 'Admin', MEMBER: 'Member', VIEWER: 'Viewer' };
+const ROLE_TO_SERVER: Record<Role, 'ADMIN' | 'MEMBER' | 'VIEWER'> = { Admin: 'ADMIN', Member: 'MEMBER', Viewer: 'VIEWER' };
+
+const PALETTE = ['#b5cfa0', '#f3b9a0', '#fdd257', '#a9cfe0', '#e6b8d9', '#c9b2e6', '#f3e7d3'];
+function colorForUserId(userId: string): string {
+  let hash = 0;
+  for (let i = 0; i < userId.length; i++) hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;
+  return PALETTE[hash % PALETTE.length];
+}
+
+function formatEstimate(minutes: number | null | undefined): string {
+  if (!minutes) return '';
+  if (minutes % 60 === 0) return `${minutes / 60} h`;
+  if (minutes < 60) return `${minutes} m`;
+  return `${Math.floor(minutes / 60)} h ${minutes % 60} m`;
+}
+
+/** Best-effort parse of labels like "2 h", "30 m", "1.5 h" back into minutes. */
+function parseEstimateMinutes(label: string): number | undefined {
+  const trimmed = label.trim();
+  if (!trimmed) return undefined;
+  let total = 0;
+  let matched = false;
+  const hourMatch = trimmed.match(/(\d+(?:\.\d+)?)\s*h/i);
+  if (hourMatch) {
+    total += parseFloat(hourMatch[1]) * 60;
+    matched = true;
+  }
+  const minMatch = trimmed.match(/(\d+)\s*m/i);
+  if (minMatch) {
+    total += parseInt(minMatch[1], 10);
+    matched = true;
+  }
+  if (!matched) {
+    const n = parseFloat(trimmed);
+    if (!Number.isNaN(n)) {
+      total = n * 60;
+      matched = true;
+    }
+  }
+  return matched ? Math.round(total) : undefined;
+}
+
+/** The Activity model stores a single pre-built English sentence (lib/activity.ts); this maps its `type` back to the {verb, rest} shape the activity rail renders around the task tag. */
+function describeActivity(type: string, description: string): { verb: string; rest: string } {
+  switch (type) {
+    case 'TASK_MOVED': {
+      const m = description.match(/to (.+)$/);
+      return { verb: 'moved', rest: m ? `to ${m[1]}` : '' };
+    }
+    case 'TASK_ASSIGNED': {
+      const m = description.match(/to (.+)$/);
+      return { verb: 'assigned', rest: m ? `to ${m[1]}` : '' };
+    }
+    case 'TASK_CREATED':
+      return { verb: 'created', rest: '' };
+    case 'TASK_UPDATED':
+      return { verb: 'updated', rest: '' };
+    case 'TASK_DELETED':
+      return { verb: 'deleted', rest: '' };
+    case 'COMMENT_ADDED':
+      return { verb: 'commented on', rest: '' };
+    default:
+      return { verb: description, rest: '' };
+  }
+}
+
+interface ServerUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  avatar?: string | null;
+}
+
+interface ServerTask {
+  id: string;
+  number: number;
+  title: string;
+  description: string | null;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  estimatedMinutes: number | null;
+  dueDate: string | null;
+  projectId: string;
+  columnId: string;
+  assignee: ServerUser | null;
+}
+
+interface ServerColumn {
+  id: string;
+  position: number;
+  tasks: ServerTask[];
+}
+
+interface ServerProject {
+  id: string;
+  key: string;
+  name: string;
+  description: string | null;
+  owner: ServerUser;
+  members: { userId: string; role: string; user: ServerUser }[];
+  columns: ServerColumn[];
+}
+
+/** An empty-but-type-valid stand-in for Notification.invite.projectSeed - never actually read for a server-backed invite (accepting re-loads everything from the server instead), but the field is required by the shared demo/server interface. */
+const EMPTY_PROJECT_SEED: Omit<Project, 'seq'> & { seq?: number } = {
+  key: '',
+  name: '',
+  desc: '',
+  own: false,
+  who: [],
+  roles: {},
+  invites: [],
+  tasks: [],
+  activity: [],
+};
+
+const EMPTY_STATE: DemoState = {
+  people: {},
+  me: { first: '', last: '', username: '', email: '', color: '#c9b2e6', initials: '' },
+  projects: [],
+  activeProjectIndex: 0,
+  notes: [],
+  notifications: [],
+  focus: { projectKey: null, taskId: null, seconds: 0, running: false },
+  focusHistory: new Array(14).fill(0),
+  finishedHistory: new Array(14).fill(0),
+  settings: { deskTheme: 'A', reducedMotion: false },
+  boardFilter: 'all',
+  activityRailOpen: true,
+  signedIn: true,
+  lastInviteLink: null,
+};
+
+/**
+ * The server-backed implementation of the same interface DemoStore gives
+ * valexapp's screens (BUILD.md Phase 3 point 1: "the screens don't change").
+ * Mutators apply locally first and fire the matching request in the
+ * background, rolling back and toasting a reason if the server refuses
+ * (point 4); a socket connection keeps every open project's tasks,
+ * comments, checklists, people and notifications current without a
+ * refresh (point 5).
+ */
+class ServerStore {
+  private state: DemoState = EMPTY_STATE;
+  private listeners = new Set<() => void>();
+  private meUserId: string | null = null;
+  private socket: Socket | null = null;
+  private loadPromise: Promise<void> | null = null;
+
+  private projectIdByKey = new Map<string, string>();
+  private columnIdsByProjectId = new Map<string, string[]>();
+  private taskLocation = new Map<string, { projectId: string; number: number }>();
+  private taskCuidByNumber = new Map<string, Map<number, string>>();
+  private checklistItemIds = new Map<string, string[]>();
+  private invitationIds = new Map<string, Map<string, string>>();
+  private personKeyByUserId = new Map<string, string>();
+  private userIdByPersonKey = new Map<string, string>();
+  private usedPersonKeys = new Set(['DU', 'UN', 'SYS']);
+  private activeFocusSessionId: string | null = null;
+
+  constructor() {
+    this.ensureLoaded();
+  }
+
+  // ---- lifecycle ----
+  hydrateFromStorage() {
+    this.ensureLoaded();
+  }
+
+  private ensureLoaded(): Promise<void> {
+    if (!this.loadPromise) this.loadPromise = this.loadAll();
+    return this.loadPromise;
+  }
+
+  private async loadAll(): Promise<void> {
+    try {
+      const me = await userAPI.getCurrentUser();
+      this.meUserId = me.id;
+      this.personKeyByUserId.set(me.id, 'DU');
+      this.userIdByPersonKey.set('DU', me.id);
+
+      const [{ projects: serverProjects }, { notes: serverNotes }, { notifications: serverNotifications }, analytics, active] =
+        await Promise.all([
+          projectAPI.getProjects(),
+          notesAPI.getNotes(),
+          notificationsAPI.getNotifications(false, 50),
+          analyticsAPI.getMyWindow(14, Intl.DateTimeFormat().resolvedOptions().timeZone).catch(() => null),
+          sessionAPI.getActiveSession().catch(() => ({ session: null })),
+        ]);
+
+      const people: DemoState['people'] = {
+        UN: { name: 'Unassigned', color: '#c7c7c7' },
+        SYS: { name: 'Valex', color: '#8f8f8f' },
+      };
+      const projects = await Promise.all((serverProjects as ServerProject[]).map((p) => this.mapProject(p, people)));
+
+      // Every task's comments and checklist, fetched up front rather than
+      // lazily per-open-task, so the board/detail screens never need a
+      // new "load this task's details" lifecycle hook of their own.
+      await Promise.all(
+        projects.map((project, pi) =>
+          Promise.all(
+            project.tasks.map(async (task) => {
+              const cuid = this.taskCuidByNumber.get(project.key)?.get(task.id);
+              if (!cuid) return;
+              const [{ comments }, { items }] = await Promise.all([taskAPI.getComments(cuid), taskAPI.getChecklist(cuid)]);
+              task.cm = (comments as any[]).map((c) => {
+                this.ensurePerson(c.author, people);
+                return [this.personKeyFor(c.author), c.content] as Comment;
+              });
+              task.ck = (items as any[]).map((it) => [it.text, it.completed] as ChecklistItem);
+              this.checklistItemIds.set(
+                cuid,
+                (items as any[]).map((it) => it.id)
+              );
+              void pi;
+            })
+          )
+        )
+      );
+
+      // Activity, per project.
+      await Promise.all(
+        projects.map(async (project) => {
+          const serverId = this.projectIdByKey.get(project.key);
+          if (!serverId) return;
+          try {
+            const res = await fetchActivity(serverId);
+            project.activity = res
+              .map((a: any) => {
+                const loc = this.taskLocation.get(a.taskId);
+                if (!loc) return null;
+                this.ensurePerson(a.actor, people);
+                const { verb, rest } = describeActivity(a.type, a.description);
+                return { person: this.personKeyFor(a.actor), verb, taskId: loc.number, rest, at: a.createdAt };
+              })
+              .filter((x): x is NonNullable<typeof x> => !!x);
+          } catch {
+            /* best-effort */
+          }
+        })
+      );
+
+      // Pending invites, for projects I admin/own.
+      await Promise.all(
+        projects.map(async (project) => {
+          const serverId = this.projectIdByKey.get(project.key);
+          const myRole = project.own ? 'Admin' : project.roles.DU;
+          if (!serverId || myRole !== 'Admin') return;
+          try {
+            const { invitations } = await teamAPI.getProjectInvitations(serverId);
+            project.invites = (invitations || []).map((inv: any) => [inv.email, ROLE_TO_DEMO[inv.role] ?? 'Member']);
+            const ids = new Map<string, string>();
+            for (const inv of invitations || []) ids.set(inv.email, inv.id);
+            this.invitationIds.set(project.key, ids);
+          } catch {
+            /* best-effort */
+          }
+        })
+      );
+
+      const notes: Note[] = (serverNotes as any[]).map((n) => ({
+        id: n.id,
+        t: n.title,
+        b: n.content ?? '',
+        g: (n.tags && n.tags[0]) || '',
+        c: NOTE_COLOR_INDEX(n.color),
+        pv: n.isPrivate,
+        pinned: n.isPinned,
+        createdAt: n.createdAt,
+      }));
+
+      const notifications: Notification[] = (serverNotifications as any[]).map((n) => this.mapNotification(n));
+
+      const daily = analytics?.daily ?? [];
+      const focusHistory = daily.length === 14 ? daily.map((d: any) => d.focusMinutes) : new Array(14).fill(0);
+      const finishedHistory = daily.length === 14 ? daily.map((d: any) => d.tasksFinished) : new Array(14).fill(0);
+
+      const session = active?.session ?? null;
+      this.activeFocusSessionId = session?.id ?? null;
+      const focus = session
+        ? {
+            projectKey: session.project?.key ?? null,
+            taskId: session.task ? session.task.number : null,
+            seconds: elapsedSecondsFromSession(session),
+            running: session.status === 'ACTIVE',
+          }
+        : { projectKey: null, taskId: null, seconds: 0, running: false };
+
+      const first = me.firstName || '';
+      const last = me.lastName || '';
+      this.state = {
+        people,
+        me: {
+          first,
+          last,
+          username: me.username,
+          email: me.email,
+          color: me.avatarColor || '#c9b2e6',
+          initials: ((first[0] || '') + (last[0] || '')).toUpperCase() || 'ME',
+        },
+        projects,
+        activeProjectIndex: 0,
+        notes,
+        notifications,
+        focus,
+        focusHistory,
+        finishedHistory,
+        settings: { deskTheme: (me.chosenDesk as 'A' | 'B' | 'C') || 'A', reducedMotion: !!me.reducedMotion },
+        boardFilter: 'all',
+        activityRailOpen: true,
+        signedIn: true,
+        lastInviteLink: null,
+      };
+      this.emit();
+      this.connectSocket();
+    } catch (err) {
+      say(apiErrorMessage(err));
+    }
+  }
+
+  private connectSocket() {
+    if (this.socket) return;
+    const token = getAuthToken();
+    if (!token) return;
+    const wsUrl = process.env.NEXT_PUBLIC_WS_URL || undefined;
+    const socket = io(wsUrl || '', { auth: { token } });
+    this.socket = socket;
+
+    const rejoin = () => {
+      this.projectIdByKey.forEach((serverId) => socket.emit('join-project', serverId));
+    };
+    socket.on('connect', rejoin);
+
+    socket.on('task-created', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
+    socket.on('task-updated', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
+    socket.on('task-moved', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
+    socket.on('task-deleted', ({ taskId }: { taskId: string }) => this.onTaskDeleted(taskId));
+    socket.on('comment-added', ({ taskId, comment }: { taskId: string; comment: any }) => this.onCommentAdded(taskId, comment));
+    socket.on('checklist-item-added', ({ taskId, item }: { taskId: string; item: any }) => this.onChecklistAdded(taskId, item));
+    socket.on('checklist-item-updated', ({ taskId, item }: { taskId: string; item: any }) => this.onChecklistUpdated(taskId, item));
+    socket.on('checklist-item-deleted', ({ taskId, itemId }: { taskId: string; itemId: string }) =>
+      this.onChecklistDeleted(taskId, itemId)
+    );
+    socket.on('member-removed', ({ projectId, userId }: { projectId: string; userId: string }) =>
+      this.onMemberRemoved(projectId, userId)
+    );
+    socket.on('member-role-updated', ({ projectId, userId, role }: { projectId: string; userId: string; role: string }) =>
+      this.onMemberRoleUpdated(projectId, userId, role)
+    );
+    socket.on('notification-created', ({ notification }: { notification: any }) => this.onNotificationCreated(notification));
+
+    rejoin();
+  }
+
+  // ---- shared state plumbing ----
+  private emit() {
+    this.listeners.forEach((l) => l());
+  }
+
+  private update(mutate: (draft: DemoState) => void) {
+    const draft = clone(this.state);
+    mutate(draft);
+    this.state = draft;
+    this.emit();
+  }
+
+  /** Applies `optimisticMutate` immediately; if `serverCall` throws, restores the pre-mutation state and toasts why. Fire-and-forget by design - no screen awaits a store mutator. */
+  private async withRollback<T>(optimisticMutate: (d: DemoState) => void, serverCall: () => Promise<T>): Promise<T | null> {
+    const before = this.state;
+    this.update(optimisticMutate);
+    try {
+      return await serverCall();
+    } catch (err) {
+      this.state = before;
+      this.emit();
+      say(apiErrorMessage(err));
+      return null;
+    }
+  }
+
+  subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  getSnapshot = (): DemoState => this.state;
+
+  isStorageAvailable(): boolean {
+    return true;
+  }
+
+  getLastInviteLink(): string | null {
+    return this.state.lastInviteLink;
+  }
+
+  // ---- id / person mapping ----
+  private registerTask(projectId: string, number: number, cuid: string) {
+    this.taskLocation.set(cuid, { projectId, number });
+    const key = this.keyForProjectId(projectId);
+    if (!key) return;
+    let map = this.taskCuidByNumber.get(key);
+    if (!map) {
+      map = new Map();
+      this.taskCuidByNumber.set(key, map);
+    }
+    map.set(number, cuid);
+  }
+
+  private keyForProjectId(projectId: string): string | undefined {
+    let found: string | undefined;
+    this.projectIdByKey.forEach((id, key) => {
+      if (id === projectId) found = key;
+    });
+    return found;
+  }
+
+  private ensurePerson(user: ServerUser, people: DemoState['people'] = this.state.people) {
+    const key = this.personKeyFor(user);
+    if (!people[key]) {
+      people[key] = { name: `${user.firstName} ${user.lastName}`.trim(), color: colorForUserId(user.id) };
+    }
+  }
+
+  private personKeyFor(user: ServerUser): PersonKey {
+    if (user.id === this.meUserId) return 'DU';
+    const existing = this.personKeyByUserId.get(user.id);
+    if (existing) return existing;
+    const base = (((user.firstName || '')[0] || '') + ((user.lastName || '')[0] || '')).toUpperCase() || 'PX';
+    let key = base;
+    let n = 1;
+    while (this.usedPersonKeys.has(key)) {
+      n += 1;
+      key = base + n;
+    }
+    this.usedPersonKeys.add(key);
+    this.personKeyByUserId.set(user.id, key);
+    this.userIdByPersonKey.set(key, user.id);
+    return key;
+  }
+
+  private userIdFor(key: PersonKey): string | undefined {
+    if (key === 'DU') return this.meUserId ?? undefined;
+    return this.userIdByPersonKey.get(key);
+  }
+
+  private columnIdFor(serverProjectId: string, column: Column): string | undefined {
+    return this.columnIdsByProjectId.get(serverProjectId)?.[column];
+  }
+
+  private columnIndexFor(serverProjectId: string, columnId: string): Column {
+    const ids = this.columnIdsByProjectId.get(serverProjectId) ?? [];
+    const idx = ids.indexOf(columnId);
+    return (idx >= 0 ? idx : 0) as Column;
+  }
+
+  private async mapProject(p: ServerProject, people: DemoState['people']): Promise<Project> {
+    this.projectIdByKey.set(p.key, p.id);
+    const sortedColumns = [...p.columns].sort((a, b) => a.position - b.position);
+    this.columnIdsByProjectId.set(
+      p.id,
+      sortedColumns.map((c) => c.id)
+    );
+
+    const isOwner = p.owner.id === this.meUserId;
+    this.ensurePerson(p.owner, people);
+    const ownerKey = this.personKeyFor(p.owner);
+    const who: PersonKey[] = [ownerKey];
+    const roles: Partial<Record<PersonKey, Role>> = { [ownerKey]: 'Admin' };
+    for (const m of p.members) {
+      this.ensurePerson(m.user, people);
+      const key = this.personKeyFor(m.user);
+      if (!who.includes(key)) who.push(key);
+      roles[key] = ROLE_TO_DEMO[m.role] ?? 'Member';
+    }
+
+    const tasks: Task[] = [];
+    for (const column of sortedColumns) {
+      for (const t of column.tasks) tasks.push(this.mapTask(t, p.id, people));
+    }
+
+    return {
+      key: p.key,
+      name: p.name,
+      desc: p.description ?? '',
+      own: isOwner,
+      who,
+      roles,
+      invites: [],
+      tasks,
+      activity: [],
+      seq: tasks.reduce((max, t) => Math.max(max, t.id), 0),
+    };
+  }
+
+  private mapTask(t: ServerTask, serverProjectId: string, people: DemoState['people'] = this.state.people): Task {
+    this.registerTask(serverProjectId, t.number, t.id);
+    let w: PersonKey = 'UN';
+    if (t.assignee) {
+      this.ensurePerson(t.assignee, people);
+      w = this.personKeyFor(t.assignee);
+    }
+    return {
+      id: t.number,
+      c: this.columnIndexFor(serverProjectId, t.columnId),
+      t: t.title,
+      w,
+      p: PRIORITY_TO_DEMO[t.priority] ?? 'Medium',
+      e: formatEstimate(t.estimatedMinutes),
+      n: t.description ?? '',
+      cm: [],
+      ck: [],
+      due: t.dueDate ? t.dueDate.slice(0, 10) : null,
+      ft: 0,
+    };
+  }
+
+  private mapNotification(n: any): Notification {
+    const data = n.data || {};
+    this.rawNotificationData.set(n.id, data);
+    const loc = data.taskId ? this.taskLocation.get(data.taskId) : undefined;
+    const projectKeyForTask = loc ? this.keyForProjectId(loc.projectId) : undefined;
+    const base: Notification = {
+      id: n.id,
+      unread: !n.isRead,
+      person: 'SYS',
+      headline: n.message || n.title,
+      at: n.createdAt,
+      taskId: loc?.number,
+      projectKeyForTask,
+    };
+    if (n.type === 'TEAM_INVITE') {
+      base.invite = { projectName: '', projectSeed: EMPTY_PROJECT_SEED };
+    }
+    return base;
+  }
+
+  // ---- projects ----
+  activeProject(): Project {
+    return this.state.projects[this.state.activeProjectIndex];
+  }
+
+  projectByKey(key: string): Project | undefined {
+    return this.state.projects.find((p) => p.key === key);
+  }
+
+  openProject(index: number) {
+    this.update((d) => {
+      if (index >= 0 && index < d.projects.length) {
+        d.activeProjectIndex = index;
+        d.boardFilter = 'all';
+      }
+    });
+  }
+
+  createProject(name: string, desc: string) {
+    this.update((d) => {
+      const base =
+        (name
+          .split(/\s+/)
+          .map((x) => x[0])
+          .join('') + name.toUpperCase().replace(/[^A-Z]/g, ''))
+          .toUpperCase()
+          .replace(/[^A-Z]/g, '')
+          .slice(0, 2) || 'PR';
+      let key = base;
+      while (d.projects.some((p) => p.key === key)) key = key[0] + String.fromCharCode(65 + Math.floor(Math.random() * 26));
+      d.projects.push({ key, name, desc, own: true, who: ['DU'], roles: { DU: 'Admin' }, invites: [], tasks: [], activity: [], seq: 0 });
+      d.activeProjectIndex = d.projects.length - 1;
+      d.boardFilter = 'all';
+    });
+    const key = this.state.projects[this.state.activeProjectIndex].key;
+    void projectAPI
+      .createProject({ name, description: desc, key })
+      .then(({ project }: { project: any }) => {
+        this.projectIdByKey.set(project.key, project.id);
+        this.columnIdsByProjectId.set(
+          project.id,
+          [...project.columns].sort((a: any, b: any) => a.position - b.position).map((c: any) => c.id)
+        );
+      })
+      .catch((err: unknown) => {
+        this.update((d) => {
+          d.projects = d.projects.filter((p) => p.key !== key);
+          if (d.activeProjectIndex >= d.projects.length) d.activeProjectIndex = Math.max(0, d.projects.length - 1);
+        });
+        say(apiErrorMessage(err));
+      });
+  }
+
+  renameProject(index: number, name: string, desc: string) {
+    const serverId = this.projectIdByKey.get(this.state.projects[index]?.key);
+    this.update((d) => {
+      const p = d.projects[index];
+      if (!p) return;
+      p.name = name;
+      p.desc = desc;
+    });
+    if (!serverId) return;
+    void projectAPI.updateProject(serverId, { name, description: desc }).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  deleteOrLeaveProject(index: number) {
+    const project = this.state.projects[index];
+    if (!project) return;
+    const serverId = this.projectIdByKey.get(project.key);
+    this.update((d) => {
+      if (d.projects.length < 2) return;
+      if (d.focus.projectKey === d.projects[index].key) {
+        d.focus = { projectKey: null, taskId: null, seconds: 0, running: false };
+      }
+      d.projects.splice(index, 1);
+      if (d.activeProjectIndex >= d.projects.length) d.activeProjectIndex = 0;
+      else if (index < d.activeProjectIndex) d.activeProjectIndex -= 1;
+    });
+    if (!serverId) return;
+    const call = project.own ? projectAPI.deleteProject(serverId) : teamAPI.leaveProject(serverId);
+    void call.catch((err: unknown) => say(apiErrorMessage(err)));
+  }
+
+  setBoardFilter(filter: DemoState['boardFilter']) {
+    this.update((d) => {
+      d.boardFilter = filter;
+    });
+  }
+
+  toggleActivityRail() {
+    this.update((d) => {
+      d.activityRailOpen = !d.activityRailOpen;
+    });
+  }
+
+  // ---- tasks ----
+  private logActivity(p: Project, person: PersonKey, verb: string, taskId: number, rest = '') {
+    p.activity.unshift({ person, verb, taskId, rest, at: nowIso() });
+  }
+
+  createTask(projectIndex: number, column: Column, title: string): Task | null {
+    const trimmed = title.trim();
+    if (!trimmed) return null;
+    const p = this.state.projects[projectIndex];
+    if (!p) return null;
+    const serverProjectId = this.projectIdByKey.get(p.key);
+    const columnId = serverProjectId ? this.columnIdFor(serverProjectId, column) : undefined;
+    let created: Task | null = null;
+    const provisionalId = Math.max(0, p.seq || 0, ...p.tasks.map((t) => t.id)) + 1;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      if (!proj) return;
+      proj.seq = provisionalId;
+      const task: Task = { id: provisionalId, c: column, t: trimmed, w: 'DU', p: 'Medium', e: '', n: '', cm: [], ck: [], due: null, ft: 0 };
+      proj.tasks.unshift(task);
+      this.logActivity(proj, 'DU', 'created', provisionalId);
+      created = task;
+    });
+    if (serverProjectId && columnId) {
+      void taskAPI
+        .createTask({ title: trimmed, projectId: serverProjectId, columnId })
+        .then(({ task }: { task: ServerTask }) => {
+          this.registerTask(serverProjectId, task.number, task.id);
+          if (task.number === provisionalId) return;
+          this.update((d) => {
+            const proj = d.projects[projectIndex];
+            const existing = proj?.tasks.find((t) => t.id === provisionalId);
+            if (existing) existing.id = task.number;
+            if (d.focus.projectKey === proj?.key && d.focus.taskId === provisionalId) d.focus.taskId = task.number;
+          });
+        })
+        .catch((err) => {
+          this.update((d) => {
+            const proj = d.projects[projectIndex];
+            if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
+          });
+          say(apiErrorMessage(err));
+        });
+    }
+    return created;
+  }
+
+  private applyColumnChange(d: DemoState, p: Project, task: Task, toColumn: Column) {
+    const from = task.c;
+    if (toColumn === 2 && from !== 2) d.finishedHistory[13] += 1;
+    if (from === 2 && toColumn !== 2) d.finishedHistory[13] = Math.max(0, d.finishedHistory[13] - 1);
+    task.c = toColumn;
+    if (from !== toColumn) {
+      this.logActivity(p, 'DU', toColumn === 2 ? 'finished' : 'moved', task.id, toColumn === 2 ? '' : `to ${['To do', 'In progress', 'Done'][toColumn]}`);
+    }
+  }
+
+  private taskCuid(projectKey: string, taskId: number): string | undefined {
+    return this.taskCuidByNumber.get(projectKey)?.get(taskId);
+  }
+
+  moveTaskViaDrag(projectIndex: number, taskId: number, toColumn: Column, beforeTaskId: number | null) {
+    const p = this.state.projects[projectIndex];
+    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    const cuid = p && this.taskCuid(p.key, taskId);
+    const afterCuid = p && beforeTaskId != null ? this.taskCuid(p.key, beforeTaskId) : null;
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects[projectIndex];
+        const task = proj?.tasks.find((t) => t.id === taskId);
+        if (!proj || !task) return;
+        this.applyColumnChange(d, proj, task, toColumn);
+        proj.tasks = proj.tasks.filter((t) => t.id !== taskId);
+        const at = beforeTaskId != null ? proj.tasks.findIndex((t) => t.id === beforeTaskId) : -1;
+        if (at < 0) proj.tasks.push(task);
+        else proj.tasks.splice(at, 0, task);
+      },
+      async () => {
+        if (!serverProjectId || !cuid) return;
+        const columnId = this.columnIdFor(serverProjectId, toColumn);
+        if (!columnId) return;
+        await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: afterCuid ?? null });
+      }
+    );
+  }
+
+  setTaskColumn(projectIndex: number, taskId: number, toColumn: Column) {
+    const p = this.state.projects[projectIndex];
+    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    const cuid = p && this.taskCuid(p.key, taskId);
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects[projectIndex];
+        const task = proj?.tasks.find((t) => t.id === taskId);
+        if (!proj || !task) return;
+        this.applyColumnChange(d, proj, task, toColumn);
+      },
+      async () => {
+        if (!serverProjectId || !cuid) return;
+        const columnId = this.columnIdFor(serverProjectId, toColumn);
+        if (!columnId) return;
+        await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: null });
+      }
+    );
+  }
+
+  toggleChecklistItem(projectIndex: number, taskId: number, itemIndex: number) {
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    const itemId = cuid && this.checklistItemIds.get(cuid)?.[itemIndex];
+    const nextDone = !p?.tasks.find((t) => t.id === taskId)?.ck[itemIndex]?.[1];
+    void this.withRollback(
+      (d) => {
+        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        const item = task?.ck[itemIndex];
+        if (item) item[1] = !item[1];
+      },
+      async () => {
+        if (!cuid || !itemId) return;
+        await taskAPI.setChecklistItemDone(cuid, itemId, nextDone);
+      }
+    );
+  }
+
+  addChecklistItem(projectIndex: number, taskId: number, text: string) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    this.update((d) => {
+      const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+      if (!task) return;
+      task.ck.push([trimmed, false]);
+    });
+    if (cuid) {
+      // Capture this item's position now, before any await - two adds in
+      // quick succession would otherwise both resolve against "the last
+      // placeholder", not necessarily their own.
+      if (!this.checklistItemIds.has(cuid)) this.checklistItemIds.set(cuid, []);
+      const ids = this.checklistItemIds.get(cuid)!;
+      const index = ids.length;
+      ids.push('');
+      void taskAPI
+        .addChecklistItem(cuid, trimmed)
+        .then(({ item }: { item: any }) => {
+          ids[index] = item.id;
+        })
+        .catch((err) => {
+          ids.splice(index, 1);
+          this.update((d) => {
+            const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+            if (task) task.ck.splice(index, 1);
+          });
+          say(apiErrorMessage(err));
+        });
+    }
+  }
+
+  addComment(projectIndex: number, taskId: number, text: string) {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      const task = proj?.tasks.find((t) => t.id === taskId);
+      if (!proj || !task) return;
+      task.cm.push(['DU', trimmed]);
+      this.logActivity(proj, 'DU', 'commented on', taskId);
+    });
+    if (cuid) void taskAPI.addComment(cuid, trimmed).catch((err: unknown) => say(apiErrorMessage(err)));
+  }
+
+  updateTaskTitle(projectIndex: number, taskId: number, title: string) {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    void this.withRollback(
+      (d) => {
+        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        if (task) task.t = trimmed;
+      },
+      async () => {
+        if (cuid) await taskAPI.updateTask(cuid, { title: trimmed });
+      }
+    );
+  }
+
+  updateTaskDescription(projectIndex: number, taskId: number, description: string) {
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    void this.withRollback(
+      (d) => {
+        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        if (task) task.n = description;
+      },
+      async () => {
+        if (cuid) await taskAPI.updateTask(cuid, { description });
+      }
+    );
+  }
+
+  updateTaskStatus(projectIndex: number, taskId: number, column: Column) {
+    this.setTaskColumn(projectIndex, taskId, column);
+  }
+
+  toggleTaskDone(projectIndex: number, taskId: number) {
+    const task = this.state.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+    if (!task) return;
+    this.setTaskColumn(projectIndex, taskId, task.c === 2 ? 1 : 2);
+  }
+
+  updateTaskAssignee(projectIndex: number, taskId: number, who: PersonKey) {
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    const userId = this.userIdFor(who);
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects[projectIndex];
+        const task = proj?.tasks.find((t) => t.id === taskId);
+        if (!proj || !task) return;
+        task.w = who;
+        this.logActivity(proj, 'DU', 'gave', taskId, `to ${who === 'DU' ? 'yourself' : d.people[who]?.name ?? who}`);
+      },
+      async () => {
+        if (cuid) await taskAPI.updateTask(cuid, { assigneeId: userId ?? null });
+      }
+    );
+  }
+
+  updateTaskDue(projectIndex: number, taskId: number, due: string | null) {
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    void this.withRollback(
+      (d) => {
+        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        if (task) task.due = due;
+      },
+      async () => {
+        if (cuid) await taskAPI.updateTask(cuid, { dueDate: due });
+      }
+    );
+  }
+
+  updateTaskPriority(projectIndex: number, taskId: number, priority: Priority) {
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    void this.withRollback(
+      (d) => {
+        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        if (task) task.p = priority;
+      },
+      async () => {
+        if (cuid) await taskAPI.updateTask(cuid, { priority: PRIORITY_TO_SERVER[priority] });
+      }
+    );
+  }
+
+  updateTaskEstimate(projectIndex: number, taskId: number, estimate: string) {
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    const minutes = parseEstimateMinutes(estimate);
+    void this.withRollback(
+      (d) => {
+        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        if (task) task.e = estimate;
+      },
+      async () => {
+        if (cuid) await taskAPI.updateTask(cuid, { estimatedMinutes: minutes ?? null });
+      }
+    );
+  }
+
+  deleteTask(projectIndex: number, taskId: number) {
+    const p = this.state.projects[projectIndex];
+    const cuid = p && this.taskCuid(p.key, taskId);
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects[projectIndex];
+        if (!proj) return;
+        if (d.focus.projectKey === proj.key && d.focus.taskId === taskId) {
+          d.focus = { projectKey: null, taskId: null, seconds: 0, running: false };
+        }
+        proj.tasks = proj.tasks.filter((t) => t.id !== taskId);
+      },
+      async () => {
+        if (cuid) await taskAPI.deleteTask(cuid);
+      }
+    );
+  }
+
+  // ---- GitHub (Phase 4 - local-only stand-in for now, same as the demo) ----
+  connectRepo(projectIndex: number, repo: string) {
+    this.update((d) => {
+      const p = d.projects[projectIndex];
+      if (p) p.repo = repo;
+    });
+  }
+
+  disconnectRepo(projectIndex: number) {
+    this.update((d) => {
+      const p = d.projects[projectIndex];
+      if (p) delete p.repo;
+    });
+  }
+
+  commit(projectIndex: number, message: string, person: PersonKey = 'DU'): { taskId: number; finished: boolean } | null {
+    let result: { taskId: number; finished: boolean } | null = null;
+    this.update((d) => {
+      const p = d.projects[projectIndex];
+      if (!p) return;
+      const chars = '0123456789abcdef';
+      let hash = '';
+      for (let i = 0; i < 7; i++) hash += chars[Math.floor(Math.random() * 16)];
+      const pattern = /\b(?:(close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+)?([A-Z]{2,5})-(\d+)\b/gi;
+      for (const match of Array.from(message.matchAll(pattern))) {
+        const done = !!match[1];
+        const key = match[2].toUpperCase();
+        const id = Number(match[3]);
+        if (key !== p.key) continue;
+        const task = p.tasks.find((t) => t.id === id);
+        if (!task) continue;
+        task.gh = task.gh ?? [];
+        task.gh.unshift([hash, message, person]);
+        const movesToDone = done && task.c !== 2;
+        this.logActivity(p, person, movesToDone ? 'finished' : 'committed to', id, movesToDone ? 'with a commit' : '');
+        if (movesToDone) {
+          d.finishedHistory[13] += 1;
+          task.c = 2;
+        }
+        result = { taskId: id, finished: movesToDone };
+      }
+    });
+    return result;
+  }
+
+  // ---- focus ----
+  setFocusTask(projectKey: string | null, taskId: number | null) {
+    this.update((d) => {
+      d.focus = { projectKey, taskId, seconds: 0, running: false };
+    });
+  }
+
+  toggleFocusRunning() {
+    const d = this.state;
+    if (!d.focus.taskId || !d.focus.projectKey) return;
+    const project = d.projects.find((p) => p.key === d.focus.projectKey);
+    const serverProjectId = project && this.projectIdByKey.get(project.key);
+    const cuid = project && this.taskCuid(project.key, d.focus.taskId);
+    const wasRunning = d.focus.running;
+    this.update((draft) => {
+      draft.focus.running = !draft.focus.running;
+    });
+    if (wasRunning) {
+      if (this.activeFocusSessionId) void sessionAPI.pauseSession(this.activeFocusSessionId).catch((err) => say(apiErrorMessage(err)));
+      return;
+    }
+    if (this.activeFocusSessionId) {
+      void sessionAPI.resumeSession(this.activeFocusSessionId).catch((err) => say(apiErrorMessage(err)));
+      return;
+    }
+    void sessionAPI
+      .startSession({ duration: 24 * 60 * 60, projectId: serverProjectId, taskId: cuid })
+      .then(({ session }: { session: any }) => {
+        this.activeFocusSessionId = session.id;
+      })
+      .catch((err: unknown) => say(apiErrorMessage(err)));
+  }
+
+  tickFocus() {
+    this.update((d) => {
+      if (d.focus.running) d.focus.seconds += 1;
+    });
+  }
+
+  finishFocus() {
+    const sessionId = this.activeFocusSessionId;
+    this.activeFocusSessionId = null;
+    this.update((d) => {
+      if (d.focus.running) d.focus.running = false;
+      if (d.focus.seconds < 30 || !d.focus.projectKey || d.focus.taskId == null) {
+        d.focus.seconds = 0;
+        return;
+      }
+      const minutes = Math.max(1, Math.round(d.focus.seconds / 60));
+      const p = d.projects.find((proj) => proj.key === d.focus.projectKey);
+      const task = p?.tasks.find((t) => t.id === d.focus.taskId);
+      if (task) task.ft = (task.ft || 0) + minutes;
+      d.focusHistory[13] += minutes;
+      d.focus.seconds = 0;
+    });
+    if (sessionId) void sessionAPI.completeSession(sessionId, {}).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  // ---- notes ----
+  saveNote(note: Partial<Note> & { id?: string }) {
+    if (note.id) {
+      const id = note.id;
+      this.update((d) => {
+        const existing = d.notes.find((n) => n.id === id);
+        if (existing) Object.assign(existing, note);
+      });
+      void notesAPI
+        .updateNote(id, {
+          title: note.t,
+          content: note.b,
+          tags: note.g != null ? [note.g].filter(Boolean) : undefined,
+          isPinned: note.pinned,
+        })
+        .catch((err: unknown) => say(apiErrorMessage(err)));
+      return;
+    }
+    const created: Note = {
+      id: localId('n'),
+      t: note.t?.trim() || 'Untitled',
+      b: note.b?.trim() || '',
+      g: (note.g || '').replace(/[#\s]/g, ''),
+      c: note.c ?? 0,
+      pv: !!note.pv,
+      pinned: false,
+      createdAt: nowIso(),
+    };
+    this.update((d) => {
+      d.notes.unshift(created);
+    });
+    const myProjectKey = this.state.projects[this.state.activeProjectIndex]?.key;
+    const serverProjectId = !created.pv && myProjectKey ? this.projectIdByKey.get(myProjectKey) : undefined;
+    void notesAPI
+      .createNote({ title: created.t, content: created.b, color: NOTE_COLOR_HEX(created.c), projectId: serverProjectId, isPrivate: created.pv })
+      .then(async ({ note: saved }: { note: any }) => {
+        if (created.g) await notesAPI.updateNote(saved.id, { tags: [created.g] }).catch(() => {});
+        this.update((d) => {
+          const existing = d.notes.find((n) => n.id === created.id);
+          if (existing) existing.id = saved.id;
+        });
+      })
+      .catch((err: unknown) => {
+        this.update((d) => {
+          d.notes = d.notes.filter((n) => n.id !== created.id);
+        });
+        say(apiErrorMessage(err));
+      });
+  }
+
+  deleteNote(id: string) {
+    this.update((d) => {
+      d.notes = d.notes.filter((n) => n.id !== id);
+    });
+    void notesAPI.deleteNote(id).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  togglePinNote(id: string) {
+    const next = !this.state.notes.find((n) => n.id === id)?.pinned;
+    this.update((d) => {
+      const n = d.notes.find((n) => n.id === id);
+      if (n) n.pinned = !n.pinned;
+    });
+    void notesAPI.updateNote(id, { isPinned: next }).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  // ---- notifications ----
+  markNotificationRead(id: string) {
+    this.update((d) => {
+      const n = d.notifications.find((x) => x.id === id);
+      if (n) n.unread = false;
+    });
+    void notificationsAPI.markAsRead(id).catch(() => {});
+  }
+
+  markAllNotificationsRead() {
+    this.update((d) => {
+      d.notifications.forEach((n) => (n.unread = false));
+    });
+    void notificationsAPI.markAllAsRead().catch(() => {});
+  }
+
+  acceptInvite(id: string) {
+    const dataInvitationId = this.pendingInvitationIdFor(id);
+    this.update((d) => {
+      const n = d.notifications.find((x) => x.id === id);
+      if (!n || !n.invite) return;
+      n.unread = false;
+      n.invite.resolution = 'Joining...';
+    });
+    if (!dataInvitationId) return;
+    void teamAPI
+      .acceptInvitation(dataInvitationId)
+      .then(async () => {
+        await this.loadAll();
+      })
+      .catch((err: unknown) => {
+        this.update((d) => {
+          const n = d.notifications.find((x) => x.id === id);
+          if (n?.invite) n.invite.resolution = undefined;
+        });
+        say(apiErrorMessage(err));
+      });
+  }
+
+  declineInvite(id: string) {
+    const dataInvitationId = this.pendingInvitationIdFor(id);
+    this.update((d) => {
+      const n = d.notifications.find((x) => x.id === id);
+      if (!n || !n.invite) return;
+      n.unread = false;
+      n.invite.resolution = 'Declined.';
+    });
+    if (dataInvitationId) void teamAPI.declineInvitation(dataInvitationId).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  private rawNotificationData = new Map<string, any>();
+
+  private pendingInvitationIdFor(notificationId: string): string | undefined {
+    return this.rawNotificationData.get(notificationId)?.invitationId;
+  }
+
+  // ---- team ----
+  setRole(projectIndex: number, person: PersonKey, role: Role) {
+    const p = this.state.projects[projectIndex];
+    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    const userId = this.userIdFor(person);
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects[projectIndex];
+        if (proj) proj.roles[person] = role;
+      },
+      async () => {
+        if (serverProjectId && userId) await teamAPI.setMemberRole(serverProjectId, userId, ROLE_TO_SERVER[role]);
+      }
+    );
+  }
+
+  removePerson(projectIndex: number, person: PersonKey) {
+    const p = this.state.projects[projectIndex];
+    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    const userId = this.userIdFor(person);
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects[projectIndex];
+        if (!proj) return;
+        proj.who = proj.who.filter((w) => w !== person);
+        proj.tasks.forEach((t) => {
+          if (t.w === person) t.w = 'DU';
+        });
+      },
+      async () => {
+        if (serverProjectId && userId) await teamAPI.removeMember(serverProjectId, userId);
+      }
+    );
+  }
+
+  invite(projectIndex: number, email: string, role: Role) {
+    const p = this.state.projects[projectIndex];
+    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    if (!p || p.invites.some((inv) => inv[0] === email)) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      if (!proj || proj.invites.some((inv) => inv[0] === email)) return;
+      proj.invites.push([email, role]);
+    });
+    if (!serverProjectId) return;
+    void teamAPI
+      .sendInvitation(serverProjectId, { email, role: ROLE_TO_SERVER[role] })
+      .then(async ({ token }: { token: string }) => {
+        this.update((d) => {
+          d.lastInviteLink = `${window.location.origin}/invite/${token}`;
+        });
+        const { invitations } = await teamAPI.getProjectInvitations(serverProjectId).catch(() => ({ invitations: [] }));
+        const ids = new Map<string, string>();
+        for (const inv of invitations || []) ids.set(inv.email, inv.id);
+        this.invitationIds.set(p.key, ids);
+      })
+      .catch((err: unknown) => {
+        this.update((d) => {
+          const proj = d.projects[projectIndex];
+          if (proj) proj.invites = proj.invites.filter((inv) => inv[0] !== email);
+        });
+        say(apiErrorMessage(err));
+      });
+  }
+
+  cancelInvite(projectIndex: number, email: string) {
+    const p = this.state.projects[projectIndex];
+    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    const invitationId = p && this.invitationIds.get(p.key)?.get(email);
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      if (proj) proj.invites = proj.invites.filter((inv) => inv[0] !== email);
+    });
+    if (serverProjectId && invitationId) void teamAPI.cancelInvitation(serverProjectId, invitationId).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  // ---- settings / profile ----
+  saveProfile(patch: Partial<DemoState['me']>) {
+    this.update((d) => {
+      Object.assign(d.me, patch);
+      const initials = ((d.me.first[0] || '') + (d.me.last[0] || '')).toUpperCase();
+      d.me.initials = initials || d.me.initials;
+      d.people.DU = { name: `${d.me.first} ${d.me.last}`.trim(), color: d.me.color };
+    });
+    void userAPI
+      .updateProfile({ firstName: patch.first, lastName: patch.last, username: patch.username, email: patch.email, avatarColor: patch.color })
+      .catch((err) => say(apiErrorMessage(err)));
+  }
+
+  setDeskTheme(theme: DemoState['settings']['deskTheme']) {
+    this.update((d) => {
+      d.settings.deskTheme = theme;
+    });
+    void userAPI.updateProfile({ chosenDesk: theme }).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  setReducedMotion(value: boolean) {
+    this.update((d) => {
+      d.settings.reducedMotion = value;
+    });
+    void userAPI.updateProfile({ reducedMotion: value }).catch((err) => say(apiErrorMessage(err)));
+  }
+
+  setSignedIn(value: boolean) {
+    this.update((d) => {
+      d.signedIn = value;
+    });
+  }
+
+  resetDemo() {
+    this.loadPromise = null;
+    void this.ensureLoaded();
+  }
+
+  // ---- realtime handlers ----
+  // Doesn't log an activity entry for someone else's create/move: the
+  // task-created/task-updated/task-moved payloads don't carry who made the
+  // change, and guessing wrong would be worse than the rail just not
+  // showing it until the next load - unlike comment-added, which does
+  // carry its author.
+  private onTaskUpserted(serverTask: ServerTask) {
+    const key = this.keyForProjectId(serverTask.projectId);
+    if (!key) return;
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      const existing = proj.tasks.find((t) => t.id === serverTask.number);
+      const mapped = this.mapTask(serverTask, serverTask.projectId, d.people);
+      if (existing) {
+        Object.assign(existing, mapped, { cm: existing.cm, ck: existing.ck, ft: existing.ft });
+      } else {
+        proj.tasks.unshift(mapped);
+        proj.seq = Math.max(proj.seq, mapped.id);
+      }
+    });
+  }
+
+  private onTaskDeleted(taskCuid: string) {
+    const loc = this.taskLocation.get(taskCuid);
+    if (!loc) return;
+    const key = this.keyForProjectId(loc.projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      proj.tasks = proj.tasks.filter((t) => t.id !== loc.number);
+    });
+  }
+
+  private onCommentAdded(taskCuid: string, comment: any) {
+    const loc = this.taskLocation.get(taskCuid);
+    if (!loc) return;
+    const key = this.keyForProjectId(loc.projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      const task = proj.tasks.find((t) => t.id === loc.number);
+      if (!task) return;
+      this.ensurePerson(comment.author, d.people);
+      const person = this.personKeyFor(comment.author);
+      task.cm.push([person, comment.content]);
+      if (person !== 'DU') this.logActivity(proj, person, 'commented on', loc.number);
+    });
+  }
+
+  private onChecklistAdded(taskCuid: string, item: any) {
+    const loc = this.taskLocation.get(taskCuid);
+    if (!loc) return;
+    const key = this.keyForProjectId(loc.projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    const ids = this.checklistItemIds.get(taskCuid) ?? [];
+    if (ids.includes(item.id)) return;
+    ids.push(item.id);
+    this.checklistItemIds.set(taskCuid, ids);
+    this.update((d) => {
+      const task = d.projects[projectIndex].tasks.find((t) => t.id === loc.number);
+      if (task) task.ck.push([item.text, item.completed]);
+    });
+  }
+
+  private onChecklistUpdated(taskCuid: string, item: any) {
+    const loc = this.taskLocation.get(taskCuid);
+    if (!loc) return;
+    const key = this.keyForProjectId(loc.projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    const ids = this.checklistItemIds.get(taskCuid) ?? [];
+    const idx = ids.indexOf(item.id);
+    if (idx < 0) return;
+    this.update((d) => {
+      const task = d.projects[projectIndex].tasks.find((t) => t.id === loc.number);
+      if (task?.ck[idx]) task.ck[idx] = [item.text, item.completed];
+    });
+  }
+
+  private onChecklistDeleted(taskCuid: string, itemId: string) {
+    const loc = this.taskLocation.get(taskCuid);
+    if (!loc) return;
+    const key = this.keyForProjectId(loc.projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    const ids = this.checklistItemIds.get(taskCuid) ?? [];
+    const idx = ids.indexOf(itemId);
+    if (idx < 0) return;
+    ids.splice(idx, 1);
+    this.update((d) => {
+      const task = d.projects[projectIndex].tasks.find((t) => t.id === loc.number);
+      if (task) task.ck.splice(idx, 1);
+    });
+  }
+
+  private onMemberRemoved(projectId: string, userId: string) {
+    const key = this.keyForProjectId(projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    const person = this.userIdByPersonKeyLookup(userId);
+    if (!person) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      proj.who = proj.who.filter((w) => w !== person);
+    });
+  }
+
+  private onMemberRoleUpdated(projectId: string, userId: string, role: string) {
+    const key = this.keyForProjectId(projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    const person = this.userIdByPersonKeyLookup(userId);
+    if (!person) return;
+    this.update((d) => {
+      const proj = d.projects[projectIndex];
+      proj.roles[person] = ROLE_TO_DEMO[role] ?? 'Member';
+    });
+  }
+
+  private userIdByPersonKeyLookup(userId: string): PersonKey | undefined {
+    if (userId === this.meUserId) return 'DU';
+    let found: PersonKey | undefined;
+    this.userIdByPersonKey.forEach((id, key) => {
+      if (id === userId) found = key;
+    });
+    return found;
+  }
+
+  private onNotificationCreated(n: any) {
+    this.update((d) => {
+      d.notifications.unshift(this.mapNotification(n));
+    });
+  }
+}
+
+async function fetchActivity(projectId: string): Promise<any[]> {
+  const { activities } = await projectAPI.getActivity(projectId);
+  return activities || [];
+}
+
+const NOTE_PALETTE = ['#fdd14b', '#f3b9a0', '#b5cfa0', '#c9b2e6', '#f3e7d3'];
+function NOTE_COLOR_INDEX(hex: string): number {
+  const idx = NOTE_PALETTE.indexOf(hex);
+  return idx >= 0 ? idx : 0;
+}
+function NOTE_COLOR_HEX(index: number): string {
+  return NOTE_PALETTE[index] ?? NOTE_PALETTE[0];
+}
+
+function elapsedSecondsFromSession(session: any): number {
+  const startedAt = new Date(session.startedAt).getTime();
+  const pausedMs = session.pausedMs || 0;
+  const pausedSince = session.status === 'PAUSED' && session.pausedAt ? Date.now() - new Date(session.pausedAt).getTime() : 0;
+  const elapsedMs = Date.now() - startedAt - pausedMs - pausedSince;
+  return Math.max(0, Math.floor(elapsedMs / 1000));
+}
+
+let singleton: ServerStore | null = null;
+
+export function getServerStore(): ServerStore {
+  if (!singleton) singleton = new ServerStore();
+  return singleton;
+}
+
+export type { ServerStore };

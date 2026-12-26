@@ -449,6 +449,11 @@ class ServerStore {
     return this.state.lastInviteLink;
   }
 
+  /** The real backend id behind a project key - AI chat/suggestions need it; nothing in the demo shape itself carries one. */
+  getRealProjectId(key: string): string | undefined {
+    return this.projectIdByKey.get(key);
+  }
+
   // ---- id / person mapping ----
   private registerTask(projectId: string, number: number, cuid: string) {
     this.taskLocation.set(cuid, { projectId, number });

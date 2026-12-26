@@ -118,6 +118,11 @@ class DemoStore {
     return this.storageOk;
   }
 
+  /** There's no real backend project behind a demo one. */
+  getRealProjectId(_key: string): string | undefined {
+    return undefined;
+  }
+
   // ---- projects ----
   activeProject(): Project {
     return this.state.projects[this.state.activeProjectIndex];

@@ -232,7 +232,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         return;
       }
       const pendingInvite = await prisma.projectInvitation.findFirst({
-        where: { projectId: req.params.projectId, email, status: 'PENDING' },
+        where: { projectId: req.params.projectId, email, status: 'PENDING', expiresAt: { gt: new Date() } },
         select: { id: true },
       });
       res.json({ canInvite: !pendingInvite });
@@ -255,6 +255,10 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       if (!callerRole) throw new NotFoundError('Project not found.');
       if (!roleAtLeast(callerRole, 'ADMIN')) throw new ForbiddenError();
 
+      if (body.email === asAuthed(req).user.email.toLowerCase()) {
+        throw new BadRequestError("You can't invite yourself.");
+      }
+
       await prisma.project.findUniqueOrThrow({ where: { id: body.projectId } });
 
       // Every invite is pending until accepted, whether or not the email
@@ -273,7 +277,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       }
 
       const existingPending = await prisma.projectInvitation.findFirst({
-        where: { projectId: body.projectId, email: body.email, status: 'PENDING' },
+        where: { projectId: body.projectId, email: body.email, status: 'PENDING', expiresAt: { gt: new Date() } },
       });
       if (existingPending) throw new ConflictError('That email already has a pending invitation.');
 

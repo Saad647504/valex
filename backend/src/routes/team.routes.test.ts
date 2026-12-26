@@ -137,6 +137,42 @@ describe('team routes', () => {
     expect(second.status).toBe(409);
   });
 
+  it('an expired invite does not block a new one to the same email', async () => {
+    const owner = await makeUser('ownerExpiredInvite');
+    const invitee = await makeUser('inviteeExpiredInvite');
+    testUserIds.push(owner.user.id, invitee.user.id);
+    const project = await prisma.project.create({ data: { name: 'Expired Invite Project', key: 'TMB', ownerId: owner.user.id } });
+
+    const first = await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id });
+    expect(first.status).toBe(201);
+
+    await prisma.projectInvitation.updateMany({
+      where: { projectId: project.id, email: invitee.user.email },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+
+    const second = await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: invitee.user.email, projectId: project.id });
+    expect(second.status).toBe(201);
+  });
+
+  it('refuses an owner inviting themself to their own project', async () => {
+    const owner = await makeUser('ownerSelfInvite');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({ data: { name: 'Self Invite Project', key: 'TMC', ownerId: owner.user.id } });
+
+    const res = await request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ email: owner.user.email, projectId: project.id });
+    expect(res.status).toBe(400);
+  });
+
   it('removing a member kicks their live socket from the project room at once', async () => {
     const owner = await makeUser('ownerKickRoute');
     const member = await makeUser('memberKickRoute');

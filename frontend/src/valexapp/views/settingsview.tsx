@@ -2,9 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore, type Settings } from '@/data';
+import { useAuth } from '@/data/auth';
+import { userAPI } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
 import { say } from '../board/toast';
+
+function errorMessage(err: unknown): string {
+  const anyErr = err as { body?: { error?: string }; message?: string } | null;
+  return anyErr?.body?.error || anyErr?.message || 'Something went wrong. Try again.';
+}
 
 const SWATCHES = ['#c9b2e6', '#fdd257', '#b9dcb4', '#f3b9a0', '#f7bccb', '#9cc3d6'];
 const DESK_THEMES: [Settings['deskTheme'], string, string][] = [
@@ -73,12 +80,57 @@ function ProfileTab() {
 }
 
 function SecurityTab() {
+  const { status } = useAuth();
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  if (status !== 'authenticated') {
+    return (
+      <>
+        <h2>Password</h2>
+        <p>Demo accounts have no password. Sign up to set one.</p>
+        <button className="yb" type="button" data-login="">
+          Create an account
+        </button>
+      </>
+    );
+  }
+
+  async function submit() {
+    setError('');
+    setBusy(true);
+    try {
+      await userAPI.updatePassword({ currentPassword: current, newPassword: next });
+      setCurrent('');
+      setNext('');
+      say('Password changed');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <>
       <h2>Password</h2>
-      <p>Demo accounts have no password. Sign up to set one.</p>
-      <button className="yb" type="button" data-login="">
-        Create an account
+      <div className="g2">
+        <label>
+          Current password
+          <input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} disabled={busy} />
+        </label>
+        <label>
+          New password
+          <input type="password" minLength={8} value={next} onChange={(e) => setNext(e.target.value)} disabled={busy} />
+        </label>
+      </div>
+      <p className="er" role="alert">
+        {error}
+      </p>
+      <button className="yb" type="button" onClick={submit} disabled={busy || !current || next.length < 8}>
+        {busy ? 'Changing…' : 'Change password'}
       </button>
     </>
   );
@@ -120,7 +172,79 @@ function PreferencesTab() {
   );
 }
 
-function AccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDialogHandle> }) {
+function RealAccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDialogHandle> }) {
+  const state = useDemoState();
+  const { user, logout } = useAuth();
+  const { navigate } = useAppRouter();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  function signOut() {
+    logout();
+    navigate('/');
+  }
+
+  const sharedOwned = state.projects.filter((p) => p.own && p.who.length > 1);
+
+  function openDeleteConfirm() {
+    const warning =
+      sharedOwned.length > 0
+        ? `You own ${sharedOwned.length} project${sharedOwned.length === 1 ? '' : 's'} with other people on ${
+            sharedOwned.length === 1 ? 'it' : 'them'
+          } (${sharedOwned.map((p) => p.name).join(', ')}). Deleting your account deletes ${
+            sharedOwned.length === 1 ? 'that project' : 'those projects'
+          } for everyone - tasks, comments and all. This can't be undone.`
+        : "Everything goes with it. This can't be undone.";
+    confirmRef.current?.open({
+      heading: 'Delete your account?',
+      body: `${warning}\n\nEnter your password to confirm.`,
+      confirmLabel: 'Delete',
+      onConfirm: async () => {
+        if (!password) {
+          setError('Enter your password to delete your account.');
+          return;
+        }
+        setBusy(true);
+        setError('');
+        try {
+          await userAPI.deleteAccount(password);
+          signOut();
+        } catch (err) {
+          setError(errorMessage(err));
+        } finally {
+          setBusy(false);
+        }
+      },
+    });
+  }
+
+  return (
+    <>
+      <h2>You&rsquo;re signed in as {user?.email}</h2>
+      <p>Your projects are saved to your account, not this browser.</p>
+      <h2 className="dz">Sign out</h2>
+      <p>You go back to the desk.</p>
+      <button className="lk k2" type="button" onClick={signOut}>
+        Sign out
+      </button>
+      <h2 className="dz">Delete account</h2>
+      <p>This removes your projects, tasks, notes and focus history for good.</p>
+      <label>
+        Password
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} />
+      </label>
+      <p className="er" role="alert">
+        {error}
+      </p>
+      <button className="lk k2 redt" type="button" onClick={openDeleteConfirm} disabled={busy}>
+        Delete my account
+      </button>
+    </>
+  );
+}
+
+function DemoAccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDialogHandle> }) {
   const store = useDemoStore();
   const { navigate } = useAppRouter();
 
@@ -181,6 +305,11 @@ function AccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDialogH
       </button>
     </>
   );
+}
+
+function AccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDialogHandle> }) {
+  const { status } = useAuth();
+  return status === 'authenticated' ? <RealAccountTab confirmRef={confirmRef} /> : <DemoAccountTab confirmRef={confirmRef} />;
 }
 
 export default function SettingsView({ hidden }: { hidden?: boolean }) {

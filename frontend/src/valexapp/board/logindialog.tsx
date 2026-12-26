@@ -1,6 +1,8 @@
 'use client';
 
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
+import { useAuth } from '@/data/auth';
+import { SLOW_REQUEST_EVENT, type SlowRequestDetail } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import { CloseIcon } from './icons';
 
@@ -8,17 +10,41 @@ export interface LoginDialogHandle {
   open(signup: boolean): void;
 }
 
+function errorMessage(err: unknown): string {
+  const anyErr = err as { body?: { error?: string }; message?: string } | null;
+  return anyErr?.body?.error || anyErr?.message || 'Something went wrong. Try again.';
+}
+
 /** The "log in, on a page from the same notebook" dialog, ported from login() in extra.js. */
 const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, ref) {
   const { route, navigate } = useAppRouter();
+  const { login, register } = useAuth();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [signup, setSignup] = useState(true);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  // BUILD.md point 3: if this takes longer than 3 seconds, say so and
+  // offer the demo meanwhile - nobody should just see a frozen button.
+  const [slow, setSlow] = useState(false);
+
+  useEffect(() => {
+    if (!busy) {
+      setSlow(false);
+      return;
+    }
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<SlowRequestDetail>).detail;
+      setSlow(!!detail?.slow);
+    };
+    window.addEventListener(SLOW_REQUEST_EVENT, handler);
+    return () => window.removeEventListener(SLOW_REQUEST_EVENT, handler);
+  }, [busy]);
 
   useImperativeHandle(ref, () => ({
     open(up) {
       setSignup(up);
       setError('');
+      setBusy(false);
       dialogRef.current?.showModal();
     },
   }));
@@ -27,10 +53,34 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
     dialogRef.current?.close();
   }
 
-  function submit(e: React.FormEvent<HTMLFormElement>) {
+  function goToApp() {
+    close();
+    if (route.view === 'desk') navigate('/app/board');
+  }
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    e.currentTarget.reset();
-    setError('This is a demo, so accounts are off. Try the demo instead.');
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    const email = String(data.get('email') || '').trim();
+    const password = String(data.get('password') || '');
+    setError('');
+    setBusy(true);
+    try {
+      if (signup) {
+        const firstName = String(data.get('firstName') || '').trim();
+        const lastName = String(data.get('lastName') || '').trim();
+        await register({ firstName, lastName, email, password });
+      } else {
+        await login(email, password);
+      }
+      form.reset();
+      goToApp();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -44,42 +94,49 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
           <div className="g2">
             <label>
               First name
-              <input required autoComplete="given-name" />
+              <input name="firstName" required autoComplete="given-name" disabled={busy} />
             </label>
             <label>
               Last name
-              <input required autoComplete="family-name" />
+              <input name="lastName" required autoComplete="family-name" disabled={busy} />
             </label>
           </div>
         )}
         <label>
           Email
-          <input type="email" required autoComplete="email" />
+          <input name="email" type="email" required autoComplete="email" disabled={busy} />
         </label>
         <label>
           Password
-          <input type="password" required minLength={8} autoComplete={signup ? 'new-password' : 'current-password'} />
+          <input
+            name="password"
+            type="password"
+            required
+            minLength={8}
+            autoComplete={signup ? 'new-password' : 'current-password'}
+            disabled={busy}
+          />
         </label>
         <p className="er" role="alert">
           {error}
         </p>
-        <button className="yb">{signup ? 'Create account' : 'Log in'}</button>
+        {slow && (
+          <p className="er" role="status">
+            Waking up the server. This can take up to a minute.{' '}
+            <button type="button" className="lk k2" onClick={goToApp}>
+              Try the demo meanwhile
+            </button>
+          </p>
+        )}
+        <button className="yb" disabled={busy}>
+          {busy ? (signup ? 'Creating account…' : 'Logging in…') : signup ? 'Create account' : 'Log in'}
+        </button>
         <p className="or">
-          Just looking?{' '}
-          <button
-            type="button"
-            className="lk k2 dm"
-            onClick={() => {
-              close();
-              if (route.view === 'desk') navigate('/app/board');
-            }}
-          >
-            Try the demo
-          </button>
+          Just looking? <button type="button" className="lk k2 dm" onClick={goToApp}>Try the demo</button>
         </p>
         <p className="or">
           {signup ? 'Already have an account?' : 'New here?'}{' '}
-          <button type="button" className="lk k2 sw2" onClick={() => setSignup((v) => !v)}>
+          <button type="button" className="lk k2 sw2" onClick={() => setSignup((v) => !v)} disabled={busy}>
             {signup ? 'Log in' : 'Create an account'}
           </button>
         </p>

@@ -9,7 +9,7 @@
  */
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import { authAPI, getAuthToken, setAuthToken, userAPI } from '@/lib/api';
+import { authAPI, getAuthToken, pingBackendHealth, setAuthToken, userAPI } from '@/lib/api';
 
 export interface AuthUser {
   id: string;
@@ -43,6 +43,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
+    // BUILD.md point 3: the page wakes a sleeping server quietly on load,
+    // well before anyone actually needs it (e.g. clicks "Log in").
+    pingBackendHealth();
     const token = getAuthToken();
     if (!token) {
       setStatus('guest');

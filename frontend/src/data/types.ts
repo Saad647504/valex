@@ -121,4 +121,10 @@ export interface DemoState {
   // invite link" - BUILD.md point 6: there's no email service, so this is
   // the only way the inviter hands the link over.
   lastInviteLink: string | null;
+  // Only ServerStore ever sets this to anything other than 'loaded' - the
+  // demo store's data is synchronous, so there's nothing to wait on or
+  // fail. Screens that care whether an empty projects[] means "genuinely
+  // no projects" versus "still loading" or "failed to load" (BUILD.md's
+  // new point 7/8) read this instead of guessing from projects.length.
+  loadStatus?: 'loading' | 'loaded' | 'failed';
 }

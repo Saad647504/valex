@@ -73,6 +73,11 @@ class DemoStore {
     }
   }
 
+  // Nothing to retry - the demo's data is synchronous and local. Exists
+  // only so screens that call it don't need to know which store they got
+  // (ServerStore's own version actually re-fetches).
+  retryLoad() {}
+
   private load(): DemoState | null {
     if (typeof window === 'undefined') return null;
     try {

@@ -184,6 +184,7 @@ const EMPTY_STATE: DemoState = {
   activityRailOpen: true,
   signedIn: true,
   lastInviteLink: null,
+  loadStatus: 'loading',
 };
 
 /**
@@ -383,6 +384,7 @@ class ServerStore {
         activityRailOpen: true,
         signedIn: true,
         lastInviteLink: null,
+        loadStatus: 'loaded',
       };
       this.emit();
       this.connectSocket();
@@ -393,7 +395,26 @@ class ServerStore {
       // below already put up, undoing the honesty this is for in the
       // first place. Offline, that message already says what's going on.
       if (typeof navigator === 'undefined' || navigator.onLine) say(apiErrorMessage(err));
+      // Unlike every other mutation's rollback, there's no earlier good
+      // state to fall back to on the very first load - board/projects
+      // screens read this to offer "Try again" instead of silently
+      // staying blank forever (BUILD.md's new point 7).
+      this.update((d) => {
+        d.loadStatus = 'failed';
+      });
     }
+  }
+
+  /**
+   * The very first load (or the last retry of it) failed, and
+   * ensureLoaded()'s memoized promise would otherwise never run loadAll()
+   * again on its own - this is the only way back for "Try again".
+   */
+  retryLoad() {
+    this.update((d) => {
+      d.loadStatus = 'loading';
+    });
+    this.loadPromise = this.loadAll();
   }
 
   private connectSocket() {

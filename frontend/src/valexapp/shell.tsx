@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from 'react';
 import './styles/index.css';
+import { useAuth } from '@/data/auth';
 import { AppRouterProvider, useAppRouter } from './router/useapprouter';
 import AppChrome from './chrome/appchrome';
 import LoginDialog, { type LoginDialogHandle } from './board/logindialog';
@@ -25,7 +26,8 @@ import InviteView from './views/inviteview';
  * up) can animate across both at once instead of swapping them out.
  */
 function AppBody() {
-  const { route, chromeReady } = useAppRouter();
+  const { route, navigate, chromeReady } = useAppRouter();
+  const { status, sessionEndedReason } = useAuth();
   const loginRef = useRef<LoginDialogHandle>(null);
 
   // One delegated listener for every [data-login] button, same as the
@@ -39,6 +41,16 @@ function AppBody() {
     document.addEventListener('click', onClick);
     return () => document.removeEventListener('click', onClick);
   }, []);
+
+  // BUILD.md's new point 6: when a session really ends, go back to the
+  // desk and open this dialog with why - never leave whoever it was
+  // looking at the demo's projects as if they were still theirs.
+  useEffect(() => {
+    if (status !== 'session-ended') return;
+    navigate('/');
+    loginRef.current?.open(false, sessionEndedReason ?? undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   if (route.view === 'not-found') {
     return <NotFoundView />;

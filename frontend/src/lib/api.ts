@@ -48,6 +48,20 @@ const dispatchSlowState = (detail: SlowRequestDetail) => {
   }
 };
 
+// A session that really ended (BUILD.md's new point 6) - a 401 on a
+// request that carried a token, meaning the server itself rejected it
+// (expired, password changed elsewhere, account deleted), as opposed to
+// never having had one, or a login/register attempt's own "wrong
+// password" (handled locally by that form, not here). Dispatched once,
+// centrally, so every caller - not just the one that happened to notice -
+// reacts the same way: auth.tsx clears the stale token and shows the
+// login dialog with this reason, instead of quietly falling back to the
+// demo as if nothing happened.
+export const SESSION_ENDED_EVENT = 'api:session-ended';
+export interface SessionEndedDetail {
+  reason: string;
+}
+
 // Generic API request helper
 const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
   const token = getAuthToken();
@@ -84,6 +98,16 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
 
     if (!response.ok) {
       const errorBody = await response.json().catch(() => ({ error: 'Network error' }));
+      if (response.status === 401 && token && !endpoint.startsWith('/api/auth/')) {
+        setAuthToken(null);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent<SessionEndedDetail>(SESSION_ENDED_EVENT, {
+              detail: { reason: errorBody.error || 'Your session ended. Please log in again.' },
+            })
+          );
+        }
+      }
       const err: any = new Error(errorBody.error || `HTTP ${response.status}`);
       err.status = response.status;
       err.body = errorBody;

@@ -10,7 +10,7 @@ import { useAppRouter } from '../router/useapprouter';
 import { CloseIcon } from './icons';
 
 export interface LoginDialogHandle {
-  open(signup: boolean): void;
+  open(signup: boolean, reason?: string): void;
 }
 
 function errorMessage(err: unknown): string {
@@ -37,6 +37,10 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
   // into the new account - but never its sample people.
   const [demoToMigrate, setDemoToMigrate] = useState<DemoState | null>(null);
   const [migrating, setMigrating] = useState(false);
+  // BUILD.md's new point 6: a session that really ended opens this
+  // dialog itself, with why - set only by that path, cleared on every
+  // other open so a stale reason never lingers into an unrelated login.
+  const [sessionReason, setSessionReason] = useState('');
 
   useEffect(() => {
     if (!busy) {
@@ -52,11 +56,12 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
   }, [busy]);
 
   useImperativeHandle(ref, () => ({
-    open(up) {
+    open(up, reason) {
       setSignup(up);
       setError('');
       setBusy(false);
       setDemoToMigrate(null);
+      setSessionReason(reason || '');
       dialogRef.current?.showModal();
     },
   }));
@@ -152,6 +157,11 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
           <CloseIcon />
         </button>
         <h2>{signup ? 'Start your desk.' : 'Welcome back.'}</h2>
+        {sessionReason && (
+          <p className="er" role="alert">
+            {sessionReason}
+          </p>
+        )}
         {signup && (
           <div className="g2">
             <label>

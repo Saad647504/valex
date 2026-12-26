@@ -212,3 +212,138 @@ test.describe('B4: changing your password keeps you signed in', () => {
     }
   });
 });
+
+test.describe('B5: an unreachable server on refresh keeps the session, not the demo', () => {
+  test("a failed reload doesn't sign out or show the demo's projects", async ({ browser }) => {
+    const pat2 = await registerAccount('pat2');
+    const myProjectName = `Pat2 Project ${Date.now()}`;
+    await createProject(pat2, myProjectName, uniqueKey('P2'));
+
+    const ctx = await contextSignedInAs(browser, pat2, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/board');
+      await page.locator('button.pj').click();
+      await expect(page.locator('.pop.pm span', { hasText: myProjectName })).toBeVisible();
+      await page.keyboard.press('Escape');
+
+      // Everything the app needs to load its own data goes dark - not a
+      // 401 (that's B6's own case), just unreachable, same as a cold or
+      // sleeping server.
+      await page.route('**/api/users/me', (route) => route.abort('failed'));
+      await page.route('**/api/projects', (route) => route.abort('failed'));
+      const tokenBefore = await page.evaluate(() => localStorage.getItem('auth_token'));
+
+      await page.reload();
+      await page.waitForTimeout(2000);
+
+      // Still the same session - never cleared just because the server
+      // couldn't be reached.
+      const tokenAfter = await page.evaluate(() => localStorage.getItem('auth_token'));
+      expect(tokenAfter).toBe(tokenBefore);
+      // Not the login dialog, and not sent back to the desk (where the
+      // demo's own projects live) as if the session had ended.
+      await expect(page.locator('dialog#lg[open]')).toHaveCount(0);
+      await expect(page.locator('#home')).toBeHidden();
+
+      // Once the server's actually reachable again, "Try again" recovers
+      // without ever having lost the session.
+      await page.unroute('**/api/users/me');
+      await page.unroute('**/api/projects');
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await page.locator('button.pj').click();
+      await expect(page.locator('.pop.pm span', { hasText: myProjectName })).toBeVisible();
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test.describe('B6: a session that really ends opens the login dialog with why, never the demo', () => {
+  test('a genuine 401 signs out to the login dialog, not the desk', async ({ browser }) => {
+    // The shared pool's clara - this only clears the browser's own copy
+    // of her token (setAuthToken(null)), never anything server-side, so
+    // her cached token stays good for whichever spec reuses her next.
+    const clara = (await sharedAccounts()).clara;
+    const ctx = await contextSignedInAs(browser, clara, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/board');
+      await expect(page.locator('button.pj')).toBeVisible();
+
+      await page.route('**/api/projects', (route) =>
+        route.fulfill({ status: 401, contentType: 'application/json', body: JSON.stringify({ error: 'Session expired - please log in again.' }) })
+      );
+      await page.reload();
+
+      await expect(page.locator('dialog#lg[open]')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('dialog#lg')).toContainText('Session expired - please log in again.');
+      const tokenAfter = await page.evaluate(() => localStorage.getItem('auth_token'));
+      expect(tokenAfter).toBeNull();
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test.describe('B7: a slow or failed board load says so, and failure offers a retry', () => {
+  test('shows "waking up" while slow, and "try again" if it fails outright', async ({ browser }) => {
+    const pat5 = await registerAccount('pat5');
+    const projectName = `Pat5 Project ${Date.now()}`;
+    await createProject(pat5, projectName, uniqueKey('P5'));
+
+    const ctx = await contextSignedInAs(browser, pat5, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      // Slow, not failing outright - long enough to cross apiRequest's
+      // own 3s slow-request threshold, short enough to still resolve.
+      await page.route('**/api/projects', async (route) => {
+        await new Promise((r) => setTimeout(r, 4000));
+        await route.continue();
+      });
+      await page.goto('/app/board');
+      await expect(page.getByText('Waking up the server. This can take up to a minute.')).toBeVisible({ timeout: 10000 });
+      await page.locator('button.pj').click();
+      await expect(page.locator('.pop.pm span', { hasText: projectName })).toBeVisible({ timeout: 10000 });
+      await page.keyboard.press('Escape');
+      await page.unroute('**/api/projects');
+
+      // Now fails outright - "Try again" is offered, and using it
+      // actually retries instead of staying stuck forever.
+      await page.route('**/api/projects', (route) => route.abort('failed'));
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible({ timeout: 10000 });
+      await page.unroute('**/api/projects');
+      await page.getByRole('button', { name: 'Try again' }).click();
+      await page.locator('button.pj').click();
+      await expect(page.locator('.pop.pm span', { hasText: projectName })).toBeVisible({ timeout: 10000 });
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test.describe('B8: a new account with no projects gets something to press', () => {
+  test('shows the project form headed "Name your first project."', async ({ browser }) => {
+    const pat6 = await registerAccount('pat6');
+    const ctx = await contextSignedInAs(browser, pat6, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/board');
+      await expect(page.getByRole('heading', { name: 'Name your first project.' })).toBeVisible();
+      await page.getByRole('button', { name: 'New project' }).click();
+      // Two ProjectForm instances exist in the DOM at once (boardview's
+      // own and projectsview's), both always mounted - scope to the one
+      // actually open.
+      const dialog = page.locator('dialog.slipd[open]');
+      await expect(dialog.getByRole('heading', { name: 'Name your first project.' })).toBeVisible();
+      const projectName = `Pat6's First ${Date.now()}`;
+      await dialog.locator('input').fill(projectName);
+      await dialog.getByRole('button', { name: 'Create' }).click();
+      await expect(page.locator('#board')).toBeVisible();
+      await expect(page.getByRole('heading', { name: projectName })).toBeVisible();
+    } finally {
+      await ctx.close();
+    }
+  });
+});

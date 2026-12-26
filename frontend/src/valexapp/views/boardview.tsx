@@ -2,11 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDemoState, useDemoStore } from '@/data';
+import { SLOW_REQUEST_EVENT, type SlowRequestDetail } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import Card from '../board/card';
 import ActivityRail from '../board/activityrail';
 import TaskPanel from '../board/taskpanel';
 import GithubDialog, { type GithubDialogHandle } from '../board/githubdialog';
+import ProjectForm, { type ProjectFormHandle } from './projectform';
 import { attachBoardDrag } from '../board/dragcontroller';
 import { useCardFlip } from '../board/useflip';
 import { GitIcon } from '../board/icons';
@@ -55,6 +57,14 @@ export default function BoardView({
   const openTaskId = taskId != null ? Number(taskId) : null;
   const openTask = openTaskId != null ? project?.tasks.find((t) => t.id === openTaskId) : undefined;
 
+  const firstProjectFormRef = useRef<ProjectFormHandle>(null);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const handler = (event: Event) => setSlow(!!(event as CustomEvent<SlowRequestDetail>).detail?.slow);
+    window.addEventListener(SLOW_REQUEST_EVENT, handler);
+    return () => window.removeEventListener(SLOW_REQUEST_EVENT, handler);
+  }, []);
+
   function navigateBoard(withTask?: number) {
     if (!project) return;
     const base = `/app/board/${project.key}`;
@@ -76,7 +86,45 @@ export default function BoardView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [project?.key, projectIndex]);
 
-  if (!project) return null;
+  if (!project) {
+    // BUILD.md's new points 7 and 8: a genuinely empty board used to
+    // render nothing at all - no "it's loading", no "it failed", no "you
+    // have no projects yet", just a blank page with nothing to press.
+    if (state.loadStatus === 'failed') {
+      return (
+        <section className="page" id="board" hidden={hidden}>
+          <div className="empty-state">
+            <p>Couldn&rsquo;t load your board.</p>
+            <button className="yb" type="button" onClick={() => store.retryLoad()}>
+              Try again
+            </button>
+          </div>
+        </section>
+      );
+    }
+    if (state.loadStatus === 'loading') {
+      return (
+        <section className="page" id="board" hidden={hidden}>
+          {slow && (
+            <div className="empty-state">
+              <p role="status">Waking up the server. This can take up to a minute.</p>
+            </div>
+          )}
+        </section>
+      );
+    }
+    return (
+      <section className="page" id="board" hidden={hidden}>
+        <div className="empty-state">
+          <h1>Name your first project.</h1>
+          <button className="yb" type="button" onClick={() => firstProjectFormRef.current?.open(null, 'Name your first project.')}>
+            New project
+          </button>
+        </div>
+        <ProjectForm ref={firstProjectFormRef} />
+      </section>
+    );
+  }
 
   const filtered = (tasks: typeof project.tasks) => {
     switch (state.boardFilter) {

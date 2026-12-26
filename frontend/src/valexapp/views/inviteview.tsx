@@ -137,7 +137,7 @@ export default function InviteView({ token }: { token: string }) {
     );
   }
 
-  if (status === 'guest') {
+  if (status === 'guest' || status === 'session-ended') {
     return (
       <div className="nf">
         <p className="nf-logo">VALEX</p>

@@ -5,7 +5,7 @@ import type { Project } from '@/data';
 import { useDemoState, useDemoStore } from '@/data';
 
 export interface ProjectFormHandle {
-  open(index: number | null): void;
+  open(index: number | null, heading?: string): void;
 }
 
 /** New/rename project dialog, ported from projectForm() in extra.js. */
@@ -16,13 +16,15 @@ const ProjectForm = forwardRef<ProjectFormHandle>(function ProjectForm(_props, r
   const [index, setIndex] = useState<number | null>(null);
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
+  const [heading, setHeading] = useState<string | null>(null);
 
   useImperativeHandle(ref, () => ({
-    open(i) {
+    open(i, customHeading) {
       const p: Pick<Project, 'name' | 'desc'> = i != null ? state.projects[i] : { name: '', desc: '' };
       setIndex(i);
       setName(p.name);
       setDesc(p.desc);
+      setHeading(customHeading ?? null);
       dialogRef.current?.showModal();
     },
   }));
@@ -39,7 +41,7 @@ const ProjectForm = forwardRef<ProjectFormHandle>(function ProjectForm(_props, r
   return (
     <dialog ref={dialogRef} className="slipd" onClick={(e) => e.target === dialogRef.current && dialogRef.current?.close()}>
       <form onSubmit={submit}>
-        <h2>{index == null ? 'New project' : 'Rename project'}</h2>
+        <h2>{heading ?? (index == null ? 'New project' : 'Rename project')}</h2>
         <label>
           Name
           <input required maxLength={50} value={name} onChange={(e) => setName(e.target.value)} />

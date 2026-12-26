@@ -9,7 +9,15 @@
  */
 
 import { createContext, useContext, useEffect, useState } from 'react';
-import { authAPI, getAuthToken, pingBackendHealth, setAuthToken, userAPI } from '@/lib/api';
+import {
+  authAPI,
+  getAuthToken,
+  pingBackendHealth,
+  setAuthToken,
+  userAPI,
+  SESSION_ENDED_EVENT,
+  type SessionEndedDetail,
+} from '@/lib/api';
 import { resetServerStore } from './serverstore';
 
 export interface AuthUser {
@@ -29,8 +37,9 @@ interface RegisterData {
 }
 
 interface AuthState {
-  status: 'loading' | 'guest' | 'authenticated';
+  status: 'loading' | 'guest' | 'authenticated' | 'session-ended';
   user: AuthUser | null;
+  sessionEndedReason: string | null;
   login(email: string, password: string): Promise<void>;
   register(data: RegisterData): Promise<void>;
   logout(): void;
@@ -42,6 +51,7 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<AuthState['status']>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [sessionEndedReason, setSessionEndedReason] = useState<string | null>(null);
 
   useEffect(() => {
     // BUILD.md point 3: the page wakes a sleeping server quietly on load,
@@ -52,21 +62,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStatus('guest');
       return;
     }
+    // A token alone is enough to render the signed-in shell straight
+    // away - getMe() only fills in who that is. BUILD.md's new point 5:
+    // a sleeping or unreachable server on refresh must not look like a
+    // sign-out. Only a genuine 401 ends the session, and that's handled
+    // once, centrally, below (lib/api.ts dispatches it for every
+    // request, not just this one) - anything else here is left as-is,
+    // and whichever screen actually needed the data (e.g. the board) has
+    // its own "try again".
+    setStatus('authenticated');
     authAPI
       .getMe()
-      .then((me: AuthUser) => {
-        setUser(me);
-        setStatus('authenticated');
-      })
-      .catch(() => {
-        setAuthToken(null);
-        setStatus('guest');
-      });
+      .then((me: AuthUser) => setUser(me))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    function onSessionEnded(e: Event) {
+      const reason = (e as CustomEvent<SessionEndedDetail>).detail?.reason;
+      resetServerStore();
+      setUser(null);
+      setSessionEndedReason(reason || 'Your session ended. Please log in again.');
+      setStatus('session-ended');
+    }
+    window.addEventListener(SESSION_ENDED_EVENT, onSessionEnded);
+    return () => window.removeEventListener(SESSION_ENDED_EVENT, onSessionEnded);
   }, []);
 
   async function login(email: string, password: string) {
     const response = await authAPI.login(email, password);
     setUser(response.user);
+    setSessionEndedReason(null);
     setStatus('authenticated');
   }
 
@@ -74,6 +100,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const response = await authAPI.register(data);
     setAuthToken(response.token);
     setUser(response.user);
+    setSessionEndedReason(null);
     setStatus('authenticated');
   }
 
@@ -85,6 +112,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     resetServerStore();
     authAPI.logout();
     setUser(null);
+    setSessionEndedReason(null);
     setStatus('guest');
   }
 
@@ -94,7 +122,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ status, user, login, register, logout, refreshUser }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ status, user, sessionEndedReason, login, register, logout, refreshUser }}>
+      {children}
+    </AuthContext.Provider>
   );
 }
 

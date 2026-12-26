@@ -47,24 +47,51 @@ export function authRoutes(env: AppEnv): Router {
     validateBody(registerSchema),
     asyncRoute(async (req, res) => {
       const { email, password } = req.body as z.infer<typeof registerSchema>;
-      const username = (req.body as z.infer<typeof registerSchema>).username ?? email.split('@')[0];
+      const suppliedUsername = (req.body as z.infer<typeof registerSchema>).username;
       const firstName = (req.body as z.infer<typeof registerSchema>).firstName ?? 'New';
       const lastName = (req.body as z.infer<typeof registerSchema>).lastName ?? 'User';
 
-      const existing = await prisma.user.findFirst({ where: { OR: [{ email }, { username }] } });
+      const existing = await prisma.user.findFirst({
+        where: suppliedUsername ? { OR: [{ email }, { username: suppliedUsername }] } : { email },
+      });
       if (existing) {
         throw new ConflictError(
           existing.email === email ? 'An account with that email already exists.' : 'That username is already taken.'
         );
       }
 
-      const user = await prisma.user.create({
-        data: { email, username, firstName, lastName, password: await hashPassword(password) },
-        select: PUBLIC_USER_SELECT,
-      });
+      const hashedPassword = await hashPassword(password);
+      // Two different email domains can share a local-part (john@gmail.com,
+      // john@outlook.com) - an auto-generated username colliding with
+      // someone else's is not this person's fault, so it gets a numeric
+      // suffix instead of failing their signup outright. A username they
+      // typed themselves is their choice, so that still just conflicts.
+      const baseUsername = (suppliedUsername ?? email.split('@')[0]).toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 28) || 'user';
 
-      const token = signToken({ userId: user.id }, env);
-      res.status(201).json({ message: 'Registration successful', user, token });
+      for (let attempt = 0; ; attempt++) {
+        const username = suppliedUsername ?? (attempt === 0 ? baseUsername : `${baseUsername}${attempt + 1}`.slice(0, 32));
+        try {
+          const user = await prisma.user.create({
+            data: { email, username, firstName, lastName, password: hashedPassword },
+            select: PUBLIC_USER_SELECT,
+          });
+          const token = signToken({ userId: user.id }, env);
+          res.status(201).json({ message: 'Registration successful', user, token });
+          return;
+        } catch (err) {
+          const isUniqueViolation = err instanceof Object && 'code' in err && err.code === 'P2002';
+          if (!isUniqueViolation) throw err;
+
+          const target = (err as { meta?: { target?: string[] } }).meta?.target ?? [];
+          const violatedEmail = target.some((field) => field.toLowerCase().includes('email'));
+          const canRetryWithNewUsername = !violatedEmail && !suppliedUsername && attempt < 20;
+          if (!canRetryWithNewUsername) {
+            throw new ConflictError(violatedEmail ? 'An account with that email already exists.' : 'That username is already taken.');
+          }
+          // Someone else just took this exact username in the moment
+          // between our check and this create - try the next suffix.
+        }
+      }
     })
   );
 

@@ -1,10 +1,19 @@
 import jwt from 'jsonwebtoken';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '@/app';
 import { loadEnv } from '@/config/env';
 import { signToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+
+// registerLimiter is its own concern, covered by rateLimit.test.ts - this
+// file calls /register enough times (including several per concurrency
+// test) to trip its own 10-per-window budget, which would otherwise
+// surface as unrelated 429s here.
+vi.mock('@/middleware/rateLimit', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/middleware/rateLimit')>();
+  return { ...actual, registerLimiter: (_req: unknown, _res: unknown, next: () => void) => next() };
+});
 
 const env = loadEnv();
 const app = createApp(env);
@@ -42,6 +51,46 @@ describe('POST /api/auth/register', () => {
       .send({ email: testEmail, password: testPassword });
 
     expect(res.status).toBe(409);
+  });
+
+  it('two different email domains sharing a local-part both get an account, with different auto-generated usernames', async () => {
+    const localPart = `vitest-auth-shared-${Date.now()}`;
+    const first = await request(app)
+      .post('/api/auth/register')
+      .send({ email: `${localPart}@gmail.com`, password: testPassword });
+    const second = await request(app)
+      .post('/api/auth/register')
+      .send({ email: `${localPart}@outlook.com`, password: testPassword });
+
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(201);
+    expect(first.body.user.username).not.toBe(second.body.user.username);
+  });
+
+  it('several concurrent signups sharing a local-part across domains all succeed, never 500', async () => {
+    const localPart = `vitest-auth-concurrent-${Date.now()}`;
+    const domains = ['gmail.com', 'outlook.com', 'yahoo.com', 'proton.me'];
+    const results = await Promise.all(
+      domains.map((domain) =>
+        request(app)
+          .post('/api/auth/register')
+          .send({ email: `${localPart}@${domain}`, password: testPassword })
+      )
+    );
+
+    expect(results.every((r) => r.status === 201)).toBe(true);
+    const usernames = results.map((r) => r.body.user.username);
+    expect(new Set(usernames).size).toBe(usernames.length);
+  });
+
+  it('several concurrent signups for the literal same email: exactly one succeeds, the rest 409 instead of 500', async () => {
+    const email = `vitest-auth-dupe-${Date.now()}@example.com`;
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => request(app).post('/api/auth/register').send({ email, password: testPassword }))
+    );
+
+    expect(results.filter((r) => r.status === 201)).toHaveLength(1);
+    expect(results.filter((r) => r.status === 409)).toHaveLength(3);
   });
 });
 

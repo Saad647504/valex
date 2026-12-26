@@ -147,7 +147,7 @@ export const authAPI = {
     firstName: string;
     lastName: string;
     email: string;
-    username: string;
+    username?: string;
     password: string;
   }) => apiRequest('/api/auth/register', {
     method: 'POST',
@@ -234,15 +234,56 @@ export const taskAPI = {
   deleteTask: (taskId: string) => apiRequest(`/api/tasks/${taskId}`, {
     method: 'DELETE',
   }),
+
+  // Matches the real move route's shape ({columnId, afterTaskId}) - added
+  // alongside the older moveTask above rather than changing it, since that
+  // one's still called from the pre-redesign (now unreachable) UI.
+  moveTaskTo: (taskId: string, moveData: { columnId: string; afterTaskId: string | null }) =>
+    apiRequest(`/api/tasks/${taskId}/move`, {
+      method: 'PATCH',
+      body: JSON.stringify(moveData),
+    }),
+
+  getComments: (taskId: string) => apiRequest(`/api/tasks/${taskId}/comments`),
+
+  addComment: (taskId: string, content: string) => apiRequest(`/api/tasks/${taskId}/comments`, {
+    method: 'POST',
+    body: JSON.stringify({ content }),
+  }),
+
+  getChecklist: (taskId: string) => apiRequest(`/api/tasks/${taskId}/checklist`),
+
+  addChecklistItem: (taskId: string, text: string) => apiRequest(`/api/tasks/${taskId}/checklist`, {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  }),
+
+  setChecklistItemDone: (taskId: string, itemId: string, completed: boolean) =>
+    apiRequest(`/api/tasks/${taskId}/checklist/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ completed }),
+    }),
+
+  deleteChecklistItem: (taskId: string, itemId: string) => apiRequest(`/api/tasks/${taskId}/checklist/${itemId}`, {
+    method: 'DELETE',
+  }),
 };
 
 // Analytics APIs
 export const analyticsAPI = {
-  getProjectAnalytics: (projectKey: string) => 
+  getProjectAnalytics: (projectKey: string) =>
     apiRequest(`/api/analytics/project/key/${projectKey}`),
-    
+
   getPersonalAnalytics: (userId: string) =>
     apiRequest(`/api/analytics/user/${userId}`),
+
+  // The routes above are the pre-redesign shape, left as-is for the
+  // unreachable old UI. The real backend now serves these instead.
+  getMyWindow: (days: 7 | 14, timezone: string) =>
+    apiRequest(`/api/analytics/me?days=${days}&timezone=${encodeURIComponent(timezone)}`),
+
+  getProjectWindow: (projectId: string, days: 7 | 14, timezone: string) =>
+    apiRequest(`/api/analytics/project/${projectId}?days=${days}&timezone=${encodeURIComponent(timezone)}`),
 };
 
 // Search APIs
@@ -281,6 +322,37 @@ export const aiAPI = {
   }),
 
   getInsights: () => apiRequest('/api/ai/insights'),
+
+  // Current route shapes, project-scoped - added alongside the above
+  // rather than changing it, since that's still called from the
+  // pre-redesign (now unreachable) UI.
+  chatInProject: (message: string, projectId: string) => apiRequest('/api/ai/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, projectId }),
+  }),
+
+  suggestTasksForProject: (projectId: string, context?: string) => apiRequest('/api/ai/suggest-tasks', {
+    method: 'POST',
+    body: JSON.stringify({ projectId, context }),
+  }),
+
+  // No account for the demo - a plain fetch, not apiRequest, since there's
+  // never an auth token to attach and this must work with none.
+  demoChat: async (message: string, context: unknown) => {
+    const res = await fetch(`${API_BASE}/api/ai/demo/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, context }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err: any = new Error(body.message || body.error || `HTTP ${res.status}`);
+      err.status = res.status;
+      err.body = body;
+      throw err;
+    }
+    return body;
+  },
 };
 
 // Session APIs
@@ -396,6 +468,11 @@ export const userAPI = {
     method: 'POST',
     body: JSON.stringify(userData),
   }),
+
+  deleteAccount: (password: string) => apiRequest('/api/users/me', {
+    method: 'DELETE',
+    body: JSON.stringify({ password }),
+  }),
 };
 
 // Notifications APIs
@@ -459,6 +536,19 @@ export const teamAPI = {
 
   // Check if invitation can be sent
   canInvite: (projectId: string, email: string) => apiRequest(`/api/team/projects/${projectId}/can-invite/${encodeURIComponent(email)}`),
+
+  // The "Copy invite link" flow - looking up a link's preview needs no
+  // account yet, so this one bypasses apiRequest's Authorization header
+  // (harmless either way, but this can be called before any login).
+  getInvitationPreview: (token: string) => apiRequest(`/api/team/invitations/by-token/${token}`),
+
+  acceptInvitationByToken: (token: string) => apiRequest(`/api/team/invitations/by-token/${token}/accept`, {
+    method: 'POST',
+  }),
+
+  declineInvitationByToken: (token: string) => apiRequest(`/api/team/invitations/by-token/${token}/decline`, {
+    method: 'POST',
+  }),
 };
 
 export default {

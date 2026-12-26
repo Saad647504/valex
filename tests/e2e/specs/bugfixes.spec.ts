@@ -609,4 +609,188 @@ test.describe('C: live updates', () => {
       await ctxBen.close();
     }
   });
+
+  test('C15: a refused change undoes only itself, not whatever anyone else changed meanwhile', async ({ browser }) => {
+    const ctxAnna = await contextSignedInAs(browser, anna, BASE_URL);
+    const ctxBen = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const originalName = `Rollback Project ${Date.now()}`;
+      const project = await createProject(anna, originalName, uniqueKey('RB'));
+      const token = await inviteByEmail(anna, project.id, ben.email, 'MEMBER');
+      await acceptInviteByToken(ben, token);
+
+      const pageAnna = await ctxAnna.newPage();
+      await pageAnna.goto('/app/projects');
+      await pageAnna.getByRole('button', { name: `Open ${originalName}` }).click();
+
+      const taskTitle = `Rollback task ${Date.now()}`;
+      await pageAnna.getByRole('button', { name: 'Add a task to To do' }).click();
+      await pageAnna.getByLabel('New task in To do').fill(taskTitle);
+      await pageAnna.getByLabel('New task in To do').press('Enter');
+
+      await pageAnna.route(`**/api/projects/${project.id}`, (route) => {
+        if (route.request().method() === 'PUT') route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) });
+        else route.continue();
+      });
+
+      // Navigate to the projects list client-side (no reload) to open the
+      // rename form, matching how every other multi-step test in this file
+      // avoids page.goto() after its first navigation.
+      await pageAnna.locator('button.pj').click();
+      await pageAnna.getByRole('button', { name: 'All projects' }).click();
+      await pageAnna.locator('article.book').filter({ hasText: originalName }).getByRole('button', { name: 'Rename' }).click();
+      const newName = `Renamed But Refused ${Date.now()}`;
+      await pageAnna.locator('dialog.slipd[open] input').first().fill(newName);
+      await pageAnna.locator('dialog.slipd[open]').getByRole('button', { name: 'Save' }).click();
+
+      // While that PUT is failing, Ben adds a comment to the same task -
+      // a change the server already accepted, in flight at the same time.
+      const commentText = `Ben's comment survives ${Date.now()}`;
+      const tasksRes = await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/projects/${project.id}`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      const { project: fullProject } = await tasksRes.json();
+      const createdTask = fullProject.columns.flatMap((c: any) => c.tasks).find((t: any) => t.title === taskTitle);
+      await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/tasks/${createdTask.id}/comments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ben.token}` },
+        body: JSON.stringify({ content: commentText }),
+      });
+
+      // The rename undoes - back to the original name - but Ben's comment,
+      // a completely separate piece of state, is not touched by that undo.
+      await expect(pageAnna.getByRole('heading', { name: originalName })).toBeVisible({ timeout: 10000 });
+      await pageAnna.locator('button.pj').click();
+      await pageAnna.getByRole('button', { name: 'Board' }).click();
+      await pageAnna.locator('article.card').filter({ hasText: taskTitle }).click();
+      await expect(pageAnna.locator('.cm').getByText(commentText)).toBeVisible({ timeout: 10000 });
+    } finally {
+      await ctxAnna.close();
+      await ctxBen.close();
+    }
+  });
+
+  test('C16: a refused comment, note edit/pin, note delete, cancelled invite, profile save or project delete undoes, with a toast saying why', async ({ browser }) => {
+    // A dedicated one-off account, not the shared pool - this test changes
+    // its own profile and deletes its own project, which would otherwise
+    // corrupt every other spec that reuses anna/ben.
+    const pat = await registerAccount('rb16');
+    const ctx = await contextSignedInAs(browser, pat, BASE_URL);
+    try {
+      const projectName = `Rollback16 ${Date.now()}`;
+      const project = await createProject(pat, projectName, uniqueKey('R6'));
+      // deleteOrLeaveProject refuses to delete someone's last project - a
+      // second one is just there so the delete-and-undo check below can
+      // actually reach the server call.
+      await createProject(pat, `Rollback16 spare ${Date.now()}`, uniqueKey('R6'));
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+
+      // -- comment --
+      const taskTitle = `C16 task ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(taskTitle);
+      await page.getByLabel('New task in To do').press('Enter');
+      await page.locator('article.card').filter({ hasText: taskTitle }).click();
+
+      await page.route('**/api/tasks/*/comments', (route) => route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) }));
+      const commentText = `refused comment ${Date.now()}`;
+      await page.getByLabel('Write a comment').fill(commentText);
+      await page.getByLabel('Write a comment').press('Enter');
+      await expect(page.locator('#say')).toContainText('Nope', { timeout: 10000 });
+      await expect(page.locator('.cm').getByText(commentText)).toHaveCount(0);
+      await page.unroute('**/api/tasks/*/comments');
+      await page.keyboard.press('Escape');
+
+      // -- note edit + pin --
+      await page.goto('/app/notes');
+      const noteTitle = `C16 note ${Date.now()}`;
+      await page.getByRole('button', { name: 'New note' }).click();
+      const noteDialog = page.locator('dialog#nd');
+      await noteDialog.getByPlaceholder('Title').fill(noteTitle);
+      await noteDialog.getByRole('button', { name: 'Save' }).click();
+      const wall = page.locator('#wall');
+      await expect(wall.getByText(noteTitle)).toBeVisible();
+
+      await page.route('**/api/notes/*', (route) => {
+        if (route.request().method() === 'PATCH') route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) });
+        else route.continue();
+      });
+      await wall.getByText(noteTitle).click();
+      const renamedNoteTitle = `${noteTitle} renamed`;
+      await noteDialog.getByPlaceholder('Title').fill(renamedNoteTitle);
+      await noteDialog.getByLabel('Keep at the top').check();
+      await noteDialog.getByRole('button', { name: 'Save' }).click();
+      await expect(page.locator('#say')).toContainText('Nope', { timeout: 10000 });
+      await expect(wall.getByText(noteTitle, { exact: true })).toBeVisible();
+      await expect(wall.getByText(renamedNoteTitle)).toHaveCount(0);
+      await wall.getByText(noteTitle, { exact: true }).click();
+      await expect(noteDialog.getByPlaceholder('Title')).toHaveValue(noteTitle);
+      await expect(noteDialog.getByLabel('Keep at the top')).not.toBeChecked();
+      await page.keyboard.press('Escape');
+
+      // -- note delete --
+      await page.unroute('**/api/notes/*');
+      await page.route('**/api/notes/*', (route) => {
+        if (route.request().method() === 'DELETE') route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) });
+        else route.continue();
+      });
+      await wall.getByText(noteTitle, { exact: true }).click();
+      await noteDialog.getByRole('button', { name: 'Delete' }).click();
+      await page.locator('dialog.slipd[open]').getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(page.locator('#say')).toContainText('Nope', { timeout: 10000 });
+      await expect(wall.getByText(noteTitle, { exact: true })).toBeVisible();
+      await page.unroute('**/api/notes/*');
+
+      // -- cancel invite --
+      await page.goto('/app/team');
+      const inviteEmail = `invitee-${Date.now()}@example.com`;
+      await page.getByPlaceholder('name@company.com').fill(inviteEmail);
+      await page.getByRole('button', { name: 'Send invite' }).click();
+      await expect(page.getByText(inviteEmail)).toBeVisible({ timeout: 10000 });
+      // cancelInvite() needs the invitation's server id, which invite()
+      // only has once its own getProjectInvitations() round trip (fired
+      // after the invite itself lands) finishes - give it a moment.
+      await page.waitForTimeout(1500);
+
+      await page.route('**/api/team/projects/*/invitations/*', (route) => route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) }));
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      await expect(page.locator('#say')).toContainText('Nope', { timeout: 10000 });
+      await expect(page.getByText(inviteEmail)).toBeVisible();
+      await page.unroute('**/api/team/projects/*/invitations/*');
+
+      // -- profile save --
+      // ProfileTab's own text inputs are seeded once at mount and never
+      // resync to state.me afterward, so they're not a reliable place to
+      // read back a rollback from - the "Your account" avatar bubble in
+      // the app chrome is, since it re-renders live off state.me.initials.
+      await page.goto('/app/settings');
+      const avatar = page.locator('#meb');
+      await expect(avatar).toHaveText('RT', { timeout: 10000 });
+      await page.route('**/api/users/profile', (route) => {
+        if (route.request().method() === 'PUT') route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) });
+        else route.continue();
+      });
+      const settings = page.locator('#p-settings');
+      await settings.getByLabel('First name').fill('Zzz');
+      await settings.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.locator('#say')).toContainText('Nope', { timeout: 10000 });
+      await expect(avatar).toHaveText('RT');
+      await page.unroute('**/api/users/profile');
+
+      // -- delete project (last, since it removes it from the UI) --
+      await page.goto('/app/projects');
+      await page.route(`**/api/projects/${project.id}`, (route) => {
+        if (route.request().method() === 'DELETE') route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) });
+        else route.continue();
+      });
+      await page.locator('article.book').filter({ hasText: projectName }).getByRole('button', { name: 'Delete' }).click();
+      await page.locator('dialog.slipd[open]').getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(page.locator('#say')).toContainText('Nope', { timeout: 10000 });
+      await expect(page.getByRole('heading', { name: projectName })).toBeVisible();
+    } finally {
+      await ctx.close();
+    }
+  });
 });

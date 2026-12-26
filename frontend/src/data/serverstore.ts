@@ -554,14 +554,27 @@ class ServerStore {
   }
 
   /** Applies `optimisticMutate` immediately; if `serverCall` throws, restores the pre-mutation state and toasts why. Fire-and-forget by design - no screen awaits a store mutator. */
-  private async withRollback<T>(optimisticMutate: (d: DemoState) => void, serverCall: () => Promise<T>): Promise<T | null> {
-    const before = this.state;
+  /**
+   * Applies `optimisticMutate` now; if `serverCall` then fails, applies
+   * `undoMutate` to undo just that one change - never a full snapshot
+   * restore, which would also discard whatever anyone else's live updates
+   * changed in the meantime (BUILD.md's "undo only the one thing that was
+   * refused"). `undoMutate` runs against the state as it is *then*, not a
+   * stale copy from before the optimistic update - so it has to find
+   * whatever it's reverting by a stable key (a project's key, a task's
+   * id), never by an index or object reference that might not point at
+   * the same thing anymore.
+   */
+  private async withRollback<T>(
+    optimisticMutate: (d: DemoState) => void,
+    serverCall: () => Promise<T>,
+    undoMutate: (d: DemoState) => void
+  ): Promise<T | null> {
     this.update(optimisticMutate);
     try {
       return await serverCall();
     } catch (err) {
-      this.state = before;
-      this.emit();
+      this.update(undoMutate);
       say(apiErrorMessage(err));
       return null;
     }
@@ -783,33 +796,60 @@ class ServerStore {
   }
 
   renameProject(index: number, name: string, desc: string) {
-    const serverId = this.projectIdByKey.get(this.state.projects[index]?.key);
-    this.update((d) => {
-      const p = d.projects[index];
-      if (!p) return;
-      p.name = name;
-      p.desc = desc;
-    });
-    if (!serverId) return;
-    void projectAPI.updateProject(serverId, { name, description: desc }).catch((err) => say(apiErrorMessage(err)));
+    const project = this.state.projects[index];
+    if (!project) return;
+    const projectKey = project.key;
+    const serverId = this.projectIdByKey.get(projectKey);
+    const previousName = project.name;
+    const previousDesc = project.desc;
+    void this.withRollback(
+      (d) => {
+        const p = d.projects.find((pr) => pr.key === projectKey);
+        if (!p) return;
+        p.name = name;
+        p.desc = desc;
+      },
+      async () => {
+        if (serverId) await projectAPI.updateProject(serverId, { name, description: desc });
+      },
+      (d) => {
+        const p = d.projects.find((pr) => pr.key === projectKey);
+        if (!p) return;
+        p.name = previousName;
+        p.desc = previousDesc;
+      }
+    );
   }
 
   deleteOrLeaveProject(index: number) {
     const project = this.state.projects[index];
     if (!project) return;
-    const serverId = this.projectIdByKey.get(project.key);
-    this.update((d) => {
-      if (d.projects.length < 2) return;
-      if (d.focus.projectKey === d.projects[index].key) {
-        d.focus = { projectKey: null, taskId: null, seconds: 0, running: false };
+    const projectKey = project.key;
+    const serverId = this.projectIdByKey.get(projectKey);
+    void this.withRollback(
+      (d) => {
+        if (d.projects.length < 2) return;
+        const i = d.projects.findIndex((p) => p.key === projectKey);
+        if (i < 0) return;
+        if (d.focus.projectKey === projectKey) {
+          d.focus = { projectKey: null, taskId: null, seconds: 0, running: false };
+        }
+        d.projects.splice(i, 1);
+        if (d.activeProjectIndex >= d.projects.length) d.activeProjectIndex = 0;
+        else if (i < d.activeProjectIndex) d.activeProjectIndex -= 1;
+      },
+      async () => {
+        if (!serverId) return;
+        if (project.own) await projectAPI.deleteProject(serverId);
+        else await teamAPI.leaveProject(serverId);
+      },
+      (d) => {
+        if (d.projects.some((p) => p.key === projectKey)) return;
+        const at = Math.min(index, d.projects.length);
+        d.projects.splice(at, 0, project);
+        if (at <= d.activeProjectIndex) d.activeProjectIndex += 1;
       }
-      d.projects.splice(index, 1);
-      if (d.activeProjectIndex >= d.projects.length) d.activeProjectIndex = 0;
-      else if (index < d.activeProjectIndex) d.activeProjectIndex -= 1;
-    });
-    if (!serverId) return;
-    const call = project.own ? projectAPI.deleteProject(serverId) : teamAPI.leaveProject(serverId);
-    void call.catch((err: unknown) => say(apiErrorMessage(err)));
+    );
   }
 
   setBoardFilter(filter: DemoState['boardFilter']) {
@@ -898,10 +938,22 @@ class ServerStore {
     return this.taskCuidByNumber.get(projectKey)?.get(taskId);
   }
 
+  /** Removes `task` from proj.tasks and puts it back in, in `toColumn`, right before whichever task currently has id `beforeTaskId` (or at the end, if none/not found) - the one piece of splice logic shared by a drag's optimistic move and its undo. */
+  private spliceTaskIntoColumn(d: DemoState, proj: Project, task: Task, toColumn: Column, beforeTaskId: number | null) {
+    this.applyColumnChange(d, proj, task, toColumn);
+    proj.tasks = proj.tasks.filter((t) => t.id !== task.id);
+    const at = beforeTaskId != null ? proj.tasks.findIndex((t) => t.id === beforeTaskId) : -1;
+    if (at < 0) proj.tasks.push(task);
+    else proj.tasks.splice(at, 0, task);
+  }
+
   moveTaskViaDrag(projectIndex: number, taskId: number, toColumn: Column, beforeTaskId: number | null) {
     const p = this.state.projects[projectIndex];
-    const serverProjectId = p && this.projectIdByKey.get(p.key);
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const serverProjectId = this.projectIdByKey.get(projectKey);
+    const cuid = this.taskCuid(projectKey, taskId);
+    const fromColumn = p.tasks.find((t) => t.id === taskId)?.c;
     // beforeTaskId is "whatever card should end up right after this drop"
     // (dragcontroller.ts reads it off the drop target's next sibling), but
     // the server's afterTaskId means the opposite - "place right after
@@ -911,41 +963,54 @@ class ServerStore {
     // end", which the server spells by omitting afterTaskId - undefined,
     // not null (null means "at the top").
     let afterCuid: string | null | undefined;
-    if (!p || beforeTaskId == null) {
+    if (beforeTaskId == null) {
       afterCuid = undefined;
     } else {
       const columnTasks = p.tasks.filter((t) => t.c === toColumn && t.id !== taskId);
       const idx = columnTasks.findIndex((t) => t.id === beforeTaskId);
       const anchor = idx > 0 ? columnTasks[idx - 1] : null;
-      afterCuid = anchor ? this.taskCuid(p.key, anchor.id) ?? null : null;
+      afterCuid = anchor ? this.taskCuid(projectKey, anchor.id) ?? null : null;
     }
+    // The task right after this one, before the drag - undoing puts it
+    // back in the same spot it started in, not wherever "the top" is.
+    const fromColumnTasks = p.tasks.filter((t) => t.c === fromColumn);
+    const myIndexInFromColumn = fromColumnTasks.findIndex((t) => t.id === taskId);
+    const originalNextId =
+      myIndexInFromColumn >= 0 && myIndexInFromColumn + 1 < fromColumnTasks.length
+        ? fromColumnTasks[myIndexInFromColumn + 1].id
+        : null;
     void this.withRollback(
       (d) => {
-        const proj = d.projects[projectIndex];
+        const proj = d.projects.find((pr) => pr.key === projectKey);
         const task = proj?.tasks.find((t) => t.id === taskId);
         if (!proj || !task) return;
-        this.applyColumnChange(d, proj, task, toColumn);
-        proj.tasks = proj.tasks.filter((t) => t.id !== taskId);
-        const at = beforeTaskId != null ? proj.tasks.findIndex((t) => t.id === beforeTaskId) : -1;
-        if (at < 0) proj.tasks.push(task);
-        else proj.tasks.splice(at, 0, task);
+        this.spliceTaskIntoColumn(d, proj, task, toColumn, beforeTaskId);
       },
       async () => {
         if (!serverProjectId || !cuid) return;
         const columnId = this.columnIdFor(serverProjectId, toColumn);
         if (!columnId) return;
         await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: afterCuid });
+      },
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        const task = proj?.tasks.find((t) => t.id === taskId);
+        if (!proj || !task || fromColumn == null) return;
+        this.spliceTaskIntoColumn(d, proj, task, fromColumn, originalNextId ?? null);
       }
     );
   }
 
   setTaskColumn(projectIndex: number, taskId: number, toColumn: Column) {
     const p = this.state.projects[projectIndex];
-    const serverProjectId = p && this.projectIdByKey.get(p.key);
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const serverProjectId = this.projectIdByKey.get(projectKey);
+    const cuid = this.taskCuid(projectKey, taskId);
+    const fromColumn = p.tasks.find((t) => t.id === taskId)?.c;
     void this.withRollback(
       (d) => {
-        const proj = d.projects[projectIndex];
+        const proj = d.projects.find((pr) => pr.key === projectKey);
         const task = proj?.tasks.find((t) => t.id === taskId);
         if (!proj || !task) return;
         this.applyColumnChange(d, proj, task, toColumn);
@@ -955,24 +1020,37 @@ class ServerStore {
         const columnId = this.columnIdFor(serverProjectId, toColumn);
         if (!columnId) return;
         await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: null });
+      },
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        const task = proj?.tasks.find((t) => t.id === taskId);
+        if (!proj || !task || fromColumn == null) return;
+        this.applyColumnChange(d, proj, task, fromColumn);
       }
     );
   }
 
   toggleChecklistItem(projectIndex: number, taskId: number, itemIndex: number) {
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
     const itemId = cuid && this.checklistItemIds.get(cuid)?.[itemIndex];
-    const nextDone = !p?.tasks.find((t) => t.id === taskId)?.ck[itemIndex]?.[1];
+    const nextDone = !p.tasks.find((t) => t.id === taskId)?.ck[itemIndex]?.[1];
     void this.withRollback(
       (d) => {
-        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
         const item = task?.ck[itemIndex];
         if (item) item[1] = !item[1];
       },
       async () => {
         if (!cuid || !itemId) return;
         await taskAPI.setChecklistItemDone(cuid, itemId, nextDone);
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        const item = task?.ck[itemIndex];
+        if (item) item[1] = !item[1];
       }
     );
   }
@@ -1019,43 +1097,71 @@ class ServerStore {
     const trimmed = text.trim();
     if (!trimmed) return;
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
-    this.update((d) => {
-      const proj = d.projects[projectIndex];
-      const task = proj?.tasks.find((t) => t.id === taskId);
-      if (!proj || !task) return;
-      task.cm.push(['DU', trimmed]);
-      this.logActivity(proj, 'DU', 'commented on', taskId);
-    });
-    if (cuid) void taskAPI.addComment(cuid, trimmed).catch((err: unknown) => say(apiErrorMessage(err)));
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
+    // Comments are only ever appended, by this or by onCommentAdded - so
+    // the index this push lands on is stable even if someone else's
+    // comment is appended after it while the request is in flight.
+    const myIndex = p.tasks.find((t) => t.id === taskId)?.cm.length ?? 0;
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        const task = proj?.tasks.find((t) => t.id === taskId);
+        if (!proj || !task) return;
+        task.cm.push(['DU', trimmed]);
+        this.logActivity(proj, 'DU', 'commented on', taskId);
+      },
+      async () => {
+        if (cuid) await taskAPI.addComment(cuid, trimmed);
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        if (task?.cm[myIndex]?.[1] === trimmed) task.cm.splice(myIndex, 1);
+      }
+    );
   }
 
   updateTaskTitle(projectIndex: number, taskId: number, title: string) {
     const trimmed = title.trim();
     if (!trimmed) return;
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
+    const previous = p.tasks.find((t) => t.id === taskId)?.t;
     void this.withRollback(
       (d) => {
-        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
         if (task) task.t = trimmed;
       },
       async () => {
         if (cuid) await taskAPI.updateTask(cuid, { title: trimmed });
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        if (task && previous !== undefined) task.t = previous;
       }
     );
   }
 
   updateTaskDescription(projectIndex: number, taskId: number, description: string) {
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
+    const previous = p.tasks.find((t) => t.id === taskId)?.n;
     void this.withRollback(
       (d) => {
-        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
         if (task) task.n = description;
       },
       async () => {
         if (cuid) await taskAPI.updateTask(cuid, { description });
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        if (task && previous !== undefined) task.n = previous;
       }
     );
   }
@@ -1072,11 +1178,14 @@ class ServerStore {
 
   updateTaskAssignee(projectIndex: number, taskId: number, who: PersonKey) {
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
     const userId = this.userIdFor(who);
+    const previous = p.tasks.find((t) => t.id === taskId)?.w;
     void this.withRollback(
       (d) => {
-        const proj = d.projects[projectIndex];
+        const proj = d.projects.find((pr) => pr.key === projectKey);
         const task = proj?.tasks.find((t) => t.id === taskId);
         if (!proj || !task) return;
         task.w = who;
@@ -1084,59 +1193,88 @@ class ServerStore {
       },
       async () => {
         if (cuid) await taskAPI.updateTask(cuid, { assigneeId: userId ?? null });
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        if (task && previous !== undefined) task.w = previous;
       }
     );
   }
 
   updateTaskDue(projectIndex: number, taskId: number, due: string | null) {
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
+    const previous = p.tasks.find((t) => t.id === taskId)?.due;
     void this.withRollback(
       (d) => {
-        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
         if (task) task.due = due;
       },
       async () => {
         if (cuid) await taskAPI.updateTask(cuid, { dueDate: due });
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        if (task && previous !== undefined) task.due = previous;
       }
     );
   }
 
   updateTaskPriority(projectIndex: number, taskId: number, priority: Priority) {
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
+    const previous = p.tasks.find((t) => t.id === taskId)?.p;
     void this.withRollback(
       (d) => {
-        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
         if (task) task.p = priority;
       },
       async () => {
         if (cuid) await taskAPI.updateTask(cuid, { priority: PRIORITY_TO_SERVER[priority] });
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        if (task && previous !== undefined) task.p = previous;
       }
     );
   }
 
   updateTaskEstimate(projectIndex: number, taskId: number, estimate: string) {
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
     const minutes = parseEstimateMinutes(estimate);
+    const previous = p.tasks.find((t) => t.id === taskId)?.e;
     void this.withRollback(
       (d) => {
-        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
         if (task) task.e = estimate;
       },
       async () => {
         if (cuid) await taskAPI.updateTask(cuid, { estimatedMinutes: minutes ?? null });
+      },
+      (d) => {
+        const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
+        if (task && previous !== undefined) task.e = previous;
       }
     );
   }
 
   deleteTask(projectIndex: number, taskId: number) {
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
+    const removedIndex = p.tasks.findIndex((t) => t.id === taskId);
+    const removedTask = p.tasks[removedIndex];
     void this.withRollback(
       (d) => {
-        const proj = d.projects[projectIndex];
+        const proj = d.projects.find((pr) => pr.key === projectKey);
         if (!proj) return;
         if (d.focus.projectKey === proj.key && d.focus.taskId === taskId) {
           d.focus = { projectKey: null, taskId: null, seconds: 0, running: false };
@@ -1145,6 +1283,12 @@ class ServerStore {
       },
       async () => {
         if (cuid) await taskAPI.deleteTask(cuid);
+      },
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        if (!proj || !removedTask || proj.tasks.some((t) => t.id === taskId)) return;
+        const at = Math.min(removedIndex, proj.tasks.length);
+        proj.tasks.splice(at, 0, removedTask);
       }
     );
   }
@@ -1256,20 +1400,28 @@ class ServerStore {
   saveNote(note: Partial<Note> & { id?: string }) {
     if (note.id) {
       const id = note.id;
-      this.update((d) => {
-        const existing = d.notes.find((n) => n.id === id);
-        if (existing) Object.assign(existing, note);
-      });
-      void notesAPI
-        .updateNote(id, {
-          title: note.t,
-          content: note.b,
-          tags: note.g != null ? [note.g].filter(Boolean) : undefined,
-          isPinned: note.pinned,
-          color: note.c != null ? NOTE_COLOR_HEX(note.c) : undefined,
-          isPrivate: note.pv,
-        })
-        .catch((err: unknown) => say(apiErrorMessage(err)));
+      const previous = this.state.notes.find((n) => n.id === id);
+      const previousFields = previous ? { ...previous } : undefined;
+      void this.withRollback(
+        (d) => {
+          const existing = d.notes.find((n) => n.id === id);
+          if (existing) Object.assign(existing, note);
+        },
+        async () => {
+          await notesAPI.updateNote(id, {
+            title: note.t,
+            content: note.b,
+            tags: note.g != null ? [note.g].filter(Boolean) : undefined,
+            isPinned: note.pinned,
+            color: note.c != null ? NOTE_COLOR_HEX(note.c) : undefined,
+            isPrivate: note.pv,
+          });
+        },
+        (d) => {
+          const existing = d.notes.find((n) => n.id === id);
+          if (existing && previousFields) Object.assign(existing, previousFields);
+        }
+      );
       return;
     }
     const created: Note = {
@@ -1305,19 +1457,37 @@ class ServerStore {
   }
 
   deleteNote(id: string) {
-    this.update((d) => {
-      d.notes = d.notes.filter((n) => n.id !== id);
-    });
-    void notesAPI.deleteNote(id).catch((err) => say(apiErrorMessage(err)));
+    const removedIndex = this.state.notes.findIndex((n) => n.id === id);
+    const removedNote = this.state.notes[removedIndex];
+    void this.withRollback(
+      (d) => {
+        d.notes = d.notes.filter((n) => n.id !== id);
+      },
+      async () => {
+        await notesAPI.deleteNote(id);
+      },
+      (d) => {
+        if (!removedNote || d.notes.some((n) => n.id === id)) return;
+        d.notes.splice(Math.min(removedIndex, d.notes.length), 0, removedNote);
+      }
+    );
   }
 
   togglePinNote(id: string) {
     const next = !this.state.notes.find((n) => n.id === id)?.pinned;
-    this.update((d) => {
-      const n = d.notes.find((n) => n.id === id);
-      if (n) n.pinned = !n.pinned;
-    });
-    void notesAPI.updateNote(id, { isPinned: next }).catch((err) => say(apiErrorMessage(err)));
+    void this.withRollback(
+      (d) => {
+        const n = d.notes.find((n) => n.id === id);
+        if (n) n.pinned = !n.pinned;
+      },
+      async () => {
+        await notesAPI.updateNote(id, { isPinned: next });
+      },
+      (d) => {
+        const n = d.notes.find((n) => n.id === id);
+        if (n) n.pinned = !n.pinned;
+      }
+    );
   }
 
   // ---- notifications ----
@@ -1379,26 +1549,36 @@ class ServerStore {
   // ---- team ----
   setRole(projectIndex: number, person: PersonKey, role: Role) {
     const p = this.state.projects[projectIndex];
-    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    if (!p) return;
+    const projectKey = p.key;
+    const serverProjectId = this.projectIdByKey.get(projectKey);
     const userId = this.userIdFor(person);
+    const previousRole = p.roles[person];
     void this.withRollback(
       (d) => {
-        const proj = d.projects[projectIndex];
+        const proj = d.projects.find((pr) => pr.key === projectKey);
         if (proj) proj.roles[person] = role;
       },
       async () => {
         if (serverProjectId && userId) await teamAPI.setMemberRole(serverProjectId, userId, ROLE_TO_SERVER[role]);
+      },
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        if (proj && previousRole) proj.roles[person] = previousRole;
       }
     );
   }
 
   removePerson(projectIndex: number, person: PersonKey) {
     const p = this.state.projects[projectIndex];
-    const serverProjectId = p && this.projectIdByKey.get(p.key);
+    if (!p) return;
+    const projectKey = p.key;
+    const serverProjectId = this.projectIdByKey.get(projectKey);
     const userId = this.userIdFor(person);
+    const reassignedTaskIds = p.tasks.filter((t) => t.w === person).map((t) => t.id);
     void this.withRollback(
       (d) => {
-        const proj = d.projects[projectIndex];
+        const proj = d.projects.find((pr) => pr.key === projectKey);
         if (!proj) return;
         proj.who = proj.who.filter((w) => w !== person);
         proj.tasks.forEach((t) => {
@@ -1407,6 +1587,14 @@ class ServerStore {
       },
       async () => {
         if (serverProjectId && userId) await teamAPI.removeMember(serverProjectId, userId);
+      },
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        if (!proj) return;
+        if (!proj.who.includes(person)) proj.who.push(person);
+        proj.tasks.forEach((t) => {
+          if (reassignedTaskIds.includes(t.id) && t.w === 'DU') t.w = person;
+        });
       }
     );
   }
@@ -1443,26 +1631,51 @@ class ServerStore {
 
   cancelInvite(projectIndex: number, email: string) {
     const p = this.state.projects[projectIndex];
-    const serverProjectId = p && this.projectIdByKey.get(p.key);
-    const invitationId = p && this.invitationIds.get(p.key)?.get(email);
-    this.update((d) => {
-      const proj = d.projects[projectIndex];
-      if (proj) proj.invites = proj.invites.filter((inv) => inv[0] !== email);
-    });
-    if (serverProjectId && invitationId) void teamAPI.cancelInvitation(serverProjectId, invitationId).catch((err) => say(apiErrorMessage(err)));
+    if (!p) return;
+    const projectKey = p.key;
+    const serverProjectId = this.projectIdByKey.get(projectKey);
+    const invitationId = this.invitationIds.get(projectKey)?.get(email);
+    const removedInvite = p.invites.find((inv) => inv[0] === email);
+    void this.withRollback(
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        if (proj) proj.invites = proj.invites.filter((inv) => inv[0] !== email);
+      },
+      async () => {
+        if (serverProjectId && invitationId) await teamAPI.cancelInvitation(serverProjectId, invitationId);
+      },
+      (d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        if (proj && removedInvite && !proj.invites.some((inv) => inv[0] === email)) proj.invites.push(removedInvite);
+      }
+    );
   }
 
   // ---- settings / profile ----
   saveProfile(patch: Partial<DemoState['me']>) {
-    this.update((d) => {
-      Object.assign(d.me, patch);
-      const initials = ((d.me.first[0] || '') + (d.me.last[0] || '')).toUpperCase();
-      d.me.initials = initials || d.me.initials;
-      d.people.DU = { name: `${d.me.first} ${d.me.last}`.trim(), color: d.me.color };
-    });
-    void userAPI
-      .updateProfile({ firstName: patch.first, lastName: patch.last, username: patch.username, email: patch.email, avatarColor: patch.color })
-      .catch((err) => say(apiErrorMessage(err)));
+    const previous = { ...this.state.me };
+    const previousPersonDU = this.state.people.DU;
+    void this.withRollback(
+      (d) => {
+        Object.assign(d.me, patch);
+        const initials = ((d.me.first[0] || '') + (d.me.last[0] || '')).toUpperCase();
+        d.me.initials = initials || d.me.initials;
+        d.people.DU = { name: `${d.me.first} ${d.me.last}`.trim(), color: d.me.color };
+      },
+      async () => {
+        await userAPI.updateProfile({
+          firstName: patch.first,
+          lastName: patch.last,
+          username: patch.username,
+          email: patch.email,
+          avatarColor: patch.color,
+        });
+      },
+      (d) => {
+        d.me = previous;
+        d.people.DU = previousPersonDU;
+      }
+    );
   }
 
   setDeskTheme(theme: DemoState['settings']['deskTheme']) {

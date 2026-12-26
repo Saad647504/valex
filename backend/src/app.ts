@@ -5,8 +5,10 @@ import morgan from 'morgan';
 import type { Server as SocketIOServer } from 'socket.io';
 import type { AppEnv } from '@/config/env';
 import { errorHandler } from '@/lib/errors';
+import { aiRoutes } from '@/routes/ai.routes';
 import { analyticsRoutes } from '@/routes/analytics.routes';
 import { authRoutes } from '@/routes/auth.routes';
+import { githubRoutes } from '@/routes/github.routes';
 import { focusRoutes } from '@/routes/focus.routes';
 import { notesRoutes } from '@/routes/notes.routes';
 import { notificationsRoutes } from '@/routes/notifications.routes';
@@ -37,6 +39,8 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   app.use('/api/team', teamRoutes(env, io));
   app.use('/api/notifications', notificationsRoutes(env));
   app.use('/api/search', searchRoutes(env));
+  app.use('/api/ai', aiRoutes(env));
+  app.use('/api/github', githubRoutes());
 
   // Must be the last app.use() - only routes registered before this one
   // can have their errors reach it. The old server registered its

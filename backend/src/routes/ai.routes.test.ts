@@ -1,0 +1,70 @@
+import { afterAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import { createApp } from '@/app';
+import { loadEnv } from '@/config/env';
+import { hashPassword, signToken } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
+
+const env = loadEnv();
+const app = createApp(env);
+
+async function makeUser(label: string, extra: Partial<{ isDemo: boolean; aiRequestCount: number }> = {}) {
+  const user = await prisma.user.create({
+    data: {
+      email: `vitest-ai-${label}-${Date.now()}@example.com`,
+      username: `vitest_ai_${label}_${Date.now()}`,
+      firstName: label,
+      lastName: 'Tester',
+      password: await hashPassword('irrelevant-password-1'),
+      ...extra,
+    },
+  });
+  return { user, token: signToken({ userId: user.id }, env) };
+}
+
+const testUserIds: string[] = [];
+
+afterAll(async () => {
+  await prisma.project.deleteMany({ where: { ownerId: { in: testUserIds } } });
+  await prisma.user.deleteMany({ where: { id: { in: testUserIds } } });
+  await prisma.$disconnect();
+});
+
+describe('ai routes', () => {
+  it('insights never calls OpenAI and works with no API key configured', async () => {
+    const user = await makeUser('insights');
+    testUserIds.push(user.user.id);
+    const res = await request(app).get('/api/ai/insights').set('Authorization', `Bearer ${user.token}`);
+    expect(res.status).toBe(200);
+    expect(Array.isArray(res.body.insights)).toBe(true);
+  });
+
+  it('degrades gracefully to 503 instead of a crash when AI is unavailable (no OPENAI_API_KEY in this env)', async () => {
+    const user = await makeUser('chat');
+    testUserIds.push(user.user.id);
+    const res = await request(app).post('/api/ai/chat').set('Authorization', `Bearer ${user.token}`).send({ message: 'hello' });
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('AI_UNAVAILABLE');
+  });
+
+  it('a demo account is cut off after its lifetime cap of 5 requests', async () => {
+    const user = await makeUser('demo', { isDemo: true, aiRequestCount: 5 });
+    testUserIds.push(user.user.id);
+    const res = await request(app).post('/api/ai/analyze-task').set('Authorization', `Bearer ${user.token}`).send({ title: 'Do something' });
+    expect(res.status).toBe(429);
+  });
+
+  it('suggest-tasks with an inaccessible projectId still degrades cleanly (no crash from the unscoped read it used to do)', async () => {
+    const stranger = await makeUser('suggestStranger');
+    const owner = await makeUser('suggestOwner');
+    testUserIds.push(stranger.user.id, owner.user.id);
+    const project = await prisma.project.create({ data: { name: 'Secret Roadmap Name', key: 'AI1', ownerId: owner.user.id } });
+
+    const res = await request(app)
+      .post('/api/ai/suggest-tasks')
+      .set('Authorization', `Bearer ${stranger.token}`)
+      .send({ projectId: project.id });
+    expect(res.status).toBe(200);
+    expect(res.body.aiUnavailable).toBe(true);
+  });
+});

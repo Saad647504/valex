@@ -228,6 +228,11 @@ class ServerStore {
   }
 
   private async loadAll(): Promise<void> {
+    // Reused for reconnect catch-up (BUILD.md point 5) and after accepting
+    // an invite by notification/link, not just the very first load - so
+    // whichever project was open stays open, rather than jumping back to
+    // the first one every time.
+    const previousActiveKey = this.state.projects[this.state.activeProjectIndex]?.key;
     try {
       const me = await userAPI.getCurrentUser();
       this.meUserId = me.id;
@@ -355,7 +360,7 @@ class ServerStore {
           initials: ((first[0] || '') + (last[0] || '')).toUpperCase() || 'ME',
         },
         projects,
-        activeProjectIndex: 0,
+        activeProjectIndex: Math.max(0, projects.findIndex((p) => p.key === previousActiveKey)),
         notes,
         notifications,
         focus,
@@ -382,10 +387,22 @@ class ServerStore {
     const socket = io(wsUrl || '', { auth: { token } });
     this.socket = socket;
 
+    // BUILD.md point 5: reconnect catches up, and "Connected" is only
+    // ever shown once that's actually true - never a static badge that
+    // claims it regardless of the real socket state.
+    let wasDisconnected = false;
     const rejoin = () => {
       this.projectIdByKey.forEach((serverId) => socket.emit('join-project', serverId));
+      if (wasDisconnected) {
+        wasDisconnected = false;
+        void this.loadAll().then(() => say('Connected'));
+      }
     };
     socket.on('connect', rejoin);
+    socket.on('disconnect', () => {
+      wasDisconnected = true;
+      say('Reconnecting…');
+    });
 
     socket.on('task-created', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
     socket.on('task-updated', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));

@@ -298,12 +298,15 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
     requireProjectRole('ADMIN'),
     asyncRoute(async (req, res) => {
       const { projectId, userId } = req.params;
-      const removerId = asAuthed(req).user.id;
       const targetRole = await getProjectRole(userId, projectId);
       if (targetRole === 'OWNER') throw new BadRequestError('Cannot remove project owner.');
 
+      // BUILD.md: open tasks go to the project owner, regardless of who
+      // actually did the removing - same destination as leaving on
+      // one's own.
+      const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
       await prisma.$transaction(async (tx) => {
-        await reassignOpenTasks(tx, projectId, userId, removerId);
+        await reassignOpenTasks(tx, projectId, userId, project.ownerId);
         await tx.projectMember.deleteMany({ where: { projectId, userId } });
       });
       // Taken out of the live project room at once, not just denied the

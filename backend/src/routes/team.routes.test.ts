@@ -220,10 +220,11 @@ describe('team routes', () => {
     expect(ownerEntry.role).toBe('OWNER');
   });
 
-  it('removing a member reassigns their still-open tasks to whoever removed them, but leaves finished ones alone', async () => {
+  it('removing a member reassigns their still-open tasks to the project owner - not to whoever did the removing - and leaves finished ones alone', async () => {
     const owner = await makeUser('ownerReassign');
+    const admin = await makeUser('adminReassign');
     const member = await makeUser('memberReassign');
-    testUserIds.push(owner.user.id, member.user.id);
+    testUserIds.push(owner.user.id, admin.user.id, member.user.id);
     const project = await prisma.project.create({
       data: {
         name: 'Reassign Project',
@@ -233,6 +234,7 @@ describe('team routes', () => {
       },
       include: { columns: true },
     });
+    await prisma.projectMember.create({ data: { userId: admin.user.id, projectId: project.id, role: 'ADMIN' } });
     await prisma.projectMember.create({ data: { userId: member.user.id, projectId: project.id, role: 'MEMBER' } });
     const todo = project.columns.find((c) => c.name === 'To Do')!;
     const done = project.columns.find((c) => c.name === 'Done')!;
@@ -246,9 +248,11 @@ describe('team routes', () => {
       .set('Authorization', `Bearer ${owner.token}`)
       .send({ title: 'Already done', projectId: project.id, columnId: done.id, assigneeId: member.user.id });
 
+    // An Admin, not the owner, does the removing - BUILD.md: open tasks
+    // go to the owner regardless of who actually removed the member.
     await request(app)
       .delete(`/api/team/projects/${project.id}/members/${member.user.id}`)
-      .set('Authorization', `Bearer ${owner.token}`);
+      .set('Authorization', `Bearer ${admin.token}`);
 
     const openAfter = await prisma.task.findUniqueOrThrow({ where: { id: openTask.body.task.id } });
     expect(openAfter.assigneeId).toBe(owner.user.id);

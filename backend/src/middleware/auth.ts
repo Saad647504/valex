@@ -1,26 +1,19 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
 import type { AppEnv } from '@/config/env';
-import { verifyToken } from '@/lib/auth';
 import { UnauthorizedError } from '@/lib/errors';
-import { prisma } from '@/lib/prisma';
+import { authenticateToken, SessionInvalidError, type AuthUser } from '@/lib/session';
 
-export interface AuthUser {
-  id: string;
-  email: string;
-  username: string;
-  role: string;
-}
+export type { AuthUser };
 
 export interface AuthedRequest extends Request {
   user: AuthUser;
 }
 
 /**
- * Verifies the bearer token and loads the user it names. Rejects if the
- * token is missing, invalid, expired, names a deleted/deactivated user, or
- * was issued before that user's last password change - a password change
- * ends every session issued before it, even though the token itself is a
- * stateless JWT with nothing server-side to revoke.
+ * Verifies the bearer token via the same check sockets use (lib/session.ts)
+ * - missing/invalid/expired, a deleted/deactivated user, or a token issued
+ * before that user's last password change are all rejected the same way
+ * on both transports.
  */
 export function requireAuth(env: Pick<AppEnv, 'jwtSecret'>): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
@@ -32,39 +25,17 @@ export function requireAuth(env: Pick<AppEnv, 'jwtSecret'>): RequestHandler {
         return;
       }
 
-      let payload;
       try {
-        payload = verifyToken(token, env);
-      } catch {
-        next(new UnauthorizedError('Invalid or expired session.'));
-        return;
+        const { user } = await authenticateToken(token, env);
+        (req as AuthedRequest).user = user;
+        next();
+      } catch (err) {
+        if (err instanceof SessionInvalidError) {
+          next(new UnauthorizedError(err.message));
+          return;
+        }
+        next(err);
       }
-
-      const user = await prisma.user.findUnique({ where: { id: payload.userId } });
-      if (!user || !user.isActive) {
-        next(new UnauthorizedError('Invalid or expired session.'));
-        return;
-      }
-
-      // jwt.sign() floors iat to whole seconds, so comparing it against a
-      // millisecond-precision passwordChangedAt would flag a token as stale
-      // whenever the two happen within the same second (e.g. register and
-      // its first /me call) even though nothing changed after it was
-      // issued. Floor passwordChangedAt the same way before comparing.
-      const issuedAt = typeof payload.iat === 'number' ? payload.iat : 0;
-      const changedAt = Math.floor(user.passwordChangedAt.getTime() / 1000);
-      if (changedAt > issuedAt) {
-        next(new UnauthorizedError('Your password changed - log in again.'));
-        return;
-      }
-
-      (req as AuthedRequest).user = {
-        id: user.id,
-        email: user.email,
-        username: user.username,
-        role: user.role,
-      };
-      next();
     })().catch(next);
   };
 }

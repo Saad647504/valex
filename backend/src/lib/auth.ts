@@ -12,6 +12,14 @@ export function verifyPassword(plain: string, hash: string): Promise<boolean> {
   return bcrypt.compare(plain, hash);
 }
 
+/**
+ * Not a real credential - a fixed hash to compare against when no user
+ * was found, so login takes the same time whether or not the email has
+ * an account. Computed once at module load (bcrypt.hashSync is the slow
+ * part); comparing against it still costs a real bcrypt.compare.
+ */
+export const DUMMY_PASSWORD_HASH = bcrypt.hashSync('no-such-account-timing-safety-placeholder', BCRYPT_ROUNDS);
+
 export interface JwtPayload {
   userId: string;
   iat?: number;

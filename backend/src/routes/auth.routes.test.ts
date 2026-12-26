@@ -65,6 +65,22 @@ describe('POST /api/auth/login', () => {
     expect(wrongPassword.body.error).toBe(unknownEmail.body.error);
   });
 
+  it('still runs a real password comparison when the email does not exist, instead of short-circuiting instantly', async () => {
+    const start = Date.now();
+    const res = await request(app)
+      .post('/api/auth/login')
+      .set('X-Forwarded-For', '203.0.113.201')
+      .send({ email: 'nobody-timing-vitest@example.com', password: 'whatever123' });
+    const elapsedMs = Date.now() - start;
+
+    expect(res.status).toBe(401);
+    // A real bcrypt compare at this app's cost factor takes on the order
+    // of 100ms on typical hardware; an early return before ever reaching
+    // verifyPassword() would come back in a few ms, revealing through
+    // timing alone that the email has no account.
+    expect(elapsedMs).toBeGreaterThan(30);
+  });
+
   it('throttles repeated attempts instead of allowing unlimited guesses', async () => {
     const attempts = Array.from({ length: 15 }, () =>
       request(app).post('/api/auth/login').send({ email: testEmail, password: 'wrong-guess' })

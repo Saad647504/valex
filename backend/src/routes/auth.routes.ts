@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
-import { hashPassword, signToken, verifyPassword } from '@/lib/auth';
+import { DUMMY_PASSWORD_HASH, hashPassword, signToken, verifyPassword } from '@/lib/auth';
 import { asyncRoute, ConflictError, UnauthorizedError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
 import { strictObject } from '@/lib/validation';
@@ -79,7 +79,11 @@ export function authRoutes(env: AppEnv): Router {
       const user = await prisma.user.findUnique({ where: { email } });
       // Same response whether the email doesn't exist or the password is
       // wrong - telling them apart would confirm which emails have accounts.
-      if (!user || !user.isActive || !(await verifyPassword(password, user.password))) {
+      // Comparing against a dummy hash when there's no user keeps the two
+      // cases taking the same time too - a bare `!user ||` short-circuit
+      // would skip bcrypt entirely and answer measurably faster.
+      const passwordMatches = await verifyPassword(password, user?.password ?? DUMMY_PASSWORD_HASH);
+      if (!user || !user.isActive || !passwordMatches) {
         throw new UnauthorizedError('Invalid email or password.');
       }
 

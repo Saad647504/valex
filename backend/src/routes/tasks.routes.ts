@@ -15,7 +15,7 @@ import { resolveTaskStatusChange } from '@/lib/taskStatus';
 import { isoDateString, strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { validateBody } from '@/middleware/validate';
-import { emitToProject } from '@/realtime/socket';
+import { emitToProject, emitToUser } from '@/realtime/socket';
 
 const ASSIGNEE_SELECT = { id: true, firstName: true, lastName: true, email: true, avatar: true } as const;
 
@@ -366,7 +366,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
 
       if (task.assigneeId) {
         try {
-          await prisma.notification.create({
+          const notification = await prisma.notification.create({
             data: {
               userId: task.assigneeId,
               type: 'TASK_ASSIGNED',
@@ -375,6 +375,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
               data: { taskId: task.id },
             },
           });
+          emitToUser(io, task.assigneeId, 'notification-created', { notification });
         } catch (notifyError) {
           console.error('Failed to create auto-assign notification:', notifyError);
         }
@@ -424,10 +425,21 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       await requireTaskEditRole(userId, task.projectId);
       const body = req.body as z.infer<typeof createCommentSchema>;
 
-      const comment = await prisma.comment.create({
-        data: { content: body.content, taskId: task.id, authorId: userId },
-        include: { author: { select: ASSIGNEE_SELECT } },
+      const comment = await prisma.$transaction(async (tx) => {
+        const created = await tx.comment.create({
+          data: { content: body.content, taskId: task.id, authorId: userId },
+          include: { author: { select: ASSIGNEE_SELECT } },
+        });
+        await recordActivity(tx, {
+          projectId: task.projectId,
+          actorId: userId,
+          type: 'COMMENT_ADDED',
+          description: `commented on "${task.title}"`,
+          taskId: task.id,
+        });
+        return created;
       });
+      emitToProject(io, task.projectId, 'comment-added', { taskId: task.id, comment });
       res.status(201).json({ comment, message: 'Comment added' });
     })
   );
@@ -458,6 +470,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const item = await prisma.checklistItem.create({
         data: { text: body.text, taskId: task.id, position: (last?.position ?? 0) + 1 },
       });
+      emitToProject(io, task.projectId, 'checklist-item-added', { taskId: task.id, item });
       res.status(201).json({ item, message: 'Checklist item added' });
     })
   );
@@ -483,6 +496,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         where: { id: existing.id },
         data: { completed: body.completed },
       });
+      emitToProject(io, task.projectId, 'checklist-item-updated', { taskId: task.id, item });
       res.json({ item, message: 'Checklist item updated' });
     })
   );
@@ -495,6 +509,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       await requireTaskEditRole(userId, task.projectId);
       const existing = await loadChecklistItem(task.id, req.params.itemId);
       await prisma.checklistItem.delete({ where: { id: existing.id } });
+      emitToProject(io, task.projectId, 'checklist-item-deleted', { taskId: task.id, itemId: existing.id });
       res.json({ message: 'Checklist item deleted' });
     })
   );

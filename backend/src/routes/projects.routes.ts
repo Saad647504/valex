@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { createTrackedRouter } from '@/lib/routeRegistry';
+import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import { asyncRoute, ConflictError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
@@ -8,6 +9,7 @@ import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { requireProjectRole } from '@/middleware/projectRole';
 import { validateBody } from '@/middleware/validate';
+import { emitToProject } from '@/realtime/socket';
 import type { AppEnv } from '@/config/env';
 
 const createProjectSchema = strictObject({
@@ -57,7 +59,7 @@ function withNestedTaskLabels<T extends { key: string; columns: { tasks: { numbe
   };
 }
 
-export function projectsRoutes(env: AppEnv): Router {
+export function projectsRoutes(env: AppEnv, io?: SocketIOServer): Router {
   const router = createTrackedRouter('/api/projects');
   router.use(requireAuth(env));
 
@@ -147,7 +149,9 @@ export function projectsRoutes(env: AppEnv): Router {
         },
         include: DEEP_INCLUDE,
       });
-      res.json({ project: withNestedTaskLabels(project), message: 'Project updated successfully' });
+      const labeled = withNestedTaskLabels(project);
+      emitToProject(io, projectId, 'project-updated', { project: labeled });
+      res.json({ project: labeled, message: 'Project updated successfully' });
     })
   );
 

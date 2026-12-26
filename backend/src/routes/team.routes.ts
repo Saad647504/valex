@@ -13,7 +13,7 @@ import { asAuthed, requireAuth } from '@/middleware/auth';
 import { asProjectScoped, requireProjectRole } from '@/middleware/projectRole';
 import { inviteLimiter } from '@/middleware/rateLimit';
 import { validateBody } from '@/middleware/validate';
-import { kickFromProject } from '@/realtime/socket';
+import { emitToProject, emitToUser, kickFromProject } from '@/realtime/socket';
 
 const SAFE_USER_SELECT = {
   id: true,
@@ -59,15 +59,22 @@ async function reassignOpenTasks(
 }
 
 /** Runs the shared accept logic once an invitation (loaded however the caller matched it) is confirmed pending and unexpired. */
-async function acceptInvitation(invitation: { id: string; projectId: string; role: ProjectRole }, userId: string) {
-  await prisma.$transaction(async (tx) => {
-    await tx.projectMember.upsert({
+async function acceptInvitation(
+  invitation: { id: string; projectId: string; role: ProjectRole },
+  userId: string,
+  io: SocketIOServer | undefined
+) {
+  const membership = await prisma.$transaction(async (tx) => {
+    const created = await tx.projectMember.upsert({
       where: { userId_projectId: { userId, projectId: invitation.projectId } },
       update: {},
       create: { userId, projectId: invitation.projectId, role: invitation.role },
+      include: { user: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
     });
     await tx.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'ACCEPTED', inviteeId: userId } });
+    return created;
   });
+  emitToProject(io, invitation.projectId, 'member-joined', { projectId: invitation.projectId, member: membership });
 }
 
 export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
@@ -109,7 +116,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         await prisma.projectInvitation.update({ where: { id: invitation.id }, data: { status: 'EXPIRED' } });
         throw new BadRequestError('This invitation has expired.');
       }
-      await acceptInvitation(invitation, userId);
+      await acceptInvitation(invitation, userId, io);
       res.json({ message: 'Invitation accepted' });
     })
   );
@@ -166,7 +173,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         throw new BadRequestError('This invitation has expired.');
       }
 
-      await acceptInvitation(invitation, userId);
+      await acceptInvitation(invitation, userId, io);
       res.json({ message: 'Invitation accepted' });
     })
   );
@@ -320,7 +327,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         throw new BadRequestError("You can't invite yourself.");
       }
 
-      await prisma.project.findUniqueOrThrow({ where: { id: body.projectId } });
+      const project = await prisma.project.findUniqueOrThrow({ where: { id: body.projectId }, select: { name: true } });
 
       // Every invite is pending until accepted, whether or not the email
       // already has an account - adding an existing user straight to the
@@ -345,7 +352,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       if (existingPending) throw new ConflictError('That email already has a pending invitation.');
 
       const token = crypto.randomBytes(32).toString('hex');
-      await prisma.projectInvitation.create({
+      const invitation = await prisma.projectInvitation.create({
         data: {
           email: body.email,
           role,
@@ -356,6 +363,21 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
           expiresAt: new Date(Date.now() + INVITE_EXPIRY_MS),
         },
       });
+
+      // Someone who already has an account also sees this in
+      // Notifications, live - never includes the token itself.
+      if (invitedUser) {
+        const notification = await prisma.notification.create({
+          data: {
+            userId: invitedUser.id,
+            type: 'TEAM_INVITE',
+            title: 'Project invitation',
+            message: `You've been invited to join "${project.name}"`,
+            data: { invitationId: invitation.id },
+          },
+        });
+        emitToUser(io, invitedUser.id, 'notification-created', { notification });
+      }
 
       res.status(201).json({ token, message: 'Invitation sent - they need to accept it to join.' });
     })
@@ -380,6 +402,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       // Taken out of the live project room at once, not just denied the
       // next time they'd try to join it.
       if (io) kickFromProject(io, projectId, userId);
+      emitToProject(io, projectId, 'member-removed', { projectId, userId });
       res.json({ message: 'Member removed successfully' });
     })
   );
@@ -398,6 +421,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         await tx.projectMember.deleteMany({ where: { projectId, userId } });
       });
       if (io) kickFromProject(io, projectId, userId);
+      emitToProject(io, projectId, 'member-removed', { projectId, userId });
       res.json({ message: 'You left the project' });
     })
   );
@@ -429,6 +453,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
         .catch(() => null);
       if (!membership) throw new NotFoundError('Membership not found.');
 
+      emitToProject(io, projectId, 'member-role-updated', { projectId, userId, role: body.role });
       res.json({ membership, message: 'Role updated successfully' });
     })
   );

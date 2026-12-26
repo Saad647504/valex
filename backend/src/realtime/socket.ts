@@ -13,6 +13,11 @@ export function projectRoom(projectId: string): string {
   return `project:${projectId}`;
 }
 
+/** Delivers to one person directly - notifications, which don't depend on which project room they happen to be in. */
+export function userRoom(userId: string): string {
+  return `user:${userId}`;
+}
+
 // setTimeout's delay is a 32-bit signed int internally - anything past
 // this overflows and fires almost immediately instead of waiting, which
 // a token with a lifetime past ~24.8 days (ours are shorter today, but
@@ -75,6 +80,7 @@ export function createSocketServer(
         // deactivated/deleted account can't connect a new socket either.
         const { user, payload } = await authenticateToken(token, env);
         (socket.data as SocketData).userId = user.id;
+        await socket.join(userRoom(user.id));
         next();
 
         // The connection itself never re-checks the token once open, so
@@ -150,4 +156,9 @@ export function disconnectUserSockets(io: SocketIOServer, userId: string): void 
 /** `io` is optional (see app.ts) - routes call this unconditionally and it's simply a no-op without a real socket server. */
 export function emitToProject(io: SocketIOServer | undefined, projectId: string, event: string, payload: unknown): void {
   io?.to(projectRoom(projectId)).emit(event, payload);
+}
+
+/** Same as emitToProject, but straight to one person - for notifications, which aren't about any one project room. */
+export function emitToUser(io: SocketIOServer | undefined, userId: string, event: string, payload: unknown): void {
+  io?.to(userRoom(userId)).emit(event, payload);
 }

@@ -35,7 +35,7 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   app.get('/health', (req, res) => res.json({ ok: true }));
 
   app.use('/api/auth', authRoutes(env));
-  app.use('/api/projects', projectsRoutes(env));
+  app.use('/api/projects', projectsRoutes(env, io));
   app.use('/api/tasks', tasksRoutes(env, io));
   app.use('/api/notes', notesRoutes(env));
   app.use('/api/sessions', focusRoutes(env));

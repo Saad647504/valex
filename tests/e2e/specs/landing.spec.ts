@@ -94,4 +94,47 @@ test.describe('Landing page', () => {
       expect(filterErrors(consoleErrors, [/Failed to fetch/i])).toEqual([]);
     });
   }
+
+  test('a dragged card in the "Move it here" demo keeps its own layout, not the Filter button\'s', async ({ page }) => {
+    // The dragged card used to get classList.add('fl') - also the Filter
+    // button's class (display:flex, height:44px, a funnel icon via
+    // :before) - so a plain `.fl` rule cascaded onto it mid-drag and it
+    // visually fell apart. It's `dragging` now; this proves the dragged
+    // clone never again picks up that unrelated layout, however it's
+    // named in the future.
+    await page.goto('/', { waitUntil: 'load' });
+    await page.getByText('Move it here.').scrollIntoViewIfNeeded();
+    await page.waitForTimeout(800);
+
+    // The card flies into place via a scroll-driven animation and is
+    // pointer-events:none mid-flight - nudge the scroll until it settles.
+    const card = page.locator('.dup[data-u="You"] .d.y').first();
+    for (let i = 0; i < 20; i++) {
+      const pointerEvents = await card.evaluate((el) => getComputedStyle(el).pointerEvents);
+      if (pointerEvents !== 'none') break;
+      await page.mouse.wheel(0, 200);
+      await page.waitForTimeout(200);
+    }
+    await expect(card).toBeVisible();
+    const box = await card.boundingBox();
+    if (!box) throw new Error('card has no bounding box');
+    const startX = box.x + box.width / 2;
+    const startY = box.y + box.height / 2;
+
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(startX, startY + 30, { steps: 5 });
+
+    const dragged = page.locator('#home > .d.dragging');
+    await expect(dragged).toHaveCount(1);
+    const style = await dragged.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { display: s.display, height: s.height, position: s.position };
+    });
+    expect(style.display).not.toBe('flex');
+    expect(style.height).not.toBe('44px');
+    expect(style.position).toBe('fixed');
+
+    await page.mouse.up();
+  });
 });

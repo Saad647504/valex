@@ -179,7 +179,12 @@ export function createLandJourney(root: HTMLElement, handlers: LandJourneyHandle
     if (!D.f) {
       if (Math.hypot(x, y) < 6) return;
       D.f = D.c.cloneNode(true) as HTMLElement;
-      D.f.classList.add('fl');
+      // Not 'fl' - that's also the Filter button's class (display:flex,
+      // height:44px, funnel icon via :before), and a plain class selector
+      // cascades onto anything sharing the name regardless of its other
+      // classes, so the dragged card used to inherit the Filter button's
+      // layout and fall apart mid-drag.
+      D.f.classList.add('dragging');
       Object.assign(D.f.style, { width: D.r.width + 'px', left: D.r.left + 'px', top: D.r.top + 'px' });
       home.append(D.f);
       D.c.classList.add('ghost');

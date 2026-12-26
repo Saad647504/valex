@@ -424,6 +424,52 @@ describe('tasks routes - permission levels', () => {
   });
 });
 
+describe('task dueDate and estimatedMinutes', () => {
+  it('accepts a dueDate at creation', async () => {
+    const owner = await makeUser('ownerCreateDueDate');
+    testUserIds.push(owner.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'DUE2');
+
+    const res = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Has a due date from the start', projectId: project.id, columnId: column.id, dueDate: '2027-01-15' });
+    expect(res.status).toBe(201);
+    expect(new Date(res.body.task.dueDate).toISOString().slice(0, 10)).toBe('2027-01-15');
+  });
+
+  it('refuses a dueDate that is not a real date at creation, same as on update', async () => {
+    const owner = await makeUser('ownerCreateBadDueDate');
+    testUserIds.push(owner.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'DUE3');
+
+    const res = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Bad due date', projectId: project.id, columnId: column.id, dueDate: 'not-a-real-date' });
+    expect(res.status).toBe(400);
+  });
+
+  it('lets estimatedMinutes be changed after the task already exists', async () => {
+    const owner = await makeUser('ownerEstimate');
+    testUserIds.push(owner.user.id);
+    const { project, column } = await makeProjectWithColumn(owner, 'EST1');
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Needs a re-estimate', projectId: project.id, columnId: column.id, estimatedMinutes: 30 });
+    expect(created.body.task.estimatedMinutes).toBe(30);
+
+    const updated = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ estimatedMinutes: 90 });
+    expect(updated.status).toBe(200);
+    expect(updated.body.task.estimatedMinutes).toBe(90);
+  });
+});
+
 describe('task comments', () => {
   it('a project member can add a comment and see it listed, oldest first', async () => {
     const owner = await makeUser('ownerComments');

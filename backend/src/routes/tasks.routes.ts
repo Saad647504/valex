@@ -32,6 +32,7 @@ const createTaskSchema = strictObject({
   assigneeId: z.string().min(1).optional(),
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
   estimatedMinutes: z.number().int().min(0).max(100000).optional(),
+  dueDate: isoDateString().nullable().optional(),
 });
 
 const updateTaskSchema = strictObject({
@@ -45,6 +46,7 @@ const updateTaskSchema = strictObject({
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
   assigneeId: z.string().optional(),
   dueDate: isoDateString().nullable().optional(),
+  estimatedMinutes: z.number().int().min(0).max(100000).nullable().optional(),
 });
 
 // afterTaskId: the task this one should land right after - omit to
@@ -155,6 +157,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
             assigneeId: body.assigneeId,
             creatorId: userId,
             estimatedMinutes: body.estimatedMinutes,
+            dueDate: body.dueDate ? new Date(body.dueDate) : undefined,
           },
           include: TASK_INCLUDE,
         });
@@ -213,6 +216,7 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
             // Empty string means "unassign" from the edit form's "Unassigned" option.
             assigneeId: body.assigneeId === undefined ? undefined : body.assigneeId || null,
             dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null,
+            estimatedMinutes: body.estimatedMinutes,
             completedAt,
           },
           include: TASK_INCLUDE,

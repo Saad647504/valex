@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import {
-  registerAccount,
+  sharedAccounts,
   contextSignedInAs,
   createProject,
   inviteByEmail,
@@ -25,17 +25,18 @@ const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 // free, with the exact production failure path, not a special test-only
 // branch.
 //
-// Only two accounts are registered for this whole file (reused across
-// tests, one fresh project per test) rather than one pair per scenario -
+// Accounts come from support/accounts.ts' shared pool (one fresh
+// project per test) rather than a pair registered per spec file -
 // POST /api/auth/register is capped at 10 per 15 minutes per IP
-// (backend/src/middleware/rateLimit.ts), which a dozen throwaway
-// sign-ups here would blow through on its own.
+// (backend/src/middleware/rateLimit.ts), which every spec in this
+// directory registering its own pair would blow through fast.
 let personA: TestAccount;
 let personB: TestAccount;
 
 test.beforeAll(async () => {
-  personA = await registerAccount('person-a');
-  personB = await registerAccount('person-b');
+  const pool = await sharedAccounts();
+  personA = pool.anna;
+  personB = pool.ben;
 });
 
 async function freshProject(owner: TestAccount, name: string) {

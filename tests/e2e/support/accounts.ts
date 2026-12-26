@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import type { Browser, BrowserContext } from '@playwright/test';
 import { trackUser } from './cleanup-tracker';
 
@@ -23,6 +25,41 @@ export async function registerAccount(label: string): Promise<TestAccount> {
   const data = await res.json();
   trackUser(data.user.id, email);
   return { email, password, token: data.token as string, userId: data.user.id as string };
+}
+
+const POOL_NAMES = ['anna', 'ben', 'clara', 'dev'] as const;
+type PoolName = (typeof POOL_NAMES)[number];
+const POOL_FILE = path.join(__dirname, '..', '.e2e-account-pool.json');
+
+/**
+ * A handful of accounts shared across every spec in this directory, not
+ * just one file's own beforeAll - POST /api/auth/register is capped at
+ * 10 per 15 minutes per IP (backend/src/middleware/rateLimit.ts, a real
+ * production control, left untouched), and registering a fresh pair per
+ * spec file burns through that fast once there are several files. Cached
+ * to disk so repeated local `playwright test` runs during development
+ * reuse the same accounts instead of registering new ones every time;
+ * one live check against whichever token is cached catches a wiped or
+ * freshly-migrated database and re-registers everyone in that case.
+ */
+export async function sharedAccounts(): Promise<Record<PoolName, TestAccount>> {
+  if (fs.existsSync(POOL_FILE)) {
+    try {
+      const cached = JSON.parse(fs.readFileSync(POOL_FILE, 'utf-8')) as Record<PoolName, TestAccount>;
+      if (POOL_NAMES.every((n) => cached[n]?.token)) {
+        const probe = await fetch(`${BACKEND_URL}/api/users/me`, {
+          headers: { Authorization: `Bearer ${cached.anna.token}` },
+        });
+        if (probe.ok) return cached;
+      }
+    } catch {
+      /* fall through to re-registering */
+    }
+  }
+  const accounts = {} as Record<PoolName, TestAccount>;
+  for (const name of POOL_NAMES) accounts[name] = await registerAccount(name);
+  fs.writeFileSync(POOL_FILE, JSON.stringify(accounts, null, 2));
+  return accounts;
 }
 
 /** A browser context that's already signed in as `account`, without going through the login UI. */

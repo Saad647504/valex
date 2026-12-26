@@ -8,14 +8,28 @@ import { trackUser } from './support/cleanup-tracker';
 const FRONTEND_ORIGIN = process.env.BASE_URL || 'http://localhost:3000';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 
+const FIXTURE_CACHE_FILE = path.join(__dirname, '.e2e-fixture-user.json');
+
 async function registerThrowawayUser() {
   // There's no server-side demo-account route anymore (BUILD.md Phase 2
   // point 10 removed it) - a real, disposable account does the same job
-  // for a storageState fixture. Retries once: a cold local backend (or a
-  // CI runner still finishing its first boot) can make the first request
-  // time out.
+  // for a storageState fixture. Cached to disk (same idea as
+  // support/accounts.ts' sharedAccounts()) so repeated local runs don't
+  // each burn one of POST /api/auth/register's 10-per-15-minutes-per-IP
+  // budget just for this fixture; a live check catches a wiped database.
+  if (fs.existsSync(FIXTURE_CACHE_FILE)) {
+    try {
+      const cached = JSON.parse(fs.readFileSync(FIXTURE_CACHE_FILE, 'utf-8'));
+      const probe = await fetch(`${BACKEND_URL}/api/users/me`, { headers: { Authorization: `Bearer ${cached.token}` } });
+      if (probe.ok) return cached;
+    } catch {
+      /* fall through to registering a fresh one */
+    }
+  }
   const email = `e2e-fixture-${Date.now()}@example.com`;
   const password = 'e2e-fixture-password-1';
+  // Retries once: a cold local backend (or a CI runner still finishing
+  // its first boot) can make the first request time out.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(`${BACKEND_URL}/api/auth/register`, {
@@ -24,7 +38,9 @@ async function registerThrowawayUser() {
         body: JSON.stringify({ email, password, firstName: 'E2E', lastName: 'Fixture' }),
       });
       if (!res.ok) throw new Error(`fixture registration failed: ${res.status}`);
-      return await res.json();
+      const fixture = await res.json();
+      fs.writeFileSync(FIXTURE_CACHE_FILE, JSON.stringify(fixture, null, 2));
+      return fixture;
     } catch (e) {
       if (attempt === 1) throw e;
       await new Promise((r) => setTimeout(r, 15000));

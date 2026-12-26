@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { DUMMY_PASSWORD_HASH, hashPassword, signToken, verifyPassword } from '@/lib/auth';
@@ -39,7 +40,7 @@ const PUBLIC_USER_SELECT = {
 } as const;
 
 export function authRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/auth');
 
   router.post(
     '/register',

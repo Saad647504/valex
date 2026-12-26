@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
@@ -57,7 +58,7 @@ async function reassignOpenTasks(
 }
 
 export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/team');
   router.use(requireAuth(env));
 
   router.get(

@@ -1,11 +1,12 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import type { AppEnv } from '@/config/env';
 import { asyncRoute } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 
 export function notificationsRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/notifications');
   router.use(requireAuth(env));
 
   router.get(

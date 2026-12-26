@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { asyncRoute, TooManyRequestsError } from '@/lib/errors';
@@ -23,7 +24,7 @@ async function requireAiQuota(userId: string): Promise<void> {
 }
 
 export function aiRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/ai');
   router.use(requireAuth(env));
 
   router.get(

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import { z } from 'zod';
 import { asyncRoute, ConflictError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
@@ -57,7 +58,7 @@ function withNestedTaskLabels<T extends { key: string; columns: { tasks: { numbe
 }
 
 export function projectsRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/projects');
   router.use(requireAuth(env));
 
   router.get(

@@ -1,0 +1,231 @@
+/**
+ * One entry per mounted route (see src/lib/routeRegistry.ts), declaring
+ * who may call it. routePermissions.test.ts fails if a live route has no
+ * entry here, or an entry here no longer matches a live route - so a new
+ * route with no corresponding entry breaks the test suite immediately,
+ * rather than quietly shipping unreviewed.
+ *
+ * Three shapes:
+ *  - 'public': no account needed at all.
+ *  - 'authenticated': any logged-in account; scoping is by ownership or
+ *    sharing (a note, a task, a project membership checked by hand), not
+ *    by a project role in the URL itself, so the six-tier project matrix
+ *    below doesn't apply to it - routePermissions.test.ts only checks
+ *    that a logged-out call is rejected and a logged-in one isn't.
+ *  - 'project': gated by requireProjectRole (or the equivalent manual
+ *    check) on a :projectId path segment. minRole is the lowest project
+ *    role that may call it; routePermissionMatrix.test.ts builds one
+ *    fresh project with every tier of membership and asserts: no login
+ *    -> 401, an authenticated stranger with no role at all -> 404, a
+ *    role below minRole -> 403, minRole and above -> let through.
+ */
+
+export type ProjectRole = 'VIEWER' | 'MEMBER' | 'ADMIN' | 'OWNER';
+
+export interface PublicRoute {
+  kind: 'public';
+}
+
+export interface AuthenticatedRoute {
+  kind: 'authenticated';
+}
+
+export interface ProjectRequestContext {
+  projectId: string;
+  /**
+   * The fixture's plain MEMBER-tier user's id - a safe target for a
+   * route that must avoid touching the caller themselves or the owner
+   * (a role change, say), so buildRequest doesn't have to look that
+   * user up by querying for a role that may have already changed by the
+   * time a later tier's call runs buildRequest again.
+   */
+  memberUserId: string;
+}
+
+export interface ProjectRouteRequest {
+  method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  path: string;
+  body?: unknown;
+}
+
+export interface ProjectRoute {
+  kind: 'project';
+  minRole: ProjectRole;
+  /**
+   * How to build the actual request for this route. Defaults to a GET
+   * at the route's own path with :projectId substituted. Routes with a
+   * second path segment (an invitation id, a member's user id, an
+   * email) or a request body need to supply this themselves, using
+   * whatever the matrix's shared fixture seeded (see
+   * routePermissionMatrix.test.ts's buildProjectFixture).
+   */
+  buildRequest?: (ctx: ProjectRequestContext) => ProjectRouteRequest | Promise<ProjectRouteRequest>;
+  /**
+   * Tiers at or above minRole to skip the "this must succeed" check for,
+   * because the route has its own narrower business rule that blocks
+   * that specific tier for a reason unrelated to the project-role gate
+   * under test here (already covered by that route's own test file).
+   */
+  skipSuccessFor?: ProjectRole[];
+}
+
+export type RoutePermission = PublicRoute | AuthenticatedRoute | ProjectRoute;
+
+const projectPath = (ctx: ProjectRequestContext, path: string) => path.replace(':projectId', ctx.projectId);
+
+export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
+  // auth
+  'POST /api/auth/register': { kind: 'public' },
+  'POST /api/auth/login': { kind: 'public' },
+  'GET /api/auth/me': { kind: 'authenticated' },
+
+  // github (stub, Phase 4 scaffolding - see github.routes.ts)
+  'GET /api/github/status': { kind: 'public' },
+
+  // projects
+  'GET /api/projects': { kind: 'authenticated' },
+  'POST /api/projects': { kind: 'authenticated' },
+  'GET /api/projects/:projectId': { kind: 'project', minRole: 'VIEWER' },
+  'PUT /api/projects/:projectId': {
+    kind: 'project',
+    minRole: 'OWNER',
+    buildRequest: (ctx) => ({ method: 'PUT', path: projectPath(ctx, '/api/projects/:projectId'), body: { description: 'Matrix check' } }),
+  },
+  'DELETE /api/projects/:projectId': {
+    kind: 'project',
+    minRole: 'OWNER',
+    buildRequest: (ctx) => ({ method: 'DELETE', path: projectPath(ctx, '/api/projects/:projectId') }),
+  },
+  'GET /api/projects/:projectId/activity': { kind: 'project', minRole: 'VIEWER' },
+
+  // tasks - keyed by a task id, not a :projectId path segment, so they
+  // aren't part of the project-role matrix; their own MEMBER-vs-VIEWER
+  // edit gate is covered directly in tasks.routes.test.ts.
+  'GET /api/tasks': { kind: 'authenticated' },
+  'POST /api/tasks': { kind: 'authenticated' },
+  'PATCH /api/tasks/:id': { kind: 'authenticated' },
+  'PATCH /api/tasks/:id/move': { kind: 'authenticated' },
+  'DELETE /api/tasks/:id': { kind: 'authenticated' },
+  'POST /api/tasks/:id/auto-assign': { kind: 'authenticated' },
+  'GET /api/tasks/:taskId/comments': { kind: 'authenticated' },
+  'POST /api/tasks/:taskId/comments': { kind: 'authenticated' },
+  'GET /api/tasks/:taskId/checklist': { kind: 'authenticated' },
+  'POST /api/tasks/:taskId/checklist': { kind: 'authenticated' },
+  'PATCH /api/tasks/:taskId/checklist/:itemId': { kind: 'authenticated' },
+  'DELETE /api/tasks/:taskId/checklist/:itemId': { kind: 'authenticated' },
+
+  // notes - a personal (optionally project-shared) resource, scoped by
+  // ownership/sharing rather than by project role.
+  'GET /api/notes': { kind: 'authenticated' },
+  'POST /api/notes': { kind: 'authenticated' },
+  'GET /api/notes/:noteId': { kind: 'authenticated' },
+  'PATCH /api/notes/:noteId': { kind: 'authenticated' },
+  'DELETE /api/notes/:noteId': { kind: 'authenticated' },
+
+  // focus sessions - personal; any project/task reference is a body
+  // field checked by hand, not a :projectId path segment.
+  'GET /api/sessions/active': { kind: 'authenticated' },
+  'POST /api/sessions/start': { kind: 'authenticated' },
+  'POST /api/sessions/:id/pause': { kind: 'authenticated' },
+  'POST /api/sessions/:id/resume': { kind: 'authenticated' },
+  'POST /api/sessions/:id/complete': { kind: 'authenticated' },
+
+  // analytics
+  'GET /api/analytics/me': { kind: 'authenticated' },
+  'GET /api/analytics/project/:projectId': { kind: 'project', minRole: 'VIEWER' },
+
+  // users
+  'GET /api/users/me': { kind: 'authenticated' },
+  'GET /api/users/search': { kind: 'authenticated' },
+  'PUT /api/users/profile': { kind: 'authenticated' },
+  'PUT /api/users/password': { kind: 'authenticated' },
+  'DELETE /api/users/me': { kind: 'authenticated' },
+
+  // team - invitations and colleagues are addressed by their own id
+  // (and scoped to the caller by hand), not by :projectId.
+  'GET /api/team/invitations/pending': { kind: 'authenticated' },
+  'POST /api/team/invitations/:invitationId/accept': { kind: 'authenticated' },
+  'POST /api/team/invitations/:invitationId/decline': { kind: 'authenticated' },
+  'GET /api/team/colleagues': { kind: 'authenticated' },
+  'DELETE /api/team/colleagues/:colleagueId': { kind: 'authenticated' },
+  'POST /api/team/invite': { kind: 'authenticated' },
+
+  'GET /api/team/projects/:projectId/invitations': { kind: 'project', minRole: 'ADMIN' },
+  'DELETE /api/team/projects/:projectId/invitations/:invitationId': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    buildRequest: async (ctx) => {
+      const { prisma } = await import('@/lib/prisma');
+      const crypto = await import('crypto');
+      const invitation = await prisma.projectInvitation.create({
+        data: {
+          email: `matrix-${crypto.randomBytes(6).toString('hex')}@example.com`,
+          role: 'MEMBER',
+          projectId: ctx.projectId,
+          inviterId: (await prisma.project.findUniqueOrThrow({ where: { id: ctx.projectId }, select: { ownerId: true } })).ownerId,
+          token: crypto.randomBytes(32).toString('hex'),
+          expiresAt: new Date(Date.now() + 86400000),
+        },
+      });
+      return { method: 'DELETE', path: `/api/team/projects/${ctx.projectId}/invitations/${invitation.id}` };
+    },
+  },
+  'GET /api/team/projects/:projectId/members': { kind: 'project', minRole: 'VIEWER' },
+  'GET /api/team/projects/:projectId/can-invite/:email': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    buildRequest: (ctx) => ({ method: 'GET', path: `/api/team/projects/${ctx.projectId}/can-invite/matrix-check@example.com` }),
+  },
+  'DELETE /api/team/projects/:projectId/members/:userId': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    buildRequest: async (ctx) => {
+      const { prisma } = await import('@/lib/prisma');
+      const { hashPassword } = await import('@/lib/auth');
+      const disposable = await prisma.user.create({
+        data: {
+          email: `matrix-removable-${Date.now()}-${Math.random().toString(36).slice(2)}@example.com`,
+          username: `matrix_removable_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          firstName: 'Removable',
+          lastName: 'Fixture',
+          password: await hashPassword('irrelevant-password-1'),
+        },
+      });
+      await prisma.projectMember.create({ data: { userId: disposable.id, projectId: ctx.projectId, role: 'MEMBER' } });
+      return { method: 'DELETE', path: `/api/team/projects/${ctx.projectId}/members/${disposable.id}` };
+    },
+  },
+  'POST /api/team/projects/:projectId/leave': {
+    kind: 'project',
+    minRole: 'VIEWER',
+    buildRequest: (ctx) => ({ method: 'POST', path: `/api/team/projects/${ctx.projectId}/leave` }),
+    // The project owner leaving their own project is refused outright
+    // (BadRequestError, 400) - a business rule, not a role-gate failure.
+    // Covered by team.routes.test.ts's own "owner cannot leave" test.
+    skipSuccessFor: ['OWNER'],
+  },
+  'PUT /api/team/projects/:projectId/members/:userId/role': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    // Targets the fixture's plain MEMBER, never the caller or the
+    // owner - changing either of those is blocked by a narrower rule
+    // (see team.routes.test.ts) that's orthogonal to the role gate this
+    // matrix checks.
+    buildRequest: (ctx) => ({ method: 'PUT', path: `/api/team/projects/${ctx.projectId}/members/${ctx.memberUserId}/role`, body: { role: 'VIEWER' } }),
+  },
+
+  // notifications
+  'GET /api/notifications': { kind: 'authenticated' },
+  'PUT /api/notifications/:notificationId/read': { kind: 'authenticated' },
+  'PUT /api/notifications/read-all': { kind: 'authenticated' },
+
+  // search
+  'POST /api/search': { kind: 'authenticated' },
+  'POST /api/search/tasks': { kind: 'authenticated' },
+
+  // ai
+  'GET /api/ai/insights': { kind: 'authenticated' },
+  'POST /api/ai/chat': { kind: 'authenticated' },
+  'POST /api/ai/suggest-tasks': { kind: 'authenticated' },
+  'POST /api/ai/analyze-task': { kind: 'authenticated' },
+};

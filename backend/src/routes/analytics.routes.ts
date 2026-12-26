@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
@@ -87,7 +88,7 @@ async function buildWindowAnalytics(params: {
 }
 
 export function analyticsRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/analytics');
   router.use(requireAuth(env));
 
   router.get(

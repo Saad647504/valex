@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { elapsedActiveSeconds, MIN_SAVED_SESSION_SECONDS } from '@/lib/focusSession';
@@ -26,7 +27,7 @@ const completeSchema = strictObject({
 });
 
 export function focusRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/sessions');
   router.use(requireAuth(env));
 
   router.get(

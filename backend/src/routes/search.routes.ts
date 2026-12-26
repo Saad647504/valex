@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { asyncRoute, NotFoundError } from '@/lib/errors';
@@ -32,7 +33,7 @@ const searchTasksSchema = strictObject({
 });
 
 export function searchRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/search');
   router.use(requireAuth(env));
 
   router.post(

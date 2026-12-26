@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
@@ -56,7 +57,7 @@ const deleteAccountSchema = strictObject({
 });
 
 export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/users');
   router.use(requireAuth(env));
 
   router.get(

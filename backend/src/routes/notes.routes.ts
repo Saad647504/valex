@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createTrackedRouter } from '@/lib/routeRegistry';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { asyncRoute, NotFoundError } from '@/lib/errors';
@@ -42,7 +43,7 @@ async function loadVisibleNote(noteId: string, userId: string) {
 }
 
 export function notesRoutes(env: AppEnv): Router {
-  const router = Router();
+  const router = createTrackedRouter('/api/notes');
   router.use(requireAuth(env));
 
   router.get(

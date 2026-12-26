@@ -206,6 +206,115 @@ describe('tasks routes - permission levels', () => {
     expect(movedBack.body.task.completedAt).toBeNull();
   });
 
+  it('PATCH /:id refuses status: DONE with no columnId instead of leaving the card showing Done while still sitting in To Do', async () => {
+    const owner = await makeUser('ownerStatusOnly');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Status Only Project',
+        key: 'TAB',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }, { name: 'Done', position: 2 }] },
+      },
+      include: { columns: true },
+    });
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Status disagreement task', projectId: project.id, columnId: todo.id });
+
+    const res = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ status: 'DONE' });
+    expect(res.status).toBe(400);
+
+    const row = await prisma.task.findUniqueOrThrow({ where: { id: created.body.task.id } });
+    expect(row.status).toBe('TODO');
+    expect(row.columnId).toBe(todo.id);
+  });
+
+  it('PATCH /:id with only columnId moves the status to match the new column, same as the dedicated move route', async () => {
+    const owner = await makeUser('ownerColumnOnly');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Column Only Project',
+        key: 'TAC',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }, { name: 'Done', position: 2 }] },
+      },
+      include: { columns: true },
+    });
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const done = project.columns.find((c) => c.name === 'Done')!;
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Column-only move task', projectId: project.id, columnId: todo.id });
+
+    const res = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: done.id });
+    expect(res.status).toBe(200);
+    expect(res.body.task.status).toBe('DONE');
+    expect(res.body.task.completedAt).toBeTruthy();
+  });
+
+  it('re-saving a task that is already Done (or reordering it within Done) does not reset completedAt to now', async () => {
+    const owner = await makeUser('ownerRecompletedAt');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({
+      data: {
+        name: 'Recompleted Project',
+        key: 'TAD',
+        ownerId: owner.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }, { name: 'Done', position: 2 }] },
+      },
+      include: { columns: true },
+    });
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const done = project.columns.find((c) => c.name === 'Done')!;
+
+    const created = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Already done task', projectId: project.id, columnId: todo.id });
+
+    const second = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Second done task', projectId: project.id, columnId: todo.id });
+
+    const movedToDone = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}/move`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: done.id });
+    const firstCompletedAt = movedToDone.body.task.completedAt;
+    expect(firstCompletedAt).toBeTruthy();
+
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+
+    // Re-saving the title while it's already Done shouldn't touch completedAt.
+    const resaved = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ title: 'Already done task (edited)' });
+    expect(resaved.body.task.completedAt).toBe(firstCompletedAt);
+
+    // Reordering within the same Done column (moving after a sibling,
+    // same columnId) shouldn't touch it either.
+    const reordered = await request(app)
+      .patch(`/api/tasks/${created.body.task.id}/move`)
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ columnId: done.id, afterTaskId: second.body.task.id });
+    expect(reordered.body.task.completedAt).toBe(firstCompletedAt);
+  });
+
   it('writes an activity row for create, update, move and delete, each naming the right task', async () => {
     const owner = await makeUser('ownerG');
     testUserIds.push(owner.user.id);

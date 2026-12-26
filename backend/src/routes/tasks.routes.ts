@@ -8,7 +8,7 @@ import { asyncRoute, BadRequestError, ForbiddenError, NotFoundError } from '@/li
 import { getProjectRole, roleAtLeast } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
 import { nextTaskNumber } from '@/lib/taskNumber';
-import { statusFromColumnName } from '@/lib/taskStatus';
+import { resolveTaskStatusChange } from '@/lib/taskStatus';
 import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { validateBody } from '@/middleware/validate';
@@ -60,6 +60,7 @@ const moveTaskSchema = strictObject({
 async function loadAccessibleTask(taskId: string, userId: string) {
   const task = await prisma.task.findFirst({
     where: { id: taskId, project: { OR: [{ ownerId: userId }, { members: { some: { userId } } }] } },
+    include: { column: { select: { name: true } } },
   });
   if (!task) throw new NotFoundError('Task not found.');
   return task;
@@ -114,8 +115,12 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       if (!project) throw new NotFoundError('Project not found.');
       await requireTaskEditRole(userId, project.id);
 
-      await assertColumnInProject(body.columnId, project.id);
+      const column = await assertColumnInProject(body.columnId, project.id);
       if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, project.id);
+
+      // A task created straight into a "Done"-named column should start
+      // out Done, not disagree with the column it's actually sitting in.
+      const { status, completedAt } = resolveTaskStatusChange({ existingStatus: 'TODO', columnName: column.name });
 
       const task = await prisma.$transaction(async (tx) => {
         const position = await resolveCardPosition(tx, body.columnId, undefined);
@@ -126,6 +131,8 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
             description: body.description,
             key: `${project.key}-${number}`,
             number,
+            status,
+            completedAt,
             priority: body.priority ?? 'MEDIUM',
             position,
             projectId: project.id,
@@ -160,10 +167,19 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       await requireTaskEditRole(userId, existing.projectId);
       const body = req.body as z.infer<typeof updateTaskSchema>;
 
-      if (body.columnId) await assertColumnInProject(body.columnId, existing.projectId);
+      const targetColumn = body.columnId ? await assertColumnInProject(body.columnId, existing.projectId) : existing.column;
       if (body.assigneeId) await assertAssigneeInProject(body.assigneeId, existing.projectId);
 
-      const leavingDone = body.status !== undefined && body.status !== 'DONE' && existing.completedAt;
+      // The column decides status, in this route exactly as much as
+      // /move - a columnId that disagrees with an explicitly requested
+      // status (or a requested status with no columnId to back it) is
+      // rejected rather than left to silently pick one.
+      const { status, completedAt } = resolveTaskStatusChange({
+        existingStatus: existing.status,
+        columnName: targetColumn.name,
+        requestedStatus: body.status,
+      });
+
       const targetColumnId = body.columnId ?? existing.columnId;
       const reordering = body.columnId !== undefined || body.afterTaskId !== undefined;
 
@@ -176,12 +192,12 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
             description: body.description === undefined ? undefined : body.description,
             columnId: body.columnId,
             position,
-            status: body.status,
+            status,
             priority: body.priority,
             // Empty string means "unassign" from the edit form's "Unassigned" option.
             assigneeId: body.assigneeId === undefined ? undefined : body.assigneeId || null,
             dueDate: body.dueDate === undefined ? undefined : body.dueDate ? new Date(body.dueDate) : null,
-            completedAt: body.status === 'DONE' ? new Date() : leavingDone ? null : undefined,
+            completedAt,
           },
           include: TASK_INCLUDE,
         });
@@ -210,7 +226,10 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const body = req.body as z.infer<typeof moveTaskSchema>;
 
       const targetColumn = await assertColumnInProject(body.columnId, existing.projectId);
-      const newStatus = statusFromColumnName(targetColumn.name, existing.status);
+      const { status, completedAt } = resolveTaskStatusChange({
+        existingStatus: existing.status,
+        columnName: targetColumn.name,
+      });
 
       const task = await prisma.$transaction(async (tx) => {
         const position = await resolveCardPosition(tx, body.columnId, body.afterTaskId, existing.id);
@@ -219,8 +238,8 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
           data: {
             columnId: body.columnId,
             position,
-            status: newStatus,
-            completedAt: newStatus === 'DONE' ? new Date() : existing.completedAt ? null : undefined,
+            status,
+            completedAt,
           },
           include: TASK_INCLUDE,
         });

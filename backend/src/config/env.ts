@@ -8,7 +8,7 @@ import { createHash } from 'crypto';
  * value this check is looking for.
  */
 export const COMPROMISED_JWT_SECRET_SHA256_HASHES: readonly string[] = [
-  '1cf05108fcc78b16d27c738477f334fea7be4fcbcaaac0b81c1d78da4df140a1', // exposed September 2025
+  '7cddbd9c1816b8c1d4bc8f588ac6bbe732edf0c859470038b3cda01384eb9e4c', // hardcoded in backend/src/ultra-minimal.js, commit f865fc3 - exposed since
 ];
 
 const MIN_JWT_SECRET_LENGTH = 32;

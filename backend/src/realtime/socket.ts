@@ -6,10 +6,46 @@ import { authenticateToken, SessionInvalidError } from '@/lib/session';
 
 interface SocketData {
   userId: string;
+  expiryTimer?: NodeJS.Timeout;
 }
 
 export function projectRoom(projectId: string): string {
   return `project:${projectId}`;
+}
+
+// setTimeout's delay is a 32-bit signed int internally - anything past
+// this overflows and fires almost immediately instead of waiting, which
+// a token with a lifetime past ~24.8 days (ours are shorter today, but
+// nothing stops that from changing) would hit silently.
+export const MAX_SETTIMEOUT_MS = 2 ** 31 - 1;
+
+let activeExpiryTimers = 0;
+/** Test-only instrumentation - there's no public API to list a process's pending timers. */
+export function activeExpiryTimerCountForTests(): number {
+  return activeExpiryTimers;
+}
+
+/**
+ * Disconnects `socket` once its token's real exp arrives, however far off
+ * that is - chunking the wait into MAX_SETTIMEOUT_MS-sized pieces and
+ * rescheduling itself rather than handing a too-large delay to a single
+ * setTimeout. The pending timer is kept on socket.data so the
+ * 'disconnect' handler below can clear it if the socket closes first,
+ * instead of leaking a timer for however long the token had left to live.
+ */
+export function scheduleSocketExpiry(socket: Pick<Socket, 'data' | 'disconnect'>, expiresAtMs: number): void {
+  const data = socket.data as SocketData;
+  const delay = Math.max(0, Math.min(expiresAtMs - Date.now(), MAX_SETTIMEOUT_MS));
+  activeExpiryTimers++;
+  data.expiryTimer = setTimeout(() => {
+    activeExpiryTimers--;
+    data.expiryTimer = undefined;
+    if (Date.now() >= expiresAtMs) {
+      socket.disconnect(true);
+    } else {
+      scheduleSocketExpiry(socket, expiresAtMs);
+    }
+  }, delay);
 }
 
 /**
@@ -46,8 +82,7 @@ export function createSocketServer(
         // past its own expiry. Scheduled here, not derived from
         // env.jwtExpiresIn, so it tracks this exact token's real exp.
         if (typeof payload.exp === 'number') {
-          const msUntilExpiry = payload.exp * 1000 - Date.now();
-          setTimeout(() => socket.disconnect(true), Math.max(0, msUntilExpiry));
+          scheduleSocketExpiry(socket, payload.exp * 1000);
         }
       } catch (err) {
         if (err instanceof SessionInvalidError) {
@@ -60,6 +95,15 @@ export function createSocketServer(
   });
 
   io.on('connection', (socket: Socket) => {
+    socket.on('disconnect', () => {
+      const data = socket.data as SocketData;
+      if (data.expiryTimer) {
+        clearTimeout(data.expiryTimer);
+        activeExpiryTimers--;
+        data.expiryTimer = undefined;
+      }
+    });
+
     socket.on('join-project', (projectId: unknown) => {
       void (async () => {
         if (typeof projectId !== 'string' || !projectId) return;

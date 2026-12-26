@@ -3,6 +3,7 @@ import request from 'supertest';
 import { createApp } from '@/app';
 import { loadEnv } from '@/config/env';
 import { hashPassword, signToken } from '@/lib/auth';
+import { cleanupExpiredDemoUsers } from '@/jobs/demoCleanup';
 import { prisma } from '@/lib/prisma';
 
 const env = loadEnv();
@@ -122,5 +123,82 @@ describe('users routes', () => {
     expect(res.body.user.avatarColor).toBe('#ff00aa');
     expect(res.body.user.chosenDesk).toBe('walnut');
     expect(res.body.user.reducedMotion).toBe(true);
+  });
+});
+
+describe('DELETE /api/users/me', () => {
+  it('refuses with the wrong password, and leaves the account untouched', async () => {
+    const user = await makeUser('wrongpw');
+    testUserIds.push(user.user.id);
+
+    const res = await request(app)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${user.token}`)
+      .send({ password: 'not-the-right-password' });
+    expect(res.status).toBe(401);
+
+    const stillThere = await prisma.user.findUnique({ where: { id: user.user.id } });
+    expect(stillThere).not.toBeNull();
+  });
+
+  it('deletes the account, reassigns tasks elsewhere to their owner, and reattributes authored content to a placeholder - without breaking demo cleanup', async () => {
+    const leaver = await makeUser('leaver');
+    const other = await makeUser('otherOwner');
+    testUserIds.push(other.user.id);
+
+    const otherProject = await prisma.project.create({
+      data: {
+        name: "Someone Else's Project",
+        key: 'DELA',
+        ownerId: other.user.id,
+        columns: { create: [{ name: 'To Do', position: 1 }] },
+      },
+      include: { columns: true },
+    });
+    await prisma.projectMember.create({ data: { userId: leaver.user.id, projectId: otherProject.id, role: 'MEMBER' } });
+
+    const createdByLeaver = await request(app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${leaver.token}`)
+      .send({ title: 'Made by the leaver', projectId: otherProject.id, columnId: otherProject.columns[0].id });
+    const taskId = createdByLeaver.body.task.id as string;
+
+    await request(app)
+      .patch(`/api/tasks/${taskId}`)
+      .set('Authorization', `Bearer ${other.token}`)
+      .send({ assigneeId: leaver.user.id });
+
+    const comment = await request(app)
+      .post(`/api/tasks/${taskId}/comments`)
+      .set('Authorization', `Bearer ${leaver.token}`)
+      .send({ content: 'A comment from the leaver' });
+
+    const ownProject = await prisma.project.create({ data: { name: 'Own Project', key: 'DELB', ownerId: leaver.user.id } });
+
+    const res = await request(app)
+      .delete('/api/users/me')
+      .set('Authorization', `Bearer ${leaver.token}`)
+      .send({ password: 'irrelevant-password-1' });
+    expect(res.status).toBe(200);
+
+    expect(await prisma.user.findUnique({ where: { id: leaver.user.id } })).toBeNull();
+    expect(await prisma.project.findUnique({ where: { id: ownProject.id } })).toBeNull();
+
+    const taskAfter = await prisma.task.findUniqueOrThrow({ where: { id: taskId } });
+    expect(taskAfter.assigneeId).toBe(other.user.id);
+
+    const placeholder = await prisma.user.findUniqueOrThrow({ where: { email: 'deleted-user@system.internal' } });
+    expect(taskAfter.creatorId).toBe(placeholder.id);
+
+    const commentAfter = await prisma.comment.findUniqueOrThrow({ where: { id: comment.body.comment.id } });
+    expect(commentAfter.authorId).toBe(placeholder.id);
+
+    // A token for the deleted account no longer authenticates anything.
+    const meAfter = await request(app).get('/api/users/me').set('Authorization', `Bearer ${leaver.token}`);
+    expect(meAfter.status).toBe(401);
+
+    // Adding this placeholder, and reattributing content to it, must not
+    // make the unrelated demo-cleanup job start throwing.
+    await expect(cleanupExpiredDemoUsers()).resolves.not.toThrow();
   });
 });

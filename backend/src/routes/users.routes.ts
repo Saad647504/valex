@@ -3,6 +3,7 @@ import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { hashPassword, signToken, verifyPassword } from '@/lib/auth';
+import { deleteOwnAccount } from '@/lib/accountDeletion';
 import { asyncRoute, BadRequestError, ConflictError, UnauthorizedError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
 import { disconnectUserSockets } from '@/realtime/socket';
@@ -48,6 +49,10 @@ const updateProfileSchema = strictObject({
 const updatePasswordSchema = strictObject({
   currentPassword: z.string().min(1).max(200),
   newPassword: z.string().min(8).max(200),
+});
+
+const deleteAccountSchema = strictObject({
+  password: z.string().min(1).max(200),
 });
 
 export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
@@ -147,6 +152,28 @@ export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
       // one is issued here instead of forcing them to log in again.
       const token = signToken({ userId }, env);
       res.json({ message: 'Password updated successfully', token });
+    })
+  );
+
+  router.delete(
+    '/me',
+    passwordChangeLimiter,
+    validateBody(deleteAccountSchema),
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const body = req.body as z.infer<typeof deleteAccountSchema>;
+
+      const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+      if (!(await verifyPassword(body.password, user.password))) {
+        throw new UnauthorizedError('Password is incorrect.');
+      }
+
+      // Cut off every live connection before the row (and their ability
+      // to reconnect with the old token) is gone.
+      if (io) disconnectUserSockets(io, userId);
+      await deleteOwnAccount(userId);
+
+      res.json({ message: 'Account deleted' });
     })
   );
 

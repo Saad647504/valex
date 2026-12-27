@@ -231,11 +231,18 @@ export default function TaskPanel({
                 }
               }}
             >
-              {project.who.map((w) => (
-                <option key={w} value={w}>
-                  {people[w]?.name ?? w}
-                </option>
-              ))}
+              {project.who
+                // The server refuses a Viewer as an assignee (BUILD.md's
+                // own rule) - leaving them out here means picking one
+                // never gets to that refusal in the first place. Someone
+                // already assigned who became a Viewer since stays in the
+                // list, so their name doesn't just vanish from under them.
+                .filter((w) => project.roles[w] !== 'Viewer' || w === task.w)
+                .map((w) => (
+                  <option key={w} value={w}>
+                    {people[w]?.name ?? w}
+                  </option>
+                ))}
               <option value={SUGGEST}>Suggest someone</option>
             </select>
           </label>

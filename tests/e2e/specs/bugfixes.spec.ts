@@ -1182,3 +1182,64 @@ test.describe('E5: pages that need project data show their own empty/failed stat
     }
   });
 });
+
+test.describe('E7: a Viewer is never offered in "Assigned to"', () => {
+  test('a Viewer is left off the list, but keeps showing once already assigned', async ({ browser }) => {
+    const projectName = `E7 Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('E7'));
+    const columnId = project.columns[0].id;
+    // Clara joins as an ordinary Member first - a Viewer can't be
+    // assigned a task server-side at all (tasks.routes.ts), so the only
+    // way "already assigned, then became a Viewer" happens is a role
+    // change *after* the assignment, never at invite time.
+    const memberToken = await inviteByEmail(anna, project.id, clara.email, 'MEMBER');
+    await acceptInviteByToken(clara, memberToken);
+
+    const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+    const preAssignedTitle = `E7 pre-assigned ${Date.now()}`;
+    const preAssignedRes = await fetch(`${BACKEND_URL}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ projectId: project.id, columnId, title: preAssignedTitle, assigneeId: clara.userId }),
+    });
+    expect(preAssignedRes.ok).toBe(true);
+
+    const roleRes = await fetch(`${BACKEND_URL}/api/team/projects/${project.id}/members/${clara.userId}/role`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ role: 'VIEWER' }),
+    });
+    expect(roleRes.ok).toBe(true);
+
+    const freeTitle = `E7 free ${Date.now()}`;
+    await fetch(`${BACKEND_URL}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ projectId: project.id, columnId, title: freeTitle }),
+    });
+
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+
+      // A task with no assignee: Clara (a Viewer) is nowhere in the list.
+      await page.locator('article.card').filter({ hasText: freeTitle }).click();
+      const freeOptions = await page.locator('#tw option').allTextContents();
+      expect(freeOptions.some((o) => o.toLowerCase().includes('clara'))).toBe(false);
+      await page.keyboard.press('Escape');
+
+      // A task already assigned to Clara before she became a Viewer:
+      // her name is still right there, not silently dropped.
+      await page.locator('article.card').filter({ hasText: preAssignedTitle }).click();
+      const selectedLabel = await page.locator('#tw').evaluate((el: HTMLSelectElement) => el.selectedOptions[0]?.textContent);
+      expect(selectedLabel?.toLowerCase()).toContain('clara');
+      const assignedOptions = await page.locator('#tw option').allTextContents();
+      expect(assignedOptions.some((o) => o.toLowerCase().includes('clara'))).toBe(true);
+    } finally {
+      await ctx.close();
+    }
+  });
+});

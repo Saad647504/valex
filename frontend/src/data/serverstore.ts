@@ -46,9 +46,15 @@ function localId(prefix: string): string {
  * by, instead of guessing from order, a number, or text (see the
  * pendingTaskCreatesByClientId/pendingChecklistCreatesByClientId/
  * pendingCommentClientIds fields below).
+ *
+ * crypto.randomUUID(), not localId() - two different people's tabs each
+ * keep their own idCounter starting from 0, so a counter-based id (even
+ * salted with the time) is only unique within one tab, not across two
+ * people racing a create at the same moment, which is exactly the case
+ * this id exists to tell apart.
  */
 function makeClientId(): string {
-  return localId('c');
+  return crypto.randomUUID();
 }
 
 /**

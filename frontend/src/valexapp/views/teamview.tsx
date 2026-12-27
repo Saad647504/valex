@@ -21,7 +21,10 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
     if (!hidden) document.title = 'Team – Valex';
   }, [hidden]);
 
-  const admin = project?.own;
+  // An Admin role, not ownership, is what lets someone manage a project -
+  // an owner just always holds that role too (set in mapProject()).
+  const myRole = project?.roles.DU ?? 'Member';
+  const admin = myRole === 'Admin';
 
   function personName(w: string): string {
     return w === 'DU' ? 'You' : state.people[w]?.name ?? w;
@@ -173,7 +176,7 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
           </form>
         ) : (
           <div className="inv">
-            <h2>You&rsquo;re a member here</h2>
+            <h2>You&rsquo;re {myRole === 'Viewer' ? 'a viewer' : 'a member'} here</h2>
             <p>Only admins can invite people or change roles on this project.</p>
           </div>
         )}

@@ -16,11 +16,13 @@ const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 // POST /api/auth/register's 10-per-15-minutes-per-IP limit.
 let anna: TestAccount;
 let ben: TestAccount;
+let clara: TestAccount;
 
 test.beforeAll(async () => {
   const pool = await sharedAccounts();
   anna = pool.anna;
   ben = pool.ben;
+  clara = pool.clara;
 });
 
 function uniqueKey(prefix: string): string {
@@ -877,6 +879,51 @@ test.describe('C: live updates', () => {
       expect(perTaskRequests, `expected no per-task comments/checklist requests, got: ${perTaskRequests.join(', ')}`).toHaveLength(0);
     } finally {
       await ctx.close();
+    }
+  });
+});
+
+test.describe('D: people', () => {
+  test('D19: a non-owner Admin can manage the team, and a Viewer is told they are one, not "a member"', async ({ browser }) => {
+    const projectName = `D19 Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('D19'));
+    const adminToken = await inviteByEmail(anna, project.id, ben.email, 'ADMIN');
+    await acceptInviteByToken(ben, adminToken);
+    const viewerToken = await inviteByEmail(anna, project.id, clara.email, 'VIEWER');
+    await acceptInviteByToken(clara, viewerToken);
+
+    const ctxBen = await contextSignedInAs(browser, ben, BASE_URL);
+    const ctxClara = await contextSignedInAs(browser, clara, BASE_URL);
+    try {
+      // A hard page.goto() to /app/team after clicking "Open" would reload
+      // the whole app and lose the in-memory activeProjectIndex the click
+      // just set, landing back on whatever project loads by default -
+      // the nav button does the same move client-side, within the SPA.
+      const pageBen = await ctxBen.newPage();
+      await pageBen.goto('/app/projects');
+      await pageBen.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(pageBen.locator('#pn')).toHaveText(projectName, { timeout: 10000 });
+      await pageBen.locator('button[data-go="team"]').click();
+
+      // A non-owner holding the Admin role gets the real management UI,
+      // not the member-only "you can't do anything here" fallback.
+      await expect(pageBen.getByRole('heading', { name: 'Invite someone' })).toBeVisible({ timeout: 10000 });
+      await expect(pageBen.getByLabel(/^Role for /).first()).toBeVisible();
+      await expect(pageBen.getByRole('button', { name: 'Remove' }).first()).toBeVisible();
+
+      const pageClara = await ctxClara.newPage();
+      await pageClara.goto('/app/projects');
+      await pageClara.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(pageClara.locator('#pn')).toHaveText(projectName, { timeout: 10000 });
+      await pageClara.locator('button[data-go="team"]').click();
+
+      // A Viewer is told the truth about their own role, not called "a
+      // member" (and still can't invite or manage anyone).
+      await expect(pageClara.getByRole('heading', { name: 'You\u2019re a viewer here' })).toBeVisible({ timeout: 10000 });
+      await expect(pageClara.getByRole('heading', { name: 'Invite someone' })).toHaveCount(0);
+    } finally {
+      await ctxBen.close();
+      await ctxClara.close();
     }
   });
 });

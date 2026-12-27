@@ -2,12 +2,15 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDemoState, useDemoStore } from '@/data';
+import { hasRealSession } from '@/data/auth';
+import { getServerStore } from '@/data/serverstore';
 import { SLOW_REQUEST_EVENT, type SlowRequestDetail } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import Card from '../board/card';
 import ActivityRail from '../board/activityrail';
 import TaskPanel from '../board/taskpanel';
 import GithubDialog, { type GithubDialogHandle } from '../board/githubdialog';
+import RealGithubDialog, { type RealGithubDialogHandle } from '../board/realgithubdialog';
 import ProjectForm, { type ProjectFormHandle } from './projectform';
 import { attachBoardDrag } from '../board/dragcontroller';
 import { useCardFlip } from '../board/useflip';
@@ -53,6 +56,31 @@ export default function BoardView({
   const [addingColumn, setAddingColumn] = useState<number | null>(null);
   const [draft, setDraft] = useState('');
   const githubRef = useRef<GithubDialogHandle>(null);
+  const realGithubRef = useRef<RealGithubDialogHandle>(null);
+  const realSession = hasRealSession();
+
+  // GitHub sends the browser straight back here with ?code=&state= once
+  // someone authorizes the connect flow - this page is the registered
+  // redirect_uri (BUILD.md Phase 4 point 4), so this is the only place
+  // that exchange happens, and it happens exactly once per code.
+  useEffect(() => {
+    if (!realSession || !project) return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (!code || !state) return;
+    const projectKey = project.key;
+    navigate(`/app/board/${projectKey}`, { replace: true });
+    void getServerStore()
+      .finishGithubConnectCallback(projectKey, code, state)
+      .then((result) => realGithubRef.current?.openWithConnectResult(result))
+      .catch((err) => realGithubRef.current?.openWithConnectResult({ status: 'error', message: (err as Error)?.message || 'That GitHub sign-in could not be confirmed.' }));
+    // Depends on `project` (not just []), because the very first render can
+    // still be loading it - but navigate() above strips code/state from the
+    // URL immediately, so every render after the real one sees nothing to
+    // exchange and returns early, instead of resubmitting a one-time code.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project, realSession]);
 
   const openTaskId = taskId != null ? Number(taskId) : null;
   // A brand-new task's number can change once its create resolves (the
@@ -201,10 +229,16 @@ export default function BoardView({
         >
           {state.activityRailOpen ? 'Hide activity' : 'Show activity'}
         </button>
-        <button className="lk" id="ghb" onClick={() => githubRef.current?.open()}>
-          <GitIcon />
-          {project.repo ? 'GitHub' : 'Connect GitHub'}
-        </button>
+        {(!realSession || state.githubEnabled !== false) && (
+          <button
+            className="lk"
+            id="ghb"
+            onClick={() => (realSession ? realGithubRef.current?.open() : githubRef.current?.open())}
+          >
+            <GitIcon />
+            {project.repo ? 'GitHub' : 'Connect GitHub'}
+          </button>
+        )}
         <button className="yb" id="add" onClick={() => setAddingColumn(0)}>
           New task
         </button>
@@ -281,10 +315,14 @@ export default function BoardView({
           me={state.me}
           onClose={() => navigateBoard()}
           flipCapture={flipCapture}
-          onOpenGithub={() => githubRef.current?.open()}
+          onOpenGithub={() => (realSession ? realGithubRef.current?.open() : githubRef.current?.open())}
         />
       )}
-      <GithubDialog ref={githubRef} projectIndex={projectIndex} project={project} />
+      {realSession ? (
+        <RealGithubDialog ref={realGithubRef} projectKey={project.key} project={project} />
+      ) : (
+        <GithubDialog ref={githubRef} projectIndex={projectIndex} project={project} />
+      )}
     </section>
   );
 }

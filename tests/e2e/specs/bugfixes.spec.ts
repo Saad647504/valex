@@ -1243,3 +1243,89 @@ test.describe('E7: a Viewer is never offered in "Assigned to"', () => {
     }
   });
 });
+
+test.describe('F2: the desk animation being interrupted never leaves the screen stuck', () => {
+  test('signing back in while the desk is still animating away ends on a clickable board, not a stuck desk', async ({
+    browser,
+  }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/board');
+      await expect(page.locator('button.pj')).toBeVisible({ timeout: 15000 });
+
+      await page.getByRole('button', { name: 'Your account' }).click();
+      await page.locator('.pop.mm').getByRole('button', { name: 'Settings' }).click();
+      await expect(page).toHaveURL(/\/app\/settings/, { timeout: 10000 });
+      await page.getByRole('tab', { name: 'Account' }).click();
+
+      // Sign out starts the desk's own ~800ms "leave" camera animation.
+      // Signing back in well before it finishes used to just get dropped -
+      // answer the login request at once, with Anna's own real token, so
+      // the sign-in reliably lands inside that 800ms window regardless of
+      // how fast this machine's own bcrypt check happens to run.
+      await page.route('**/api/auth/login', (route) =>
+        route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            message: 'Login successful',
+            user: { id: anna.userId, email: anna.email, firstName: 'anna', lastName: 'Tester', role: 'MEMBER', avatar: null },
+            token: anna.token,
+          }),
+        })
+      );
+      await page.getByRole('button', { name: 'Sign out' }).click();
+      await expect(page).toHaveURL('/', { timeout: 10000 });
+
+      await page.locator('[data-login]').first().click();
+      // Past the dialog's own entrance animation, so the clicks below
+      // aren't themselves waiting on it - the only thing left in the
+      // budget is the desk's own 800ms "leave".
+      await page.locator('dialog#lg').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+      await page.locator('input[name="email"]').fill(anna.email);
+      await page.locator('input[name="password"]').fill(anna.password);
+      await page.locator('dialog#lg').getByRole('button', { name: /^log in$/i }).click();
+      await expect(page).toHaveURL(/\/app\/board/, { timeout: 15000 });
+
+      // Give both animations - the interrupted leave and the queued
+      // enter - every chance to actually finish settling.
+      await page.waitForTimeout(2500);
+
+      await expect(page.locator('#home')).toBeHidden();
+      // Not just present in the DOM - actually clickable, not covered by
+      // a desk that silently stopped responding to the route.
+      await page.locator('button.pj').click({ timeout: 5000 });
+      await expect(page.locator('.pop.pm')).toBeVisible();
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('going back while the desk is still flying into the app ends on a visible, clickable desk, not a stuck app', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await expect(page.locator('.yb.try')).toBeVisible();
+
+    // "Try demo"/"Open my board" starts the desk's own ~900ms "enter"
+    // camera animation. Going back well before it finishes used to just
+    // get dropped.
+    await page.locator('.yb.try').click();
+    await expect(page).toHaveURL(/\/app\/board/, { timeout: 10000 });
+    await page.waitForTimeout(200);
+    await page.goBack();
+    await expect(page).toHaveURL('/', { timeout: 10000 });
+
+    // Give both animations - the interrupted enter and the queued leave -
+    // every chance to actually finish settling.
+    await page.waitForTimeout(2500);
+
+    await expect(page.locator('#home')).toBeVisible();
+    await expect(page.locator('#wrap')).not.toHaveClass(/show/);
+    // Actually clickable, not covered by an app that silently stopped
+    // responding to the route.
+    await page.locator('.yb.try').click({ timeout: 5000 });
+    await expect(page).toHaveURL(/\/app\/board/, { timeout: 10000 });
+  });
+});

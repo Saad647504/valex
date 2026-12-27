@@ -51,6 +51,20 @@ export function createDeskEngine(root: HTMLDocument | HTMLElement, handlers: Des
   let lampTarget = [0, 0];
   let lampRaf = 0;
   let destroyed = false;
+  // The latest enter()/leave() asked for while one was already running -
+  // enter()/leave() themselves are a no-op while busy, so without this the
+  // request is just lost and the screen stops matching the address (sign
+  // out, then back in before the leave animation finishes; demo, then
+  // Back before the enter animation finishes). Only ever the *last* ask
+  // survives - an earlier one mid-flight is moot once a newer one lands.
+  let pending: (() => void) | null = null;
+
+  function flushPending() {
+    if (!pending || destroyed) return;
+    const next = pending;
+    pending = null;
+    next();
+  }
 
   const still = () => handlers.reducedMotion() || matchMedia('(prefers-reduced-motion:reduce)').matches;
 
@@ -273,7 +287,10 @@ export function createDeskEngine(root: HTMLDocument | HTMLElement, handlers: Des
   }
 
   function enter(key: string) {
-    if (busy) return;
+    if (busy) {
+      pending = () => enter(key);
+      return;
+    }
     busy = true;
     put(screenHtml(key, handlers.getState()) ? key : 'board');
     const w = document.getElementById('wrap');
@@ -289,9 +306,11 @@ export function createDeskEngine(root: HTMLDocument | HTMLElement, handlers: Des
         w.removeAttribute('inert');
         w.getAnimations().forEach((a) => a.cancel());
         busy = false;
+        flushPending();
       };
     } else {
       busy = false;
+      flushPending();
     }
     if (far) return;
     home.classList.add('fly');
@@ -303,7 +322,11 @@ export function createDeskEngine(root: HTMLDocument | HTMLElement, handlers: Des
   }
 
   function leave() {
-    if (busy || home.hidden === false) return;
+    if (busy) {
+      pending = () => leave();
+      return;
+    }
+    if (home.hidden === false) return;
     busy = true;
     home.hidden = false;
     home.scrollTop = 0;
@@ -323,6 +346,7 @@ export function createDeskEngine(root: HTMLDocument | HTMLElement, handlers: Des
       w?.getAnimations().forEach((a) => a.cancel());
       busy = false;
       on(null);
+      flushPending();
     };
   }
 
@@ -348,6 +372,7 @@ export function createDeskEngine(root: HTMLDocument | HTMLElement, handlers: Des
     leave,
     destroy() {
       destroyed = true;
+      pending = null;
       ro.disconnect();
       clearInterval(typTimer);
       if (lampRaf) cancelAnimationFrame(lampRaf);

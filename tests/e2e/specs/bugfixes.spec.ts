@@ -151,11 +151,14 @@ test.describe('A3: editing a note sends its color and sharing status, not just t
       await dialog.getByRole('button', { name: 'Paper color 4' }).click();
       // Wait for the PATCH itself to resolve, not just the dialog closing -
       // checking the server before it has actually saved is a race, not a
-      // real failure of the app.
-      await Promise.all([
+      // real failure of the app. Must be a real 200, not just any matching
+      // response - a 404 against a stale temporary id would otherwise pass
+      // this wait too, same as the save it's meant to be checking.
+      const [patchRes] = await Promise.all([
         page.waitForResponse((res) => /\/api\/notes\/[^/]+$/.test(res.url()) && res.request().method() === 'PATCH'),
         dialog.getByRole('button', { name: 'Save' }).click(),
       ]);
+      expect(patchRes.status()).toBe(200);
 
       // The dialog closes and re-renders the wall from fresh state (not
       // just a local optimistic flag) - confirm straight from the server
@@ -1545,5 +1548,44 @@ test.describe('F2: the desk animation being interrupted never leaves the screen 
     // responding to the route.
     await page.locator('.yb.try').click({ timeout: 5000 });
     await expect(page).toHaveURL(/\/app\/board/, { timeout: 10000 });
+  });
+});
+
+test.describe('F4: a task added to a brand new project is not lost', () => {
+  test('adding a task right after creating its project still reaches the server, even with a slow project create', async ({ browser }) => {
+    const fresh = await registerAccount('f4fresh');
+    const ctx = await contextSignedInAs(browser, fresh, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.route('**/api/projects', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+      await page.goto('/app/board');
+      await expect(page.getByRole('heading', { name: 'Name your first project.' })).toBeVisible();
+      await page.getByRole('button', { name: 'New project' }).click();
+      const dialog = page.locator('dialog.slipd[open]');
+      const projectName = `F4 Project ${Date.now()}`;
+      await dialog.locator('input').fill(projectName);
+      await dialog.getByRole('button', { name: 'Create' }).click();
+      await expect(page.locator('#board')).toBeVisible();
+
+      // The project create is still in flight - add a task right away,
+      // while its real server id is still unknown.
+      const title = `F4 task ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(title);
+      await page.getByLabel('New task in To do').press('Enter');
+      await expect(page.locator('article.card').filter({ hasText: title })).toHaveCount(1);
+
+      // Give the delayed project create, and the task create queued
+      // behind it, time to actually land on the server.
+      await page.waitForTimeout(3500);
+
+      await page.reload();
+      await expect(page.locator('article.card').filter({ hasText: title })).toHaveCount(1, { timeout: 10000 });
+    } finally {
+      await ctx.close();
+    }
   });
 });

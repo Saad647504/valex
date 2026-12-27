@@ -930,8 +930,7 @@ class ServerStore {
     if (!trimmed) return null;
     const p = this.state.projects[projectIndex];
     if (!p) return null;
-    const serverProjectId = this.projectIdByKey.get(p.key);
-    const columnId = serverProjectId ? this.columnIdFor(serverProjectId, column) : undefined;
+    const projectKey = p.key;
     let created: Task | null = null;
     const provisionalId = Math.max(0, p.seq || 0, ...p.tasks.map((t) => t.id)) + 1;
     this.update((d) => {
@@ -943,46 +942,69 @@ class ServerStore {
       this.logActivity(proj, 'DU', 'created', provisionalId);
       created = task;
     });
-    if (serverProjectId && columnId) {
+    // Registered up front, before the project's own real id is even known -
+    // a move or edit fired right after this one needs this waiter to find,
+    // not just whatever eventually gets set up once the network call below
+    // actually goes out.
+    if (!this.taskCuidWaiters.has(projectKey)) this.taskCuidWaiters.set(projectKey, new Map());
+    const waiter = makePendingId();
+    this.taskCuidWaiters.get(projectKey)!.set(provisionalId, waiter);
+    void (async () => {
+      let serverProjectId: string;
+      try {
+        serverProjectId = await this.awaitProjectServerId(projectKey);
+      } catch (err) {
+        this.rejectTaskCuidWaiter(projectKey, provisionalId);
+        this.update((d) => {
+          const proj = d.projects[projectIndex];
+          if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
+        });
+        if (!(err instanceof UpstreamCreateFailedError)) say(apiErrorMessage(err));
+        return;
+      }
+      const columnId = this.columnIdFor(serverProjectId, column);
+      if (!columnId) {
+        this.rejectTaskCuidWaiter(projectKey, provisionalId);
+        this.update((d) => {
+          const proj = d.projects[projectIndex];
+          if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
+        });
+        say("Couldn't find that column. Try again.");
+        return;
+      }
       if (!this.pendingTaskCreates.has(serverProjectId)) this.pendingTaskCreates.set(serverProjectId, []);
       this.pendingTaskCreates.get(serverProjectId)!.push(provisionalId);
-      const projectKey = p.key;
-      if (!this.taskCuidWaiters.has(projectKey)) this.taskCuidWaiters.set(projectKey, new Map());
-      const waiter = makePendingId();
-      this.taskCuidWaiters.get(projectKey)!.set(provisionalId, waiter);
-      void taskAPI
-        .createTask({ title: trimmed, projectId: serverProjectId, columnId })
-        .then(({ task }: { task: ServerTask }) => {
-          this.registerTask(serverProjectId, task.number, task.id);
-          this.resolveTaskCuidWaiter(projectKey, provisionalId, task.id);
-          const pending = this.pendingTaskCreates.get(serverProjectId);
-          const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
-          if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
-          if (task.number === provisionalId) return;
-          this.update((d) => {
-            const proj = d.projects[projectIndex];
-            // The task-created echo for this exact task can beat this
-            // response back and already have renumbered it (the provisional
-            // id guessed here can be stale right after a refresh, since the
-            // server's own counter never goes back down after a delete) -
-            // nothing left to do if so.
-            const existing = proj?.tasks.find((t) => t.id === provisionalId);
-            if (existing) existing.id = task.number;
-            if (d.focus.projectKey === proj?.key && d.focus.taskId === provisionalId) d.focus.taskId = task.number;
-          });
-        })
-        .catch((err) => {
-          this.rejectTaskCuidWaiter(projectKey, provisionalId);
-          const pending = this.pendingTaskCreates.get(serverProjectId);
-          const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
-          if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
-          this.update((d) => {
-            const proj = d.projects[projectIndex];
-            if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
-          });
-          say(apiErrorMessage(err));
+      try {
+        const { task } = (await taskAPI.createTask({ title: trimmed, projectId: serverProjectId, columnId })) as { task: ServerTask };
+        this.registerTask(serverProjectId, task.number, task.id);
+        this.resolveTaskCuidWaiter(projectKey, provisionalId, task.id);
+        const pending = this.pendingTaskCreates.get(serverProjectId);
+        const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
+        if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
+        if (task.number === provisionalId) return;
+        this.update((d) => {
+          const proj = d.projects[projectIndex];
+          // The task-created echo for this exact task can beat this
+          // response back and already have renumbered it (the provisional
+          // id guessed here can be stale right after a refresh, since the
+          // server's own counter never goes back down after a delete) -
+          // nothing left to do if so.
+          const existing = proj?.tasks.find((t) => t.id === provisionalId);
+          if (existing) existing.id = task.number;
+          if (d.focus.projectKey === proj?.key && d.focus.taskId === provisionalId) d.focus.taskId = task.number;
         });
-    }
+      } catch (err) {
+        this.rejectTaskCuidWaiter(projectKey, provisionalId);
+        const pending = this.pendingTaskCreates.get(serverProjectId);
+        const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
+        if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
+        this.update((d) => {
+          const proj = d.projects[projectIndex];
+          if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
+        });
+        say(apiErrorMessage(err));
+      }
+    })();
     return created;
   }
 
@@ -1116,8 +1138,7 @@ class ServerStore {
       },
       async () => {
         const cuid = await this.awaitTaskCuid(projectKey, taskId);
-        const serverProjectId = this.projectIdByKey.get(projectKey);
-        if (!serverProjectId) throw new Error("That project hasn't finished saving yet. Try again.");
+        const serverProjectId = await this.awaitProjectServerId(projectKey);
         const columnId = this.columnIdFor(serverProjectId, toColumn);
         if (!columnId) throw new Error("Couldn't find that column. Try again.");
         const afterCuid = anchorId === undefined ? undefined : anchorId === null ? null : await this.awaitTaskCuid(projectKey, anchorId);
@@ -1146,8 +1167,7 @@ class ServerStore {
       },
       async () => {
         const cuid = await this.awaitTaskCuid(projectKey, taskId);
-        const serverProjectId = this.projectIdByKey.get(projectKey);
-        if (!serverProjectId) throw new Error("That project hasn't finished saving yet. Try again.");
+        const serverProjectId = await this.awaitProjectServerId(projectKey);
         const columnId = this.columnIdFor(serverProjectId, toColumn);
         if (!columnId) throw new Error("Couldn't find that column. Try again.");
         await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: null });
@@ -1525,8 +1545,6 @@ class ServerStore {
     if (!project) return;
     const projectKey = project.key;
     const taskId = d.focus.taskId;
-    const serverProjectId = this.projectIdByKey.get(projectKey);
-    const cuid = this.taskCuid(projectKey, taskId);
     const wasRunning = d.focus.running;
     this.update((draft) => {
       draft.focus.running = !draft.focus.running;
@@ -1544,18 +1562,33 @@ class ServerStore {
     }
     const waiter = makePendingId();
     this.focusSessionWaiter = waiter;
-    void sessionAPI
-      .startSession({ duration: 24 * 60 * 60, projectId: serverProjectId, taskId: cuid })
-      .then(({ session }: { session: any }) => {
+    void (async () => {
+      let serverProjectId: string;
+      let cuid: string;
+      try {
+        [serverProjectId, cuid] = await Promise.all([this.awaitProjectServerId(projectKey), this.awaitTaskCuid(projectKey, taskId)]);
+      } catch (err) {
+        this.focusSessionWaiter = null;
+        waiter.reject(new UpstreamCreateFailedError());
+        this.update((draft) => {
+          draft.focus.running = false;
+        });
+        if (!(err instanceof UpstreamCreateFailedError)) say(apiErrorMessage(err));
+        return;
+      }
+      try {
+        const { session } = (await sessionAPI.startSession({ duration: 24 * 60 * 60, projectId: serverProjectId, taskId: cuid })) as {
+          session: any;
+        };
         this.activeFocusSessionId = session.id;
         this.focusSessionWaiter = null;
         waiter.resolve(session.id);
-      })
-      .catch((err: unknown) => {
+      } catch (err) {
         this.focusSessionWaiter = null;
         waiter.reject(new UpstreamCreateFailedError());
         say(apiErrorMessage(err));
-      });
+      }
+    })();
   }
 
   /** Runs `fn` against the active focus session's real id, waiting for a start still in flight instead of silently skipping - a no-op if that start already failed (already announced by toggleFocusRunning() itself). */
@@ -1651,13 +1684,26 @@ class ServerStore {
     this.update((d) => {
       d.notes.unshift(created);
     });
-    const myProjectKey = this.state.projects[this.state.activeProjectIndex]?.key;
-    const serverProjectId = !created.pv && myProjectKey ? this.projectIdByKey.get(myProjectKey) : undefined;
     const waiter = makePendingId();
     this.noteCreateWaiters.set(created.id, waiter);
-    void notesAPI
-      .createNote({ title: created.t, content: created.b, color: NOTE_COLOR_HEX(created.c), projectId: serverProjectId, isPrivate: created.pv })
-      .then(async ({ note: saved }: { note: any }) => {
+    void (async () => {
+      const myProjectKey = this.state.projects[this.state.activeProjectIndex]?.key;
+      let serverProjectId: string | undefined;
+      if (!created.pv && myProjectKey) {
+        try {
+          serverProjectId = await this.awaitProjectServerId(myProjectKey);
+        } catch {
+          serverProjectId = undefined;
+        }
+      }
+      try {
+        const { note: saved } = await notesAPI.createNote({
+          title: created.t,
+          content: created.b,
+          color: NOTE_COLOR_HEX(created.c),
+          projectId: serverProjectId,
+          isPrivate: created.pv,
+        });
         this.noteCreateWaiters.delete(created.id);
         waiter.resolve(saved.id);
         if (created.g) await notesAPI.updateNote(saved.id, { tags: [created.g] }).catch(() => {});
@@ -1665,15 +1711,15 @@ class ServerStore {
           const existing = d.notes.find((n) => n.id === created.id);
           if (existing) existing.id = saved.id;
         });
-      })
-      .catch((err: unknown) => {
+      } catch (err) {
         this.noteCreateWaiters.delete(created.id);
         waiter.reject(new UpstreamCreateFailedError());
         this.update((d) => {
           d.notes = d.notes.filter((n) => n.id !== created.id);
         });
         say(apiErrorMessage(err));
-      });
+      }
+    })();
   }
 
   deleteNote(id: string) {

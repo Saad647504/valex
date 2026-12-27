@@ -496,6 +496,13 @@ describe('linking a personal GitHub account', () => {
 
     const identity = await prisma.githubIdentity.findUniqueOrThrow({ where: { userId: user.id } });
     expect(identity.githubUserId).toBe(8001);
+
+    const status = await request(app).get('/api/github/account/link').set('Authorization', `Bearer ${token}`);
+    expect(status.body).toEqual({ linked: true, githubLogin: 'link-self-gh' });
+
+    await request(app).delete('/api/github/account/link').set('Authorization', `Bearer ${token}`);
+    const afterUnlink = await request(app).get('/api/github/account/link').set('Authorization', `Bearer ${token}`);
+    expect(afterUnlink.body).toEqual({ linked: false });
   });
 
   it('refuses to link a GitHub account already linked to someone else', async () => {

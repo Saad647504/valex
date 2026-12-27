@@ -231,6 +231,15 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
     })
   );
 
+  router.get(
+    '/account/link',
+    asyncRoute(async (req, res) => {
+      const userId = asAuthed(req).user.id;
+      const identity = await prisma.githubIdentity.findUnique({ where: { userId } });
+      res.json(identity ? { linked: true, githubLogin: identity.githubLogin } : { linked: false });
+    })
+  );
+
   router.delete(
     '/account/link',
     asyncRoute(async (req, res) => {

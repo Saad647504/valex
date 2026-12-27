@@ -468,6 +468,39 @@ export const notesAPI = {
 // GitHub APIs
 export const githubAPI = {
   getStatus: () => apiRequest('/api/github/status'),
+
+  getConfig: (): Promise<{ enabled: boolean }> => apiRequest('/api/github/config'),
+
+  getAccountLink: (): Promise<{ linked: boolean; githubLogin?: string }> => apiRequest('/api/github/account/link'),
+
+  linkAccountStart: (redirectUri: string): Promise<{ authorizeUrl: string }> =>
+    apiRequest('/api/github/account/link/start', { method: 'POST', body: JSON.stringify({ redirectUri }) }),
+
+  linkAccountCallback: (code: string, state: string, redirectUri: string): Promise<{ githubLogin: string }> =>
+    apiRequest('/api/github/account/link/callback', { method: 'POST', body: JSON.stringify({ code, state, redirectUri }) }),
+
+  unlinkAccount: () => apiRequest('/api/github/account/link', { method: 'DELETE' }),
+
+  connectStart: (projectId: string, redirectUri: string): Promise<{ authorizeUrl: string }> =>
+    apiRequest(`/api/github/projects/${projectId}/connect/start`, { method: 'POST', body: JSON.stringify({ redirectUri }) }),
+
+  connectCallback: (
+    projectId: string,
+    code: string,
+    state: string,
+    redirectUri: string
+  ): Promise<
+    | { status: 'needs-install'; installUrl: string }
+    | { status: 'no-repositories' }
+    | { status: 'pick'; pickToken: string; options: Array<{ installationId: number; repositoryId: number; repositoryFullName: string }> }
+  > => apiRequest(`/api/github/projects/${projectId}/connect/callback`, { method: 'POST', body: JSON.stringify({ code, state, redirectUri }) }),
+
+  connectFinish: (projectId: string, pickToken: string, repositoryId: number) =>
+    apiRequest(`/api/github/projects/${projectId}/connect/finish`, { method: 'POST', body: JSON.stringify({ pickToken, repositoryId }) }),
+
+  disconnect: (projectId: string) => apiRequest(`/api/github/projects/${projectId}/disconnect`, { method: 'POST' }),
+
+  getProjectStatus: (projectId: string) => apiRequest(`/api/github/projects/${projectId}/status`),
 };
 
 

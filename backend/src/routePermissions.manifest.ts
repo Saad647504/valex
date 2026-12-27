@@ -94,6 +94,7 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   'POST /api/github/webhook': { kind: 'public' },
   'POST /api/github/account/link/start': { kind: 'authenticated' },
   'POST /api/github/account/link/callback': { kind: 'authenticated' },
+  'GET /api/github/account/link': { kind: 'authenticated' },
   'DELETE /api/github/account/link': { kind: 'authenticated' },
   'POST /api/github/projects/:projectId/connect/start': {
     kind: 'project',

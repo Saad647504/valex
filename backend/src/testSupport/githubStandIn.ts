@@ -40,6 +40,7 @@ export interface RawCommit {
   authorName: string;
   authorEmail: string;
   authorLogin: string | null;
+  authorGithubId: number | null;
   date: string;
   url: string;
 }
@@ -64,7 +65,7 @@ function toApiShape(c: RawCommit) {
     sha: c.sha,
     html_url: c.url,
     commit: { message: c.message, author: { name: c.authorName, email: c.authorEmail, date: c.date } },
-    author: c.authorLogin ? { login: c.authorLogin } : null,
+    author: c.authorLogin ? { id: c.authorGithubId, login: c.authorLogin } : null,
   };
 }
 

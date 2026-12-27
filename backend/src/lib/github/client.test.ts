@@ -114,8 +114,8 @@ describe('getRepoDefaultBranch / listCommitsSince / getCommit / listPullRequestC
   it('lists commits since a given point, newest-matching first as the stand-in returns them', async () => {
     standIn.world.repos['anna-org/valex-demo'] = { defaultBranch: 'main' };
     standIn.world.commitsByRepo['anna-org/valex-demo'] = [
-      { sha: 'sha1', message: 'fixes FT-1', authorName: 'Anna', authorEmail: 'anna@example.com', authorLogin: 'anna-gh', date: '2026-12-20T00:00:00Z', url: 'https://github.com/x/1' },
-      { sha: 'sha2', message: 'fixes FT-2', authorName: 'Ben', authorEmail: 'ben@example.com', authorLogin: 'ben-gh', date: '2026-12-26T00:00:00Z', url: 'https://github.com/x/2' },
+      { sha: 'sha1', message: 'fixes FT-1', authorName: 'Anna', authorEmail: 'anna@example.com', authorLogin: 'anna-gh', authorGithubId: 501, date: '2026-12-20T00:00:00Z', url: 'https://github.com/x/1' },
+      { sha: 'sha2', message: 'fixes FT-2', authorName: 'Ben', authorEmail: 'ben@example.com', authorLogin: 'ben-gh', authorGithubId: 502, date: '2026-12-26T00:00:00Z', url: 'https://github.com/x/2' },
     ];
 
     const all = await listCommitsSince(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo', { sha: 'main' });
@@ -128,7 +128,7 @@ describe('getRepoDefaultBranch / listCommitsSince / getCommit / listPullRequestC
   it('reads a single commit by sha', async () => {
     standIn.world.repos['anna-org/valex-demo'] = { defaultBranch: 'main' };
     standIn.world.commitsByRepo['anna-org/valex-demo'] = [
-      { sha: 'sha1', message: 'fixes FT-1', authorName: 'Anna', authorEmail: 'anna@example.com', authorLogin: 'anna-gh', date: '2026-12-20T00:00:00Z', url: 'https://github.com/x/1' },
+      { sha: 'sha1', message: 'fixes FT-1', authorName: 'Anna', authorEmail: 'anna@example.com', authorLogin: 'anna-gh', authorGithubId: 501, date: '2026-12-20T00:00:00Z', url: 'https://github.com/x/1' },
     ];
     const commit = await getCommit(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo', 'sha1');
     expect(commit).toMatchObject({ sha: 'sha1', message: 'fixes FT-1', authorLogin: 'anna-gh' });
@@ -136,7 +136,7 @@ describe('getRepoDefaultBranch / listCommitsSince / getCommit / listPullRequestC
 
   it('lists a pull request\'s own commits, independent of what the repo-wide commits list has', async () => {
     standIn.world.pullCommits['anna-org/valex-demo/7'] = [
-      { sha: 'original-sha', message: 'fixes FT-3', authorName: 'Ben', authorEmail: 'ben@example.com', authorLogin: 'ben-gh', date: '2026-12-26T00:00:00Z', url: 'https://github.com/x/3' },
+      { sha: 'original-sha', message: 'fixes FT-3', authorName: 'Ben', authorEmail: 'ben@example.com', authorLogin: 'ben-gh', authorGithubId: 502, date: '2026-12-26T00:00:00Z', url: 'https://github.com/x/3' },
     ];
     const commits = await listPullRequestCommits(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo', 7);
     expect(commits.map((c) => c.sha)).toEqual(['original-sha']);

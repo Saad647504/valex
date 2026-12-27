@@ -22,6 +22,10 @@ export interface GithubCommitRef {
   authorName: string;
   authorEmail: string | null;
   authorLogin: string | null;
+  // GitHub's own stable numeric id for the author - matched against
+  // GithubIdentity.githubUserId to attribute a commit to a Valex
+  // account (point 8). A login can be renamed; this can't.
+  authorGithubId: number | null;
   url: string;
   committedAt: string;
 }
@@ -160,7 +164,7 @@ function toCommitRef(raw: {
   sha: string;
   html_url: string;
   commit: { message: string; author: { name: string; email: string; date: string } };
-  author: { login: string } | null;
+  author: { id: number; login: string } | null;
 }): GithubCommitRef {
   return {
     sha: raw.sha,
@@ -168,6 +172,7 @@ function toCommitRef(raw: {
     authorName: raw.commit.author?.name ?? 'Unknown',
     authorEmail: raw.commit.author?.email ?? null,
     authorLogin: raw.author?.login ?? null,
+    authorGithubId: raw.author?.id ?? null,
     url: raw.html_url,
     committedAt: raw.commit.author?.date ?? new Date().toISOString(),
   };

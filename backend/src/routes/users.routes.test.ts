@@ -60,7 +60,33 @@ describe('users routes', () => {
       .put('/api/users/password')
       .set('Authorization', `Bearer ${user.token}`)
       .send({ currentPassword: 'definitely-wrong', newPassword: 'brand-new-password-1' });
-    expect(res.status).toBe(401);
+    // 403, not 401 - apiRequest() on the client treats any 401 as "the
+    // session itself ended" and signs out. A wrong *current* password on
+    // an otherwise-valid, still-logged-in request is a different thing
+    // entirely, and must never cost the person their session.
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('WRONG_PASSWORD');
+    expect(res.body.message).toBe('Current password is incorrect.');
+
+    // The token from before the (failed) attempt still works.
+    const stillIn = await request(app).get('/api/users/me').set('Authorization', `Bearer ${user.token}`);
+    expect(stillIn.status).toBe(200);
+  });
+
+  it('still caps repeated wrong-password attempts at 10, even though they now answer 403 instead of 401', async () => {
+    const user = await makeUser('pwLimit');
+    testUserIds.push(user.user.id);
+    const attempts = await Promise.all(
+      Array.from({ length: 11 }, () =>
+        request(app)
+          .put('/api/users/password')
+          .set('Authorization', `Bearer ${user.token}`)
+          .send({ currentPassword: 'definitely-wrong', newPassword: 'brand-new-password-1' })
+      )
+    );
+    const statuses = attempts.map((r) => r.status).sort((a, b) => a - b);
+    expect(statuses.filter((s) => s === 403)).toHaveLength(10);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(1);
   });
 
   it('a successful password change logs out every other session (passwordChangedAt advances)', async () => {
@@ -132,23 +158,29 @@ describe('users routes', () => {
       .put('/api/users/profile')
       .set('Authorization', `Bearer ${user.token}`)
       .send({ email: `vitest-users-changed-${Date.now()}@example.com` });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('WRONG_PASSWORD');
 
     const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } });
     expect(unchanged.email).toBe(user.user.email);
   });
 
-  it('refuses to change the email with the wrong current password', async () => {
+  it('refuses to change the email with the wrong current password, and never invalidates the session', async () => {
     const user = await makeUser('emailWrongPassword');
     testUserIds.push(user.user.id);
     const res = await request(app)
       .put('/api/users/profile')
       .set('Authorization', `Bearer ${user.token}`)
       .send({ email: `vitest-users-changed-${Date.now()}@example.com`, currentPassword: 'not-the-right-password' });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('WRONG_PASSWORD');
+    expect(res.body.message).toBe('Current password is incorrect.');
 
     const unchanged = await prisma.user.findUniqueOrThrow({ where: { id: user.user.id } });
     expect(unchanged.email).toBe(user.user.email);
+
+    const stillIn = await request(app).get('/api/users/me').set('Authorization', `Bearer ${user.token}`);
+    expect(stillIn.status).toBe(200);
   });
 
   it('changes the email with the correct current password', async () => {
@@ -198,7 +230,7 @@ describe('users routes', () => {
 });
 
 describe('DELETE /api/users/me', () => {
-  it('refuses with the wrong password, and leaves the account untouched', async () => {
+  it('refuses with the wrong password, leaves the account untouched, and never invalidates the session', async () => {
     const user = await makeUser('wrongpw');
     testUserIds.push(user.user.id);
 
@@ -206,10 +238,15 @@ describe('DELETE /api/users/me', () => {
       .delete('/api/users/me')
       .set('Authorization', `Bearer ${user.token}`)
       .send({ password: 'not-the-right-password' });
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe('WRONG_PASSWORD');
+    expect(res.body.message).toBe('Password is incorrect.');
 
     const stillThere = await prisma.user.findUnique({ where: { id: user.user.id } });
     expect(stillThere).not.toBeNull();
+
+    const stillIn = await request(app).get('/api/users/me').set('Authorization', `Bearer ${user.token}`);
+    expect(stillIn.status).toBe(200);
   });
 
   it('deletes the account, reassigns tasks elsewhere to their owner, and reattributes authored content to a placeholder - without breaking demo cleanup', async () => {

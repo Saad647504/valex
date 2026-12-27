@@ -1038,3 +1038,56 @@ test.describe('D: people', () => {
     }
   });
 });
+
+test.describe('E1: a wrong password in Settings never signs you out', () => {
+  test('wrong password on password change, email change, and account deletion all stay signed in', async ({ browser }) => {
+    const pat7 = await registerAccount('pat7');
+    const ctx = await contextSignedInAs(browser, pat7, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/settings');
+
+      // -- password change --
+      await page.getByRole('tab', { name: 'Security' }).click();
+      await page.getByLabel('Current password').fill('definitely-wrong');
+      await page.getByLabel('New password').fill('SomeNewPassword789!');
+      await page.getByRole('button', { name: 'Change password' }).click();
+      await expect(page.getByText('Current password is incorrect.')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('dialog#lg[open]')).toHaveCount(0);
+      let token = await page.evaluate(() => localStorage.getItem('auth_token'));
+      expect(token).toBe(pat7.token);
+
+      // -- email change, no/wrong password --
+      await page.getByRole('tab', { name: 'Profile' }).click();
+      const settings = page.locator('#p-settings');
+      await expect(settings.getByLabel('Email')).toHaveValue(pat7.email, { timeout: 10000 });
+      const newEmail = `pat7-changed-${Date.now()}@valex-test.local`;
+      await settings.getByLabel('Email').fill(newEmail);
+      await expect(settings.getByLabel('Current password')).toBeVisible();
+      await settings.getByLabel('Current password').fill('still-wrong');
+      await settings.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.locator('#say')).toContainText('Current password is incorrect.', { timeout: 10000 });
+      await expect(page.locator('dialog#lg[open]')).toHaveCount(0);
+      token = await page.evaluate(() => localStorage.getItem('auth_token'));
+      expect(token).toBe(pat7.token);
+
+      // -- account deletion, wrong password --
+      await page.getByRole('tab', { name: 'Account' }).click();
+      await page.locator('#p-settings').getByLabel('Password').fill('nope-not-it');
+      await page.getByRole('button', { name: 'Delete my account' }).click();
+      await page.locator('dialog.slipd[open]').getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(page.getByText('Password is incorrect.')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('dialog#lg[open]')).toHaveCount(0);
+      token = await page.evaluate(() => localStorage.getItem('auth_token'));
+      expect(token).toBe(pat7.token);
+
+      // The session really is still good, not just "no login dialog yet".
+      const meRes = await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/users/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      expect(meRes.ok).toBe(true);
+    } finally {
+      await ctx.close();
+    }
+  });
+});

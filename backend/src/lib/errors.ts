@@ -9,10 +9,12 @@ import { ZodError } from 'zod';
  */
 export class AppError extends Error {
   readonly statusCode: number;
+  readonly code?: string;
 
-  constructor(statusCode: number, message: string) {
+  constructor(statusCode: number, message: string, code?: string) {
     super(message);
     this.statusCode = statusCode;
+    this.code = code;
     this.name = new.target.name;
   }
 }
@@ -32,6 +34,19 @@ export class UnauthorizedError extends AppError {
 export class ForbiddenError extends AppError {
   constructor(message = "You don't have access to that.") {
     super(403, message);
+  }
+}
+
+/**
+ * A wrong *current* password on an already-authenticated request (changing
+ * the password itself, deleting the account, changing the email) - never
+ * 401, which apiRequest's own client-side handling treats as "the session
+ * itself ended" and signs the person out. The distinct code lets the
+ * client tell this apart from any other 403 without matching on wording.
+ */
+export class WrongPasswordError extends AppError {
+  constructor(message = 'Current password is incorrect.') {
+    super(403, message, 'WRONG_PASSWORD');
   }
 }
 
@@ -66,7 +81,7 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
   }
 
   if (err instanceof AppError) {
-    res.status(err.statusCode).json({ error: err.message });
+    res.status(err.statusCode).json(err.code ? { error: err.code, message: err.message } : { error: err.message });
     return;
   }
 

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
 import { hashPassword, signToken, verifyPassword } from '@/lib/auth';
 import { deleteOwnAccount } from '@/lib/accountDeletion';
-import { asyncRoute, BadRequestError, ConflictError, UnauthorizedError } from '@/lib/errors';
+import { asyncRoute, BadRequestError, ConflictError, UnauthorizedError, WrongPasswordError } from '@/lib/errors';
 import { prisma } from '@/lib/prisma';
 import { disconnectUserSockets } from '@/realtime/socket';
 import { sharedPersonIds } from '@/lib/sharedPeople';
@@ -122,7 +122,7 @@ export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
         const existing = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
         if (body.email !== existing.email) {
           if (!currentPassword || !(await verifyPassword(currentPassword, existing.password))) {
-            throw new UnauthorizedError('Current password is incorrect.');
+            throw new WrongPasswordError();
           }
         }
       }
@@ -153,7 +153,7 @@ export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
 
       const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
       if (!(await verifyPassword(body.currentPassword, user.password))) {
-        throw new UnauthorizedError('Current password is incorrect.');
+        throw new WrongPasswordError();
       }
 
       // Every session issued before now ends - see requireAuth's and the
@@ -185,7 +185,7 @@ export function usersRoutes(env: AppEnv, io?: SocketIOServer): Router {
 
       const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
       if (!(await verifyPassword(body.password, user.password))) {
-        throw new UnauthorizedError('Password is incorrect.');
+        throw new WrongPasswordError('Password is incorrect.');
       }
 
       // Cut off every live connection before the row (and their ability

@@ -1139,3 +1139,46 @@ test.describe('E4: pages other than the board never show the board\u2019s own em
     }
   });
 });
+
+test.describe('E5: pages that need project data show their own empty/failed state, never a blank page', () => {
+  test('Focus, AI, Analytics and Team all offer "Name your first project." for a brand-new account', async ({ browser }) => {
+    const pat10 = await registerAccount('pat10');
+    const ctx = await contextSignedInAs(browser, pat10, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      for (const path of ['/app/focus', '/app/ai', '/app/analytics', '/app/team']) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { name: 'Name your first project.' })).toBeVisible({ timeout: 10000 });
+        await expect(page.getByRole('button', { name: 'Go to the board' })).toBeVisible();
+      }
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('a failed load shows "Couldn\u2019t load..." with Try again, on Focus and Notes alike - never "No notes yet."', async ({ browser }) => {
+    const pat11 = await registerAccount('pat11');
+    await createProject(pat11, `E5 Project ${Date.now()}`, uniqueKey('E5'));
+    const ctx = await contextSignedInAs(browser, pat11, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.route('**/api/projects', (route) => route.abort('failed'));
+
+      await page.goto('/app/focus');
+      // Every page mounts unconditionally (hidden or not) - a plain
+      // getByText() ignores the `hidden` attribute and matches all of
+      // them at once, unlike getByRole() which the accessibility tree
+      // already excludes hidden content from. Scoped to the one page
+      // actually showing right now.
+      await expect(page.locator('#p-focus').getByText('Couldn\u2019t load your projects.')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+
+      await page.goto('/app/notes');
+      await expect(page.locator('#p-notes').getByText('Couldn\u2019t load your notes.')).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await expect(page.locator('#p-notes').getByText('No notes yet.')).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+});

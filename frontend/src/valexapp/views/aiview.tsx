@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { useDemoState, useDemoStore, type Project, type Task } from '@/data';
 import { useAuth } from '@/data/auth';
 import { aiAPI } from '@/lib/api';
+import NoProjectState from './noprojectstate';
 
 const TRIES = ['What should I do first?', 'Check the team workload', 'Give me task ideas', 'Improve this project'];
 const DEMO_IDEAS = ['Write a test for broken messages', 'Test the site on slow phones', 'Check color contrast on every page'];
@@ -166,7 +167,7 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
 
   // Every app page mounts unconditionally (see shell.tsx) - a brand new
   // real account genuinely has zero projects until it creates one.
-  if (!project) return null;
+  if (!project) return <NoProjectState pageId="p-ai" hidden={hidden} />;
   const realProjectId = store.getRealProjectId(project.key);
 
   const insights = (() => {

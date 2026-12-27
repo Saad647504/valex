@@ -73,7 +73,14 @@ export default function NotesView({ hidden, noteId }: { hidden?: boolean; noteId
         </div>
       </header>
       <div id="wall" className={listMode ? 'li' : ''}>
-        {list.length ? (
+        {state.loadStatus === 'failed' ? (
+          <div className="empty-state">
+            <p>Couldn&rsquo;t load your notes.</p>
+            <button className="yb" type="button" onClick={() => store.retryLoad()}>
+              Try again
+            </button>
+          </div>
+        ) : state.loadStatus === 'loading' ? null : list.length ? (
           list.map((n) => (
             <button
               key={n.id}

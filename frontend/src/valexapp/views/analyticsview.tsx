@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useDemoState } from '@/data';
 import type { Priority } from '@/data';
+import NoProjectState from './noprojectstate';
 
 function hm(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -49,7 +50,7 @@ export default function AnalyticsView({ hidden }: { hidden?: boolean }) {
 
   // Every app page mounts unconditionally (see shell.tsx) - a brand new
   // real account genuinely has zero projects until it creates one.
-  if (!project) return null;
+  if (!project) return <NoProjectState pageId="p-stats" hidden={hidden} />;
 
   const d = project.tasks.filter((k) => k.c === 2).length;
   const g = project.tasks.filter((k) => k.c === 1).length;

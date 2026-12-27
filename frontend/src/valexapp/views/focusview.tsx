@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useDemoState, useDemoStore } from '@/data';
 import { useAppRouter } from '../router/useapprouter';
 import { say } from '../board/toast';
+import NoProjectState from './noprojectstate';
 
 function hm(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -33,7 +34,7 @@ export default function FocusView({ hidden }: { hidden?: boolean }) {
 
   // Every app page mounts unconditionally (see shell.tsx) - a brand new
   // real account genuinely has zero projects until it creates one.
-  if (!project) return null;
+  if (!project) return <NoProjectState pageId="p-focus" hidden={hidden} />;
 
   const task = shouldReset ? undefined : focusTask;
   const list = task && !(focusProject === project && mine.some((m) => m.id === task.id)) ? [task, ...mine] : mine;

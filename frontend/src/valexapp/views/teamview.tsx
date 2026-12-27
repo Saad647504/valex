@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore, type Role } from '@/data';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
 import { say } from '../board/toast';
+import NoProjectState from './noprojectstate';
 
 function plural(n: number, w: string): string {
   return `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -77,7 +78,7 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
   // hook above, never before - an early return earlier than this would
   // make this component call a different number of hooks depending on
   // whether a project exists yet, which is exactly what broke it before.
-  if (!project) return null;
+  if (!project) return <NoProjectState pageId="p-team" hidden={hidden} />;
 
   function copyInviteLink() {
     if (!state.lastInviteLink) return;

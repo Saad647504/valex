@@ -39,6 +39,32 @@ function localId(prefix: string): string {
   return `${prefix}${Date.now().toString(36)}${idCounter}`;
 }
 
+/**
+ * Thrown by an awaited PendingId whose creation already failed - that
+ * failure already removed the item and told the person why, so
+ * withRollback rolls this queued change back silently instead of
+ * announcing the same thing a second time.
+ */
+class UpstreamCreateFailedError extends Error {}
+
+interface PendingId {
+  promise: Promise<string>;
+  resolve: (id: string) => void;
+  reject: (err: unknown) => void;
+}
+
+/** A still-being-created item's eventual real id (or the fact that it never got one) - anything that needs the id while creation is in flight awaits this instead of silently skipping. */
+function makePendingId(): PendingId {
+  let resolve!: (id: string) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<string>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  promise.catch(() => {});
+  return { promise, resolve, reject };
+}
+
 function apiErrorMessage(err: unknown): string {
   const anyErr = err as { status?: number; code?: string; body?: { error?: string; message?: string }; message?: string } | null;
   // .message is the human-readable one whenever both are sent (some
@@ -241,6 +267,15 @@ class ServerStore {
   private userIdByPersonKey = new Map<string, string>();
   private usedPersonKeys = new Set(['DU', 'UN', 'SYS']);
   private activeFocusSessionId: string | null = null;
+  // Each of these lets a change made while its item is still being
+  // created - before the real id above is known - wait for that id
+  // (or for the creation's own failure) instead of silently doing
+  // nothing or firing against a temporary id. See awaitTaskCuid() etc.
+  private taskCuidWaiters = new Map<string, Map<number, PendingId>>();
+  private checklistItemWaiters = new Map<string, Map<number, PendingId>>();
+  private noteCreateWaiters = new Map<string, PendingId>();
+  private projectCreateWaiters = new Map<string, PendingId>();
+  private focusSessionWaiter: PendingId | null = null;
 
   constructor() {
     this.ensureLoaded();
@@ -573,7 +608,10 @@ class ServerStore {
       return await serverCall();
     } catch (err) {
       this.update(undoMutate);
-      say(apiErrorMessage(err));
+      // The item this change was waiting on already failed to be
+      // created, and that failure already said so - don't say it again
+      // for every change that happened to be queued behind it.
+      if (!(err instanceof UpstreamCreateFailedError)) say(apiErrorMessage(err));
       return null;
     }
   }
@@ -790,6 +828,8 @@ class ServerStore {
       d.boardFilter = 'all';
     });
     const key = this.state.projects[this.state.activeProjectIndex].key;
+    const waiter = makePendingId();
+    this.projectCreateWaiters.set(key, waiter);
     void projectAPI
       .createProject({ name, description: desc, key })
       .then(({ project }: { project: any }) => {
@@ -798,8 +838,12 @@ class ServerStore {
           project.id,
           [...project.columns].sort((a: any, b: any) => a.position - b.position).map((c: any) => c.id)
         );
+        this.projectCreateWaiters.delete(key);
+        waiter.resolve(project.id);
       })
       .catch((err: unknown) => {
+        this.projectCreateWaiters.delete(key);
+        waiter.reject(new UpstreamCreateFailedError());
         this.update((d) => {
           d.projects = d.projects.filter((p) => p.key !== key);
           if (d.activeProjectIndex >= d.projects.length) d.activeProjectIndex = Math.max(0, d.projects.length - 1);
@@ -812,7 +856,6 @@ class ServerStore {
     const project = this.state.projects[index];
     if (!project) return;
     const projectKey = project.key;
-    const serverId = this.projectIdByKey.get(projectKey);
     const previousName = project.name;
     const previousDesc = project.desc;
     void this.withRollback(
@@ -823,7 +866,8 @@ class ServerStore {
         p.desc = desc;
       },
       async () => {
-        if (serverId) await projectAPI.updateProject(serverId, { name, description: desc });
+        const serverId = await this.awaitProjectServerId(projectKey);
+        await projectAPI.updateProject(serverId, { name, description: desc });
       },
       (d) => {
         const p = d.projects.find((pr) => pr.key === projectKey);
@@ -838,7 +882,6 @@ class ServerStore {
     const project = this.state.projects[index];
     if (!project) return;
     const projectKey = project.key;
-    const serverId = this.projectIdByKey.get(projectKey);
     void this.withRollback(
       (d) => {
         if (d.projects.length < 2) return;
@@ -852,7 +895,7 @@ class ServerStore {
         else if (i < d.activeProjectIndex) d.activeProjectIndex -= 1;
       },
       async () => {
-        if (!serverId) return;
+        const serverId = await this.awaitProjectServerId(projectKey);
         if (project.own) await projectAPI.deleteProject(serverId);
         else await teamAPI.leaveProject(serverId);
       },
@@ -903,10 +946,15 @@ class ServerStore {
     if (serverProjectId && columnId) {
       if (!this.pendingTaskCreates.has(serverProjectId)) this.pendingTaskCreates.set(serverProjectId, []);
       this.pendingTaskCreates.get(serverProjectId)!.push(provisionalId);
+      const projectKey = p.key;
+      if (!this.taskCuidWaiters.has(projectKey)) this.taskCuidWaiters.set(projectKey, new Map());
+      const waiter = makePendingId();
+      this.taskCuidWaiters.get(projectKey)!.set(provisionalId, waiter);
       void taskAPI
         .createTask({ title: trimmed, projectId: serverProjectId, columnId })
         .then(({ task }: { task: ServerTask }) => {
           this.registerTask(serverProjectId, task.number, task.id);
+          this.resolveTaskCuidWaiter(projectKey, provisionalId, task.id);
           const pending = this.pendingTaskCreates.get(serverProjectId);
           const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
           if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
@@ -924,6 +972,7 @@ class ServerStore {
           });
         })
         .catch((err) => {
+          this.rejectTaskCuidWaiter(projectKey, provisionalId);
           const pending = this.pendingTaskCreates.get(serverProjectId);
           const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
           if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
@@ -935,6 +984,23 @@ class ServerStore {
         });
     }
     return created;
+  }
+
+  /** Settles and forgets provisionalId's waiter, if createTask() (or the task-created echo beating it back) registered one - a no-op otherwise, so either arriving first is fine. */
+  private resolveTaskCuidWaiter(projectKey: string, provisionalId: number, cuid: string) {
+    const byTask = this.taskCuidWaiters.get(projectKey);
+    const waiter = byTask?.get(provisionalId);
+    if (!waiter) return;
+    byTask!.delete(provisionalId);
+    waiter.resolve(cuid);
+  }
+
+  private rejectTaskCuidWaiter(projectKey: string, provisionalId: number) {
+    const byTask = this.taskCuidWaiters.get(projectKey);
+    const waiter = byTask?.get(provisionalId);
+    if (!waiter) return;
+    byTask!.delete(provisionalId);
+    waiter.reject(new UpstreamCreateFailedError());
   }
 
   private applyColumnChange(d: DemoState, p: Project, task: Task, toColumn: Column) {
@@ -951,6 +1017,55 @@ class ServerStore {
     return this.taskCuidByNumber.get(projectKey)?.get(taskId);
   }
 
+  /** The real id a task's own createTask() needs the caller to wait for, if it's still in flight - resolves at once when it's already known, same as before. */
+  private awaitTaskCuid(projectKey: string, taskId: number): Promise<string> {
+    const known = this.taskCuid(projectKey, taskId);
+    if (known) return Promise.resolve(known);
+    const waiter = this.taskCuidWaiters.get(projectKey)?.get(taskId);
+    if (!waiter) return Promise.reject(new Error("That task hasn't finished saving yet. Try again."));
+    return waiter.promise;
+  }
+
+  /** Same idea as awaitTaskCuid(), for a checklist step's own real id. */
+  private awaitChecklistItemId(cuid: string, index: number): Promise<string> {
+    const known = this.checklistItemIds.get(cuid)?.[index];
+    if (known) return Promise.resolve(known);
+    const waiter = this.checklistItemWaiters.get(cuid)?.get(index);
+    if (!waiter) return Promise.reject(new Error("That checklist step hasn't finished saving yet. Try again."));
+    return waiter.promise;
+  }
+
+  private resolveChecklistItemWaiter(cuid: string, index: number, itemId: string) {
+    const byIndex = this.checklistItemWaiters.get(cuid);
+    const waiter = byIndex?.get(index);
+    if (!waiter) return;
+    byIndex!.delete(index);
+    waiter.resolve(itemId);
+  }
+
+  private rejectChecklistItemWaiter(cuid: string, index: number) {
+    const byIndex = this.checklistItemWaiters.get(cuid);
+    const waiter = byIndex?.get(index);
+    if (!waiter) return;
+    byIndex!.delete(index);
+    waiter.reject(new UpstreamCreateFailedError());
+  }
+
+  /** A note's id is its own real id once saveNote()'s create resolves - until then, this is what a later edit/pin/delete on it needs to wait for. Passing through unchanged is correct whenever `id` was never a pending local one to begin with. */
+  private awaitNoteServerId(id: string): Promise<string> {
+    const waiter = this.noteCreateWaiters.get(id);
+    return waiter ? waiter.promise : Promise.resolve(id);
+  }
+
+  /** Same idea as awaitTaskCuid(), for a project's own real id. */
+  private awaitProjectServerId(projectKey: string): Promise<string> {
+    const known = this.projectIdByKey.get(projectKey);
+    if (known) return Promise.resolve(known);
+    const waiter = this.projectCreateWaiters.get(projectKey);
+    if (!waiter) return Promise.reject(new Error("That project hasn't finished saving yet. Try again."));
+    return waiter.promise;
+  }
+
   /** Removes `task` from proj.tasks and puts it back in, in `toColumn`, right before whichever task currently has id `beforeTaskId` (or at the end, if none/not found) - the one piece of splice logic shared by a drag's optimistic move and its undo. */
   private spliceTaskIntoColumn(d: DemoState, proj: Project, task: Task, toColumn: Column, beforeTaskId: number | null) {
     this.applyColumnChange(d, proj, task, toColumn);
@@ -964,8 +1079,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const serverProjectId = this.projectIdByKey.get(projectKey);
-    const cuid = this.taskCuid(projectKey, taskId);
     const fromColumn = p.tasks.find((t) => t.id === taskId)?.c;
     // beforeTaskId is "whatever card should end up right after this drop"
     // (dragcontroller.ts reads it off the drop target's next sibling), but
@@ -974,15 +1087,17 @@ class ServerStore {
     // currently sits right before beforeTaskId in its column, not
     // beforeTaskId itself. No beforeTaskId at all means "drop at the very
     // end", which the server spells by omitting afterTaskId - undefined,
-    // not null (null means "at the top").
-    let afterCuid: string | null | undefined;
+    // not null (null means "at the top"). This is the anchor TASK's own
+    // (client-facing) id - its cuid may still be unknown if it's itself
+    // still being created, so that lookup waits until the server call.
+    let anchorId: number | null | undefined;
     if (beforeTaskId == null) {
-      afterCuid = undefined;
+      anchorId = undefined;
     } else {
       const columnTasks = p.tasks.filter((t) => t.c === toColumn && t.id !== taskId);
       const idx = columnTasks.findIndex((t) => t.id === beforeTaskId);
       const anchor = idx > 0 ? columnTasks[idx - 1] : null;
-      afterCuid = anchor ? this.taskCuid(projectKey, anchor.id) ?? null : null;
+      anchorId = anchor ? anchor.id : null;
     }
     // The task right after this one, before the drag - undoing puts it
     // back in the same spot it started in, not wherever "the top" is.
@@ -1000,9 +1115,12 @@ class ServerStore {
         this.spliceTaskIntoColumn(d, proj, task, toColumn, beforeTaskId);
       },
       async () => {
-        if (!serverProjectId || !cuid) return;
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        const serverProjectId = this.projectIdByKey.get(projectKey);
+        if (!serverProjectId) throw new Error("That project hasn't finished saving yet. Try again.");
         const columnId = this.columnIdFor(serverProjectId, toColumn);
-        if (!columnId) return;
+        if (!columnId) throw new Error("Couldn't find that column. Try again.");
+        const afterCuid = anchorId === undefined ? undefined : anchorId === null ? null : await this.awaitTaskCuid(projectKey, anchorId);
         await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: afterCuid });
       },
       (d) => {
@@ -1018,8 +1136,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const serverProjectId = this.projectIdByKey.get(projectKey);
-    const cuid = this.taskCuid(projectKey, taskId);
     const fromColumn = p.tasks.find((t) => t.id === taskId)?.c;
     void this.withRollback(
       (d) => {
@@ -1029,9 +1145,11 @@ class ServerStore {
         this.applyColumnChange(d, proj, task, toColumn);
       },
       async () => {
-        if (!serverProjectId || !cuid) return;
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        const serverProjectId = this.projectIdByKey.get(projectKey);
+        if (!serverProjectId) throw new Error("That project hasn't finished saving yet. Try again.");
         const columnId = this.columnIdFor(serverProjectId, toColumn);
-        if (!columnId) return;
+        if (!columnId) throw new Error("Couldn't find that column. Try again.");
         await taskAPI.moveTaskTo(cuid, { columnId, afterTaskId: null });
       },
       (d) => {
@@ -1047,8 +1165,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
-    const itemId = cuid && this.checklistItemIds.get(cuid)?.[itemIndex];
     const nextDone = !p.tasks.find((t) => t.id === taskId)?.ck[itemIndex]?.[1];
     void this.withRollback(
       (d) => {
@@ -1057,7 +1173,8 @@ class ServerStore {
         if (item) item[1] = !item[1];
       },
       async () => {
-        if (!cuid || !itemId) return;
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        const itemId = await this.awaitChecklistItemId(cuid, itemIndex);
         await taskAPI.setChecklistItemDone(cuid, itemId, nextDone);
       },
       (d) => {
@@ -1072,38 +1189,55 @@ class ServerStore {
     const trimmed = text.trim();
     if (!trimmed) return;
     const p = this.state.projects[projectIndex];
-    const cuid = p && this.taskCuid(p.key, taskId);
+    if (!p) return;
+    const projectKey = p.key;
+    const uiIndex = p.tasks.find((t) => t.id === taskId)?.ck.length ?? 0;
     this.update((d) => {
       const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
       if (!task) return;
       task.ck.push([trimmed, false]);
     });
-    if (cuid) {
-      // Capture this item's position now, before any await - two adds in
-      // quick succession would otherwise both resolve against "the last
-      // placeholder", not necessarily their own.
+    const removeOptimistic = () => {
+      this.update((d) => {
+        const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
+        if (task && task.ck[uiIndex]?.[0] === trimmed) task.ck.splice(uiIndex, 1);
+      });
+    };
+    void (async () => {
+      let cuid: string;
+      try {
+        cuid = await this.awaitTaskCuid(projectKey, taskId);
+      } catch (err) {
+        removeOptimistic();
+        if (!(err instanceof UpstreamCreateFailedError)) say(apiErrorMessage(err));
+        return;
+      }
+      // Capture this item's position now, before any further await - two
+      // adds in quick succession would otherwise both resolve against "the
+      // last placeholder", not necessarily their own.
       if (!this.checklistItemIds.has(cuid)) this.checklistItemIds.set(cuid, []);
       const ids = this.checklistItemIds.get(cuid)!;
       const index = ids.length;
       ids.push('');
-      void taskAPI
-        .addChecklistItem(cuid, trimmed)
-        .then(({ item }: { item: any }) => {
-          // The live checklist-item-added echo of this exact item can beat
-          // this very response back (onChecklistAdded resolves the same
-          // placeholder when that happens) - don't stomp a real id with
-          // another copy of itself.
-          if (ids[index] === '') ids[index] = item.id;
-        })
-        .catch((err) => {
-          ids.splice(index, 1);
-          this.update((d) => {
-            const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);
-            if (task) task.ck.splice(index, 1);
-          });
-          say(apiErrorMessage(err));
-        });
-    }
+      if (!this.checklistItemWaiters.has(cuid)) this.checklistItemWaiters.set(cuid, new Map());
+      this.checklistItemWaiters.get(cuid)!.set(index, makePendingId());
+      try {
+        const { item } = await taskAPI.addChecklistItem(cuid, trimmed);
+        // The live checklist-item-added echo of this exact item can beat
+        // this very response back (onChecklistAdded resolves the same
+        // placeholder and waiter when that happens) - don't stomp a real id
+        // with another copy of itself.
+        if (ids[index] === '') {
+          ids[index] = item.id;
+          this.resolveChecklistItemWaiter(cuid, index, item.id);
+        }
+      } catch (err) {
+        ids.splice(index, 1);
+        this.rejectChecklistItemWaiter(cuid, index);
+        removeOptimistic();
+        say(apiErrorMessage(err));
+      }
+    })();
   }
 
   addComment(projectIndex: number, taskId: number, text: string) {
@@ -1112,7 +1246,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     // Comments are only ever appended, by this or by onCommentAdded - so
     // the index this push lands on is stable even if someone else's
     // comment is appended after it while the request is in flight.
@@ -1126,7 +1259,8 @@ class ServerStore {
         this.logActivity(proj, 'DU', 'commented on', taskId);
       },
       async () => {
-        if (cuid) await taskAPI.addComment(cuid, trimmed);
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.addComment(cuid, trimmed);
       },
       (d) => {
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
@@ -1141,7 +1275,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     const previous = p.tasks.find((t) => t.id === taskId)?.t;
     void this.withRollback(
       (d) => {
@@ -1149,7 +1282,8 @@ class ServerStore {
         if (task) task.t = trimmed;
       },
       async () => {
-        if (cuid) await taskAPI.updateTask(cuid, { title: trimmed });
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.updateTask(cuid, { title: trimmed });
       },
       (d) => {
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
@@ -1162,7 +1296,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     const previous = p.tasks.find((t) => t.id === taskId)?.n;
     void this.withRollback(
       (d) => {
@@ -1170,7 +1303,8 @@ class ServerStore {
         if (task) task.n = description;
       },
       async () => {
-        if (cuid) await taskAPI.updateTask(cuid, { description });
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.updateTask(cuid, { description });
       },
       (d) => {
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
@@ -1193,7 +1327,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     const userId = this.userIdFor(who);
     const previous = p.tasks.find((t) => t.id === taskId)?.w;
     void this.withRollback(
@@ -1205,7 +1338,8 @@ class ServerStore {
         this.logActivity(proj, 'DU', 'gave', taskId, `to ${who === 'DU' ? 'yourself' : d.people[who]?.name ?? who}`);
       },
       async () => {
-        if (cuid) await taskAPI.updateTask(cuid, { assigneeId: userId ?? null });
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.updateTask(cuid, { assigneeId: userId ?? null });
       },
       (d) => {
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
@@ -1224,9 +1358,8 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return null;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
-    if (!cuid) return null;
     try {
+      const cuid = await this.awaitTaskCuid(projectKey, taskId);
       const { task: updated, message } = await taskAPI.autoAssign(cuid);
       this.update((d) => {
         const proj = d.projects.find((pr) => pr.key === projectKey);
@@ -1245,7 +1378,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     const previous = p.tasks.find((t) => t.id === taskId)?.due;
     void this.withRollback(
       (d) => {
@@ -1253,7 +1385,8 @@ class ServerStore {
         if (task) task.due = due;
       },
       async () => {
-        if (cuid) await taskAPI.updateTask(cuid, { dueDate: due });
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.updateTask(cuid, { dueDate: due });
       },
       (d) => {
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
@@ -1266,7 +1399,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     const previous = p.tasks.find((t) => t.id === taskId)?.p;
     void this.withRollback(
       (d) => {
@@ -1274,7 +1406,8 @@ class ServerStore {
         if (task) task.p = priority;
       },
       async () => {
-        if (cuid) await taskAPI.updateTask(cuid, { priority: PRIORITY_TO_SERVER[priority] });
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.updateTask(cuid, { priority: PRIORITY_TO_SERVER[priority] });
       },
       (d) => {
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
@@ -1287,7 +1420,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     const minutes = parseEstimateMinutes(estimate);
     const previous = p.tasks.find((t) => t.id === taskId)?.e;
     void this.withRollback(
@@ -1296,7 +1428,8 @@ class ServerStore {
         if (task) task.e = estimate;
       },
       async () => {
-        if (cuid) await taskAPI.updateTask(cuid, { estimatedMinutes: minutes ?? null });
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.updateTask(cuid, { estimatedMinutes: minutes ?? null });
       },
       (d) => {
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
@@ -1309,7 +1442,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const cuid = this.taskCuid(projectKey, taskId);
     const removedIndex = p.tasks.findIndex((t) => t.id === taskId);
     const removedTask = p.tasks[removedIndex];
     void this.withRollback(
@@ -1322,7 +1454,8 @@ class ServerStore {
         proj.tasks = proj.tasks.filter((t) => t.id !== taskId);
       },
       async () => {
-        if (cuid) await taskAPI.deleteTask(cuid);
+        const cuid = await this.awaitTaskCuid(projectKey, taskId);
+        await taskAPI.deleteTask(cuid);
       },
       (d) => {
         const proj = d.projects.find((pr) => pr.key === projectKey);
@@ -1389,26 +1522,54 @@ class ServerStore {
     const d = this.state;
     if (!d.focus.taskId || !d.focus.projectKey) return;
     const project = d.projects.find((p) => p.key === d.focus.projectKey);
-    const serverProjectId = project && this.projectIdByKey.get(project.key);
-    const cuid = project && this.taskCuid(project.key, d.focus.taskId);
+    if (!project) return;
+    const projectKey = project.key;
+    const taskId = d.focus.taskId;
+    const serverProjectId = this.projectIdByKey.get(projectKey);
+    const cuid = this.taskCuid(projectKey, taskId);
     const wasRunning = d.focus.running;
     this.update((draft) => {
       draft.focus.running = !draft.focus.running;
     });
     if (wasRunning) {
-      if (this.activeFocusSessionId) void sessionAPI.pauseSession(this.activeFocusSessionId).catch((err) => say(apiErrorMessage(err)));
+      void this.withActiveFocusSessionId((sessionId) => sessionAPI.pauseSession(sessionId));
       return;
     }
-    if (this.activeFocusSessionId) {
-      void sessionAPI.resumeSession(this.activeFocusSessionId).catch((err) => say(apiErrorMessage(err)));
+    if (this.activeFocusSessionId || this.focusSessionWaiter) {
+      // Either already running, or a start from a prior quick
+      // pause-then-resume is still in flight - wait for that same
+      // session instead of starting a second one.
+      void this.withActiveFocusSessionId((sessionId) => sessionAPI.resumeSession(sessionId));
       return;
     }
+    const waiter = makePendingId();
+    this.focusSessionWaiter = waiter;
     void sessionAPI
       .startSession({ duration: 24 * 60 * 60, projectId: serverProjectId, taskId: cuid })
       .then(({ session }: { session: any }) => {
         this.activeFocusSessionId = session.id;
+        this.focusSessionWaiter = null;
+        waiter.resolve(session.id);
       })
-      .catch((err: unknown) => say(apiErrorMessage(err)));
+      .catch((err: unknown) => {
+        this.focusSessionWaiter = null;
+        waiter.reject(new UpstreamCreateFailedError());
+        say(apiErrorMessage(err));
+      });
+  }
+
+  /** Runs `fn` against the active focus session's real id, waiting for a start still in flight instead of silently skipping - a no-op if that start already failed (already announced by toggleFocusRunning() itself). */
+  private async withActiveFocusSessionId(fn: (sessionId: string) => Promise<unknown>) {
+    let sessionId = this.activeFocusSessionId;
+    if (!sessionId && this.focusSessionWaiter) {
+      try {
+        sessionId = await this.focusSessionWaiter.promise;
+      } catch {
+        return;
+      }
+    }
+    if (!sessionId) return;
+    await fn(sessionId).catch((err) => say(apiErrorMessage(err)));
   }
 
   tickFocus() {
@@ -1419,7 +1580,9 @@ class ServerStore {
 
   finishFocus() {
     const sessionId = this.activeFocusSessionId;
+    const waiter = this.focusSessionWaiter;
     this.activeFocusSessionId = null;
+    this.focusSessionWaiter = null;
     this.update((d) => {
       if (d.focus.running) d.focus.running = false;
       if (d.focus.seconds < 30 || !d.focus.projectKey || d.focus.taskId == null) {
@@ -1433,7 +1596,17 @@ class ServerStore {
       d.focusHistory[13] += minutes;
       d.focus.seconds = 0;
     });
-    if (sessionId) void sessionAPI.completeSession(sessionId, {}).catch((err) => say(apiErrorMessage(err)));
+    if (sessionId) {
+      void sessionAPI.completeSession(sessionId, {}).catch((err) => say(apiErrorMessage(err)));
+    } else if (waiter) {
+      // The session's own start was still in flight - complete it as
+      // soon as that resolves instead of losing the time logged.
+      void waiter.promise
+        .then((id) => sessionAPI.completeSession(id, {}))
+        .catch((err) => {
+          if (!(err instanceof UpstreamCreateFailedError)) say(apiErrorMessage(err));
+        });
+    }
   }
 
   // ---- notes ----
@@ -1448,7 +1621,8 @@ class ServerStore {
           if (existing) Object.assign(existing, note);
         },
         async () => {
-          await notesAPI.updateNote(id, {
+          const realId = await this.awaitNoteServerId(id);
+          await notesAPI.updateNote(realId, {
             title: note.t,
             content: note.b,
             tags: note.g != null ? [note.g].filter(Boolean) : undefined,
@@ -1479,9 +1653,13 @@ class ServerStore {
     });
     const myProjectKey = this.state.projects[this.state.activeProjectIndex]?.key;
     const serverProjectId = !created.pv && myProjectKey ? this.projectIdByKey.get(myProjectKey) : undefined;
+    const waiter = makePendingId();
+    this.noteCreateWaiters.set(created.id, waiter);
     void notesAPI
       .createNote({ title: created.t, content: created.b, color: NOTE_COLOR_HEX(created.c), projectId: serverProjectId, isPrivate: created.pv })
       .then(async ({ note: saved }: { note: any }) => {
+        this.noteCreateWaiters.delete(created.id);
+        waiter.resolve(saved.id);
         if (created.g) await notesAPI.updateNote(saved.id, { tags: [created.g] }).catch(() => {});
         this.update((d) => {
           const existing = d.notes.find((n) => n.id === created.id);
@@ -1489,6 +1667,8 @@ class ServerStore {
         });
       })
       .catch((err: unknown) => {
+        this.noteCreateWaiters.delete(created.id);
+        waiter.reject(new UpstreamCreateFailedError());
         this.update((d) => {
           d.notes = d.notes.filter((n) => n.id !== created.id);
         });
@@ -1504,7 +1684,8 @@ class ServerStore {
         d.notes = d.notes.filter((n) => n.id !== id);
       },
       async () => {
-        await notesAPI.deleteNote(id);
+        const realId = await this.awaitNoteServerId(id);
+        await notesAPI.deleteNote(realId);
       },
       (d) => {
         if (!removedNote || d.notes.some((n) => n.id === id)) return;
@@ -1521,7 +1702,8 @@ class ServerStore {
         if (n) n.pinned = !n.pinned;
       },
       async () => {
-        await notesAPI.updateNote(id, { isPinned: next });
+        const realId = await this.awaitNoteServerId(id);
+        await notesAPI.updateNote(realId, { isPinned: next });
       },
       (d) => {
         const n = d.notes.find((n) => n.id === id);
@@ -1591,7 +1773,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const serverProjectId = this.projectIdByKey.get(projectKey);
     const userId = this.userIdFor(person);
     const previousRole = p.roles[person];
     void this.withRollback(
@@ -1600,7 +1781,8 @@ class ServerStore {
         if (proj) proj.roles[person] = role;
       },
       async () => {
-        if (serverProjectId && userId) await teamAPI.setMemberRole(serverProjectId, userId, ROLE_TO_SERVER[role]);
+        const serverProjectId = await this.awaitProjectServerId(projectKey);
+        if (userId) await teamAPI.setMemberRole(serverProjectId, userId, ROLE_TO_SERVER[role]);
       },
       (d) => {
         const proj = d.projects.find((pr) => pr.key === projectKey);
@@ -1613,7 +1795,6 @@ class ServerStore {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const serverProjectId = this.projectIdByKey.get(projectKey);
     const userId = this.userIdFor(person);
     const reassignedTaskIds = p.tasks.filter((t) => t.w === person).map((t) => t.id);
     void this.withRollback(
@@ -1626,7 +1807,8 @@ class ServerStore {
         });
       },
       async () => {
-        if (serverProjectId && userId) await teamAPI.removeMember(serverProjectId, userId);
+        const serverProjectId = await this.awaitProjectServerId(projectKey);
+        if (userId) await teamAPI.removeMember(serverProjectId, userId);
       },
       (d) => {
         const proj = d.projects.find((pr) => pr.key === projectKey);
@@ -1641,39 +1823,48 @@ class ServerStore {
 
   invite(projectIndex: number, email: string, role: Role) {
     const p = this.state.projects[projectIndex];
-    const serverProjectId = p && this.projectIdByKey.get(p.key);
     if (!p || p.invites.some((inv) => inv[0] === email)) return;
+    const projectKey = p.key;
     this.update((d) => {
       const proj = d.projects[projectIndex];
       if (!proj || proj.invites.some((inv) => inv[0] === email)) return;
       proj.invites.push([email, role]);
     });
-    if (!serverProjectId) return;
-    void teamAPI
-      .sendInvitation(serverProjectId, { email, role: ROLE_TO_SERVER[role] })
-      .then(async ({ token }: { token: string }) => {
+    void (async () => {
+      let serverProjectId: string;
+      try {
+        serverProjectId = await this.awaitProjectServerId(projectKey);
+      } catch (err) {
+        this.update((d) => {
+          const proj = d.projects[projectIndex];
+          if (proj) proj.invites = proj.invites.filter((inv) => inv[0] !== email);
+        });
+        if (!(err instanceof UpstreamCreateFailedError)) say(apiErrorMessage(err));
+        return;
+      }
+      try {
+        const { token } = await teamAPI.sendInvitation(serverProjectId, { email, role: ROLE_TO_SERVER[role] });
         this.update((d) => {
           d.lastInviteLink = `${window.location.origin}/invite/${token}`;
         });
         const { invitations } = await teamAPI.getProjectInvitations(serverProjectId).catch(() => ({ invitations: [] }));
         const ids = new Map<string, string>();
         for (const inv of invitations || []) ids.set(inv.email, inv.id);
-        this.invitationIds.set(p.key, ids);
-      })
-      .catch((err: unknown) => {
+        this.invitationIds.set(projectKey, ids);
+      } catch (err) {
         this.update((d) => {
           const proj = d.projects[projectIndex];
           if (proj) proj.invites = proj.invites.filter((inv) => inv[0] !== email);
         });
         say(apiErrorMessage(err));
-      });
+      }
+    })();
   }
 
   cancelInvite(projectIndex: number, email: string) {
     const p = this.state.projects[projectIndex];
     if (!p) return;
     const projectKey = p.key;
-    const serverProjectId = this.projectIdByKey.get(projectKey);
     const invitationId = this.invitationIds.get(projectKey)?.get(email);
     const removedInvite = p.invites.find((inv) => inv[0] === email);
     void this.withRollback(
@@ -1682,7 +1873,8 @@ class ServerStore {
         if (proj) proj.invites = proj.invites.filter((inv) => inv[0] !== email);
       },
       async () => {
-        if (serverProjectId && invitationId) await teamAPI.cancelInvitation(serverProjectId, invitationId);
+        const serverProjectId = await this.awaitProjectServerId(projectKey);
+        if (invitationId) await teamAPI.cancelInvitation(serverProjectId, invitationId);
       },
       (d) => {
         const proj = d.projects.find((pr) => pr.key === projectKey);
@@ -1773,6 +1965,11 @@ class ServerStore {
           optimistic.id = mapped.id;
           if (d.focus.projectKey === proj.key && d.focus.taskId === pendingId) d.focus.taskId = mapped.id;
           task = optimistic;
+          // This echo can beat createTask()'s own response back - resolve
+          // the same waiter it would have, so a change made right after
+          // creating this task doesn't wait for a response that already
+          // arrived under a different name.
+          if (pendingId != null) this.resolveTaskCuidWaiter(key, pendingId, serverTask.id);
         } else {
           task = mapped;
         }
@@ -1858,6 +2055,7 @@ class ServerStore {
     if (pendingIndex >= 0) {
       ids[pendingIndex] = item.id;
       this.checklistItemIds.set(taskCuid, ids);
+      this.resolveChecklistItemWaiter(taskCuid, pendingIndex, item.id);
       return;
     }
     ids.push(item.id);

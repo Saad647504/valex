@@ -1244,6 +1244,218 @@ test.describe('E7: a Viewer is never offered in "Assigned to"', () => {
   });
 });
 
+test.describe('F1: a change made right after creating something is not lost', () => {
+  const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+
+  test('moving a task right after creating it still reaches the server, even with a slow create', async ({ browser }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const projectName = `F1 Move Project ${Date.now()}`;
+      const project = await createProject(anna, projectName, uniqueKey('F1M'));
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+
+      // Only the create itself is slow - everything else is normal speed,
+      // same as the person's own repro.
+      await page.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+
+      const title = `F1 move ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(title);
+      await page.getByLabel('New task in To do').press('Enter');
+
+      // The optimistic card appears at once, long before the delayed
+      // create's own response - move it right away, while its real id is
+      // still unknown.
+      const card = page.locator('article.card').filter({ hasText: title });
+      await expect(card).toHaveCount(1);
+      await card.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.locator('.sheet[data-c="1"] article.card').filter({ hasText: title })).toHaveCount(1);
+
+      // Give the delayed create, and the move queued behind it, time to
+      // actually land on the server.
+      await page.waitForTimeout(3000);
+
+      const res = await fetch(`${BACKEND_URL}/api/projects/${project.id}`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      const { project: serverProject } = await res.json();
+      const columns = [...serverProject.columns].sort((a: any, b: any) => a.position - b.position);
+      expect(columns[0].tasks.some((t: any) => t.title === title)).toBe(false);
+      expect(columns[1].tasks.some((t: any) => t.title === title)).toBe(true);
+
+      // Survives a refresh too, not just the live optimistic state.
+      await page.reload();
+      await expect(page.locator('.sheet[data-c="1"] article.card').filter({ hasText: title })).toHaveCount(1, {
+        timeout: 10000,
+      });
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('setting priority right after creating a task still reaches the server, even with a slow create', async ({
+    browser,
+  }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const projectName = `F1 Priority Project ${Date.now()}`;
+      const project = await createProject(anna, projectName, uniqueKey('F1P'));
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+
+      await page.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+
+      const title = `F1 priority ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(title);
+      await page.getByLabel('New task in To do').press('Enter');
+
+      const card = page.locator('article.card').filter({ hasText: title });
+      await expect(card).toHaveCount(1);
+      await card.click();
+      await page.locator('#task').getByLabel('Priority').selectOption('High');
+      await page.keyboard.press('Escape');
+
+      await page.waitForTimeout(3000);
+
+      const res = await fetch(`${BACKEND_URL}/api/projects/${project.id}`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      const { project: serverProject } = await res.json();
+      const task = serverProject.columns.flatMap((c: any) => c.tasks).find((t: any) => t.title === title);
+      expect(task).toBeTruthy();
+      expect(task.priority).toBe('HIGH');
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('making a just-created shared note private still reaches the server, even with a slow create', async ({
+    browser,
+  }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/notes');
+
+      await page.route('**/api/notes', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1500));
+        await route.continue();
+      });
+
+      const title = `F1 note ${Date.now()}`;
+      await page.getByRole('button', { name: 'New note' }).click();
+      const dialog = page.locator('dialog#nd');
+      await dialog.getByPlaceholder('Title').fill(title);
+      await dialog.getByPlaceholder('Write it down').fill('Starts shared.');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const wall = page.locator('#wall');
+      await expect(wall.getByText(title)).toBeVisible();
+
+      // Reopen it at once and make it private, well before the delayed
+      // create's own response has come back with the note's real id.
+      await wall.getByText(title).click();
+      await expect(dialog.getByPlaceholder('Title')).toHaveValue(title);
+      const shareCheckbox = dialog.getByLabel('Share with my team');
+      await expect(shareCheckbox).toBeChecked();
+      await shareCheckbox.uncheck();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await expect(wall.getByText(title)).toBeVisible();
+
+      // Give the delayed create, and the privacy edit queued behind it,
+      // time to actually land on the server.
+      await page.waitForTimeout(3000);
+
+      const notesRes = await fetch(`${BACKEND_URL}/api/notes`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      const { notes } = await notesRes.json();
+      const saved = notes.find((n: any) => n.title === title);
+      expect(saved).toBeTruthy();
+      expect(saved.isPrivate).toBe(true);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('C12 again, with a slow create: dragging a card to land after one still being created lands it there, not at the top', async ({
+    browser,
+  }) => {
+    const ctxAnna = await contextSignedInAs(browser, anna, BASE_URL);
+    const ctxBen = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const projectName = `F1 Drag Project ${Date.now()}`;
+      const project = await createProject(anna, projectName, uniqueKey('F1D'));
+      const token = await inviteByEmail(anna, project.id, ben.email, 'MEMBER');
+      await acceptInviteByToken(ben, token);
+
+      const pageAnna = await ctxAnna.newPage();
+      await pageAnna.goto('/app/projects');
+      await pageAnna.getByRole('button', { name: `Open ${projectName}` }).click();
+
+      const pageBen = await ctxBen.newPage();
+      await pageBen.goto('/app/projects');
+      await pageBen.getByRole('button', { name: `Open ${projectName}` }).click();
+      await pageBen.waitForTimeout(1000);
+
+      await pageAnna.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 700));
+        await route.continue();
+      });
+
+      const titleA = `F1 Drag A ${Date.now()}`;
+      const titleB = `F1 Drag B ${Date.now()}`;
+      const titleC = `F1 Drag C ${Date.now()}`;
+      // Created back to back, with no wait between them - C's real id is
+      // still unknown (the 700ms delay on its own create hasn't resolved)
+      // when the drag below happens.
+      for (const title of [titleA, titleB, titleC]) {
+        await pageAnna.getByRole('button', { name: 'Add a task to To do' }).click();
+        await pageAnna.getByLabel('New task in To do').fill(title);
+        await pageAnna.getByLabel('New task in To do').press('Enter');
+        await expect(pageAnna.locator('article.card').filter({ hasText: title })).toHaveCount(1);
+      }
+      const listAnna = pageAnna.locator('.sheet[data-c="0"] .list');
+      const listBen = pageBen.locator('.sheet[data-c="0"] .list');
+      await expect(listAnna.locator('article.card b')).toHaveText([titleC, titleB, titleA]);
+
+      // Drag A to land right after C, while C is still being created.
+      const cardA = pageAnna.locator('article.card').filter({ hasText: titleA });
+      const cardC = pageAnna.locator('article.card').filter({ hasText: titleC });
+      const aBox = (await cardA.boundingBox())!;
+      const cBox = (await cardC.boundingBox())!;
+      await pageAnna.mouse.move(aBox.x + aBox.width / 2, aBox.y + aBox.height / 2);
+      await pageAnna.mouse.down();
+      await pageAnna.mouse.move(aBox.x + aBox.width / 2, aBox.y + aBox.height / 2 - 20, { steps: 5 });
+      await pageAnna.mouse.move(cBox.x + cBox.width / 2, cBox.y + cBox.height + 2, { steps: 10 });
+      await pageAnna.mouse.up();
+
+      await expect(listAnna.locator('article.card b')).toHaveText([titleC, titleA, titleB], { timeout: 10000 });
+      await expect(listBen.locator('article.card b')).toHaveText([titleC, titleA, titleB], { timeout: 10000 });
+
+      await pageAnna.reload();
+      await expect(pageAnna.locator('.sheet[data-c="0"] .list article.card b')).toHaveText([titleC, titleA, titleB], {
+        timeout: 10000,
+      });
+    } finally {
+      await ctxAnna.close();
+      await ctxBen.close();
+    }
+  });
+});
+
 test.describe('F2: the desk animation being interrupted never leaves the screen stuck', () => {
   test('signing back in while the desk is still animating away ends on a clickable board, not a stuck desk', async ({
     browser,

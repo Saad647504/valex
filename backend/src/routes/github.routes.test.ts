@@ -416,6 +416,31 @@ describe('the webhook', () => {
     expect(res.status).toBe(200);
     expect((await prisma.githubConnection.findUniqueOrThrow({ where: { projectId: project.id } })).accessLost).toBe(true);
   });
+
+  it('a force push rewriting history never un-finishes or re-finishes an already-done task', async () => {
+    const owner = await makeUser('forcepush-owner');
+    const project = await makeProject(owner.id, 'GR14');
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const task = await makeTask(project.id, todo.id, owner.id, 1, 'Rebased into history');
+    await connect(owner.id, project.id, 42, 900, 'forcepush-org/forcepush-repo');
+    standIn.world.commitsByRepo['forcepush-org/forcepush-repo'] = [rawCommit({ sha: 'sha-original', message: 'fixes GR14-1' })];
+
+    const app = createApp(githubEnv(standIn));
+    const originalBody = JSON.stringify(pushPayload(900, 'refs/heads/main', 'main', ['sha-original']));
+    await request(app).post('/api/github/webhook').set('Content-Type', 'application/json').set('X-Hub-Signature-256', sign(originalBody)).set('X-GitHub-Event', 'push').set('X-GitHub-Delivery', `d-fp-original-${RUN_ID}`).send(originalBody);
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).status).toBe('DONE');
+
+    // The branch is rebased: "sha-original" is gone (force-pushed away,
+    // the API can no longer find it), replaced by a brand new commit
+    // that names the very same, already-finished task.
+    standIn.world.commitsByRepo['forcepush-org/forcepush-repo'] = [rawCommit({ sha: 'sha-rebased', message: 'fixes GR14-1' })];
+    const forcedBody = JSON.stringify(pushPayload(900, 'refs/heads/main', 'main', ['sha-original', 'sha-rebased'], true));
+    const res = await request(app).post('/api/github/webhook').set('Content-Type', 'application/json').set('X-Hub-Signature-256', sign(forcedBody)).set('X-GitHub-Event', 'push').set('X-GitHub-Delivery', `d-fp-forced-${RUN_ID}`).send(forcedBody);
+
+    expect(res.status).toBe(200);
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).status).toBe('DONE');
+    expect(await prisma.activity.findMany({ where: { taskId: task.id, type: 'TASK_FINISHED_BY_COMMIT' } })).toHaveLength(1);
+  });
 });
 
 describe('catch-up polling (status endpoint)', () => {

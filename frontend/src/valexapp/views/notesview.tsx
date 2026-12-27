@@ -40,6 +40,18 @@ export default function NotesView({ hidden, noteId }: { hidden?: boolean; noteId
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteId]);
 
+  // A note just reopened right after creating it is still showing under
+  // its temporary id until the create resolves - once it does, follow the
+  // swap to the real one instead of going on editing a note that no
+  // longer exists in state.notes under this id.
+  useEffect(() => {
+    if (!editing) return;
+    const realId = store.getRealNoteId(editing.id);
+    if (realId === editing.id) return;
+    const swapped = state.notes.find((n) => n.id === realId);
+    if (swapped) setEditing(swapped);
+  }, [editing, state.notes, store]);
+
   const q = query.trim().toLowerCase();
   const filtered = state.notes.filter((n) => (n.t + n.b + n.g).toLowerCase().includes(q));
   const base = sort === 'az' ? [...filtered].sort((a, b) => a.t.localeCompare(b.t)) : filtered;

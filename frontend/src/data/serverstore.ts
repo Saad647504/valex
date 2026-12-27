@@ -276,6 +276,13 @@ class ServerStore {
   private noteCreateWaiters = new Map<string, PendingId>();
   private projectCreateWaiters = new Map<string, PendingId>();
   private focusSessionWaiter: PendingId | null = null;
+  // A waiter is deleted once it resolves, so looking it up again later -
+  // from a note's own form that opened before the real id arrived and is
+  // still open - would wrongly fall through to "this was never a pending
+  // id" and hand back the temporary one. This never gets deleted, so a
+  // stale local id keeps resolving to its real one for as long as the
+  // store is loaded.
+  private noteIdAliases = new Map<string, string>();
 
   constructor() {
     this.ensureLoaded();
@@ -1075,8 +1082,15 @@ class ServerStore {
 
   /** A note's id is its own real id once saveNote()'s create resolves - until then, this is what a later edit/pin/delete on it needs to wait for. Passing through unchanged is correct whenever `id` was never a pending local one to begin with. */
   private awaitNoteServerId(id: string): Promise<string> {
+    const alias = this.noteIdAliases.get(id);
+    if (alias) return Promise.resolve(alias);
     const waiter = this.noteCreateWaiters.get(id);
     return waiter ? waiter.promise : Promise.resolve(id);
+  }
+
+  /** id's current real id, if id was ever a note's temporary local one - id itself otherwise (already real, or never a note at all). A form that opened on the temporary id uses this to find/display the note once it's swapped in under its real one. */
+  getRealNoteId(id: string): string {
+    return this.noteIdAliases.get(id) ?? id;
   }
 
   /** Same idea as awaitTaskCuid(), for a project's own real id. */
@@ -1645,13 +1659,17 @@ class ServerStore {
   // ---- notes ----
   saveNote(note: Partial<Note> & { id?: string }) {
     if (note.id) {
-      const id = note.id;
+      // note.id can be a form's stale copy of a temporary id whose create
+      // already resolved (its waiter is long gone by then) - the alias
+      // map still has it, forever, so this always finds the note under
+      // whatever id it currently has in d.notes.
+      const id = this.noteIdAliases.get(note.id) ?? note.id;
       const previous = this.state.notes.find((n) => n.id === id);
       const previousFields = previous ? { ...previous } : undefined;
       void this.withRollback(
         (d) => {
           const existing = d.notes.find((n) => n.id === id);
-          if (existing) Object.assign(existing, note);
+          if (existing) Object.assign(existing, note, { id: existing.id });
         },
         async () => {
           const realId = await this.awaitNoteServerId(id);
@@ -1705,6 +1723,7 @@ class ServerStore {
           isPrivate: created.pv,
         });
         this.noteCreateWaiters.delete(created.id);
+        this.noteIdAliases.set(created.id, saved.id);
         waiter.resolve(saved.id);
         if (created.g) await notesAPI.updateNote(saved.id, { tags: [created.g] }).catch(() => {});
         this.update((d) => {
@@ -1723,28 +1742,30 @@ class ServerStore {
   }
 
   deleteNote(id: string) {
-    const removedIndex = this.state.notes.findIndex((n) => n.id === id);
+    const currentId = this.noteIdAliases.get(id) ?? id;
+    const removedIndex = this.state.notes.findIndex((n) => n.id === currentId);
     const removedNote = this.state.notes[removedIndex];
     void this.withRollback(
       (d) => {
-        d.notes = d.notes.filter((n) => n.id !== id);
+        d.notes = d.notes.filter((n) => n.id !== currentId);
       },
       async () => {
         const realId = await this.awaitNoteServerId(id);
         await notesAPI.deleteNote(realId);
       },
       (d) => {
-        if (!removedNote || d.notes.some((n) => n.id === id)) return;
+        if (!removedNote || d.notes.some((n) => n.id === currentId)) return;
         d.notes.splice(Math.min(removedIndex, d.notes.length), 0, removedNote);
       }
     );
   }
 
   togglePinNote(id: string) {
-    const next = !this.state.notes.find((n) => n.id === id)?.pinned;
+    const currentId = this.noteIdAliases.get(id) ?? id;
+    const next = !this.state.notes.find((n) => n.id === currentId)?.pinned;
     void this.withRollback(
       (d) => {
-        const n = d.notes.find((n) => n.id === id);
+        const n = d.notes.find((n) => n.id === currentId);
         if (n) n.pinned = !n.pinned;
       },
       async () => {
@@ -1752,7 +1773,7 @@ class ServerStore {
         await notesAPI.updateNote(realId, { isPinned: next });
       },
       (d) => {
-        const n = d.notes.find((n) => n.id === id);
+        const n = d.notes.find((n) => n.id === currentId);
         if (n) n.pinned = !n.pinned;
       }
     );

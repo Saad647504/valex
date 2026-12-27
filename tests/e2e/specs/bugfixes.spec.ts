@@ -1551,6 +1551,105 @@ test.describe('F2: the desk animation being interrupted never leaves the screen 
   });
 });
 
+test.describe('F3: a note form still open after its own create resolves saves under the real id, not a stale temporary one', () => {
+  test('making a just-created shared note private, saved after the create has already answered, actually makes it private on the server', async ({
+    browser,
+  }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.route('**/api/notes', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 900));
+        await route.continue();
+      });
+      await page.goto('/app/notes');
+      const title = `F3 note ${Date.now()}`;
+      const createResponse = page.waitForResponse((res) => res.url().endsWith('/api/notes') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: 'New note' }).click();
+      const dialog = page.locator('dialog#nd');
+      await dialog.getByPlaceholder('Title').fill(title);
+      await dialog.getByPlaceholder('Write it down').fill('Starts shared.');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const wall = page.locator('#wall');
+      await expect(wall.getByText(title)).toBeVisible();
+
+      // Reopen it at once - the delayed create may well still be in
+      // flight, so this form opens on the note's temporary id.
+      await wall.getByText(title).click();
+      await expect(dialog.getByPlaceholder('Title')).toHaveValue(title);
+      const shareCheckbox = dialog.getByLabel('Share with my team');
+      await expect(shareCheckbox).toBeChecked();
+      await shareCheckbox.uncheck();
+
+      // Now wait until the create has actually answered - the real id
+      // swaps in under this still-open form before Save is ever pressed.
+      const createRes = await createResponse;
+      expect(createRes.status()).toBe(201);
+
+      const [patchRes] = await Promise.all([
+        page.waitForResponse((res) => /\/api\/notes\/[^/]+$/.test(res.url()) && res.request().method() === 'PATCH'),
+        dialog.getByRole('button', { name: 'Save' }).click(),
+      ]);
+      expect(patchRes.status()).toBe(200);
+
+      const notesRes = await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/notes`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      const { notes } = await notesRes.json();
+      const saved = notes.find((n: any) => n.title === title);
+      expect(saved).toBeTruthy();
+      expect(saved.isPrivate).toBe(true);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('deleting a just-created note, after the create has already answered while it is still open, actually deletes it', async ({ browser }) => {
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.route('**/api/notes', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 900));
+        await route.continue();
+      });
+      await page.goto('/app/notes');
+      const title = `F3 delete ${Date.now()}`;
+      const createResponse = page.waitForResponse((res) => res.url().endsWith('/api/notes') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: 'New note' }).click();
+      const dialog = page.locator('dialog#nd');
+      await dialog.getByPlaceholder('Title').fill(title);
+      await dialog.getByPlaceholder('Write it down').fill('Soon deleted.');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const wall = page.locator('#wall');
+      await expect(wall.getByText(title)).toBeVisible();
+
+      await wall.getByText(title).click();
+      await expect(dialog.getByPlaceholder('Title')).toHaveValue(title);
+
+      const createRes = await createResponse;
+      expect(createRes.status()).toBe(201);
+
+      const [deleteRes] = await Promise.all([
+        page.waitForResponse((res) => /\/api\/notes\/[^/]+$/.test(res.url()) && res.request().method() === 'DELETE'),
+        (async () => {
+          await dialog.getByRole('button', { name: 'Delete' }).click();
+          await page.locator('dialog.slipd[open]').getByRole('button', { name: 'Delete', exact: true }).click();
+        })(),
+      ]);
+      expect(deleteRes.status()).toBe(200);
+      await expect(wall.getByText(title)).toHaveCount(0);
+
+      const notesRes = await fetch(`${process.env.BACKEND_URL || 'http://localhost:5001'}/api/notes`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      const { notes } = await notesRes.json();
+      expect(notes.some((n: any) => n.title === title)).toBe(false);
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
 test.describe('F4: a task added to a brand new project is not lost', () => {
   test('adding a task right after creating its project still reaches the server, even with a slow project create', async ({ browser }) => {
     const fresh = await registerAccount('f4fresh');

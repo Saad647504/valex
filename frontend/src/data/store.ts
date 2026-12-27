@@ -128,6 +128,11 @@ class DemoStore {
     return undefined;
   }
 
+  /** The demo has no temporary/real id split - every id is already final. */
+  getRealNoteId(id: string): string {
+    return id;
+  }
+
   // ---- projects ----
   activeProject(): Project {
     return this.state.projects[this.state.activeProjectIndex];

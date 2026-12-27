@@ -26,6 +26,13 @@ const TASK_INCLUDE = {
   column: { select: { id: true, name: true } },
 } as const;
 
+// clientId: a short, opaque id the browser makes up for this one create
+// and never reuses - never stored, just handed straight back in the HTTP
+// response and in the live event, so whichever of those two reaches the
+// creating tab first can match the other to the same local, optimistic
+// task instead of guessing by position or by number (see serverstore.ts).
+const clientId = z.string().trim().min(1).max(100).optional();
+
 const createTaskSchema = strictObject({
   title: z.string().trim().min(1).max(200),
   description: z.string().trim().max(5000).optional(),
@@ -35,6 +42,7 @@ const createTaskSchema = strictObject({
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
   estimatedMinutes: z.number().int().min(0).max(100000).optional(),
   dueDate: isoDateString().nullable().optional(),
+  clientId,
 });
 
 const updateTaskSchema = strictObject({
@@ -63,10 +71,12 @@ const moveTaskSchema = strictObject({
 
 const createCommentSchema = strictObject({
   content: z.string().trim().min(1).max(5000),
+  clientId,
 });
 
 const createChecklistItemSchema = strictObject({
   text: z.string().trim().min(1).max(500),
+  clientId,
 });
 
 // completed is explicit, not a toggle-with-no-body - the same pause/
@@ -178,7 +188,11 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         return created;
       });
 
-      const labeledTask = withTaskLabel(task);
+      // Spread onto a plain object, not withTaskLabel itself - that
+      // helper's shape is also used wherever a task is read back with no
+      // clientId involved at all (GET /api/tasks, a project's own
+      // payload), and it has nothing to do with labelling.
+      const labeledTask = { ...withTaskLabel(task), clientId: body.clientId };
       emitToProject(io, project.id, 'task-created', { task: labeledTask });
       res.status(201).json({ task: labeledTask, message: 'Task created successfully' });
     })
@@ -443,8 +457,9 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
         });
         return created;
       });
-      emitToProject(io, task.projectId, 'comment-added', { taskId: task.id, comment });
-      res.status(201).json({ comment, message: 'Comment added' });
+      const labeledComment = { ...comment, clientId: body.clientId };
+      emitToProject(io, task.projectId, 'comment-added', { taskId: task.id, comment: labeledComment });
+      res.status(201).json({ comment: labeledComment, message: 'Comment added' });
     })
   );
 
@@ -474,8 +489,9 @@ export function tasksRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const item = await prisma.checklistItem.create({
         data: { text: body.text, taskId: task.id, position: (last?.position ?? 0) + 1 },
       });
-      emitToProject(io, task.projectId, 'checklist-item-added', { taskId: task.id, item });
-      res.status(201).json({ item, message: 'Checklist item added' });
+      const labeledItem = { ...item, clientId: body.clientId };
+      emitToProject(io, task.projectId, 'checklist-item-added', { taskId: task.id, item: labeledItem });
+      res.status(201).json({ item: labeledItem, message: 'Checklist item added' });
     })
   );
 

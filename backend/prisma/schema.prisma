@@ -44,6 +44,7 @@ model User {
   colleagueOf         ColleagueRelation[] @relation("ColleagueTo")
   activities          Activity[]
   githubConnections   GithubConnection[]
+  githubIdentity      GithubIdentity?
 
   @@map("users")
 }
@@ -140,6 +141,7 @@ model Task {
   focusSessions FocusSession[]
   checklistItems ChecklistItem[]
   githubCommits  GithubCommit[]
+  githubCommitTasks GithubCommitTask[]
 
   @@unique([projectId, number])
   @@map("tasks")
@@ -181,7 +183,22 @@ model Activity {
 model GithubConnection {
   id                 String   @id @default(cuid())
   installationId      String
+  // GitHub's immutable numeric id for the repository - repositoryFullName
+  // is only a display cache, refreshed on each catch-up poll, so a
+  // rename on GitHub never breaks the connection (BUILD.md Phase 4
+  // point 1). Nullable only because connections made before this field
+  // existed have no value yet; a fresh connect always sets it.
+  repositoryId        Int?
   repositoryFullName  String
+  // When the repository or installation last answered a catch-up poll
+  // or a webhook, successfully - shown to the board as "Checked just
+  // now" (point 7's honest states) and used to resume polling from the
+  // right place after a gap.
+  lastCheckedAt       DateTime?
+  // Set once GitHub has told us this installation/repository is no
+  // longer reachable (access removed, repository deleted) - point 7.
+  // Cleared automatically the next time a poll or webhook succeeds.
+  accessLost          Boolean  @default(false)
   connectedAt         DateTime @default(now())
 
   project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
@@ -204,11 +221,66 @@ model GithubCommit {
 
   project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   projectId String
+  // Deprecated by GithubCommitTask below (one commit can name several
+  // tasks - BUILD.md Phase 4 point 1) - kept, and still set to the
+  // first linked task for backward compatibility, but no longer the
+  // source of truth for display. Never removed: "add things only,
+  // delete no data."
   task      Task?   @relation(fields: [taskId], references: [id])
   taskId    String?
+  tasks     GithubCommitTask[]
 
   @@unique([projectId, sha])
   @@map("github_commits")
+}
+
+/// Which tasks a commit names, and whether that link has already moved
+/// its task to Done - the only record of "did this already finish the
+/// task", so a re-delivered webhook or a later catch-up poll re-seeing
+/// the same commit can never finish the same task twice (point 3), even
+/// if a person has since dragged the task back out of Done.
+model GithubCommitTask {
+  id            String   @id @default(cuid())
+  finishedTask  Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  commit   GithubCommit @relation(fields: [commitId], references: [id], onDelete: Cascade)
+  commitId String
+  task     Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId   String
+
+  @@unique([commitId, taskId])
+  @@map("github_commit_tasks")
+}
+
+/// One row per X-GitHub-Delivery id ever accepted - a webhook retried
+/// after a slow-to-wake server answers, or genuinely redelivered by
+/// GitHub, hits this table's unique id and is a no-op the second time
+/// (point 3's "the same delivery twice... counts once"). Survives a
+/// restart, unlike an in-memory set - this free-tier server sleeps.
+model GithubWebhookDelivery {
+  id         String   @id
+  receivedAt DateTime @default(now())
+
+  @@map("github_webhook_deliveries")
+}
+
+/// A person's own link from their Valex account to their GitHub account,
+/// made once (Settings, or implicitly while connecting a project's repo)
+/// and independent of which project they're on. A commit's author is
+/// matched to a Valex account only through this table - never through
+/// the free-text name/email a commit carries, which anyone can forge
+/// (point 8).
+model GithubIdentity {
+  id            String   @id @default(cuid())
+  githubUserId  Int      @unique
+  githubLogin   String
+  linkedAt      DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @unique
+
+  @@map("github_identities")
 }
 
 /// One counter row per project, used under a row lock to hand out the next

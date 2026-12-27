@@ -45,13 +45,32 @@ export interface ActivityEntry {
   at: string; // ISO datetime
 }
 
+export interface GithubRecentCommit {
+  sha: string;
+  message: string;
+  authorName: string;
+  url: string;
+  taskNumber: number;
+  taskTitle: string;
+  finishedTask: boolean;
+}
+
 export interface Project {
   key: string;
   name: string;
   desc: string;
   own: boolean;
   who: PersonKey[];
+  // Connected repository's full name ("owner/repo") - a demo project sets
+  // this to a sample name; a real one, only once GitHub has actually
+  // verified the connection (never just because someone picked a name).
   repo?: string;
+  // Only ServerStore ever sets these three - GitHub's own honest states
+  // for a real connection (BUILD.md Phase 4 point 7), meaningless for the
+  // demo's always-healthy sample repo.
+  githubAccessLost?: boolean;
+  githubCheckedAt?: string | null;
+  githubCommits?: GithubRecentCommit[];
   roles: Partial<Record<PersonKey, Role>>;
   invites: Invite[];
   tasks: Task[];
@@ -127,4 +146,8 @@ export interface DemoState {
   // no projects" versus "still loading" or "failed to load" (BUILD.md's
   // new point 7/8) read this instead of guessing from projects.length.
   loadStatus?: 'loading' | 'loaded' | 'failed';
+  // Only ServerStore ever sets this - whether the server has a GitHub App
+  // configured at all (BUILD.md Phase 4 point 11). Undefined in the demo,
+  // where "Connect GitHub" always shows regardless.
+  githubEnabled?: boolean;
 }

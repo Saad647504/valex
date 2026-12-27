@@ -346,7 +346,7 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
       });
 
       const status = await serializeConnectionStatus(projectId);
-      emitToProject(io, projectId, 'github-connection-updated', status);
+      emitToProject(io, projectId, 'github-connection-updated', { projectId, ...status });
       res.json(status);
     })
   );
@@ -357,7 +357,7 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
     asyncRoute(async (req, res) => {
       const projectId = req.params.projectId;
       await prisma.githubConnection.deleteMany({ where: { projectId } });
-      emitToProject(io, projectId, 'github-connection-updated', { connected: false });
+      emitToProject(io, projectId, 'github-connection-updated', { projectId, connected: false });
       res.json({ connected: false });
     })
   );

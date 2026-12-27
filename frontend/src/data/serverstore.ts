@@ -2,6 +2,7 @@ import { io, type Socket } from 'socket.io-client';
 import {
   analyticsAPI,
   getAuthToken,
+  githubAPI,
   notesAPI,
   notificationsAPI,
   projectAPI,
@@ -16,6 +17,7 @@ import type {
   Column,
   Comment,
   DemoState,
+  GithubRecentCommit,
   Note,
   Notification,
   PersonKey,
@@ -427,6 +429,29 @@ class ServerStore {
         })
       );
 
+      // GitHub: whether a GitHub App is configured on this server at all
+      // (Phase 4 point 11 - "Connect GitHub" is hidden for real accounts
+      // when it isn't), then each project's own connection status.
+      let githubEnabled = false;
+      try {
+        githubEnabled = (await githubAPI.getConfig()).enabled;
+      } catch {
+        /* best-effort - stays hidden if the check itself fails */
+      }
+      if (githubEnabled) {
+        await Promise.all(
+          projects.map(async (project) => {
+            const serverId = this.projectIdByKey.get(project.key);
+            if (!serverId) return;
+            try {
+              this.applyGithubStatus(project, await githubAPI.getProjectStatus(serverId));
+            } catch {
+              /* best-effort */
+            }
+          })
+        );
+      }
+
       const notes: Note[] = (serverNotes as any[]).map((n) => ({
         id: n.id,
         t: n.title,
@@ -480,6 +505,7 @@ class ServerStore {
         signedIn: true,
         lastInviteLink: null,
         loadStatus: 'loaded',
+        githubEnabled,
       };
       this.emit();
       this.connectSocket();
@@ -574,6 +600,9 @@ class ServerStore {
       this.onChecklistDeleted(taskId, itemId)
     );
     socket.on('project-updated', ({ project }: { project: ServerProject }) => this.onProjectUpdated(project));
+    socket.on('github-connection-updated', ({ projectId, ...status }: { projectId: string } & Parameters<ServerStore['applyGithubStatus']>[1]) =>
+      this.onGithubStatusUpdated(projectId, status)
+    );
     socket.on('member-joined', ({ projectId, member }: { projectId: string; member: any }) =>
       this.onMemberJoined(projectId, member)
     );
@@ -2275,6 +2304,60 @@ class ServerStore {
     this.update((d) => {
       const task = d.projects[projectIndex].tasks.find((t) => t.id === loc.number);
       if (task) task.ck.splice(idx, 1);
+    });
+  }
+
+  /** Shared by the initial load, every connect/disconnect response, and the live socket update - one mapping, so the board never shows a stale shape of "connected" in just one of those paths. */
+  private applyGithubStatus(project: Project, status: { connected: boolean; repositoryFullName?: string; accessLost?: boolean; lastCheckedAt?: string | null; recentCommits?: GithubRecentCommit[] }) {
+    if (!status.connected) {
+      delete project.repo;
+      delete project.githubAccessLost;
+      delete project.githubCheckedAt;
+      delete project.githubCommits;
+      return;
+    }
+    project.repo = status.repositoryFullName;
+    project.githubAccessLost = !!status.accessLost;
+    project.githubCheckedAt = status.lastCheckedAt ?? null;
+    project.githubCommits = status.recentCommits ?? [];
+  }
+
+  private onGithubStatusUpdated(projectId: string, status: Parameters<ServerStore['applyGithubStatus']>[1]) {
+    const key = this.keyForProjectId(projectId);
+    const projectIndex = this.state.projects.findIndex((p) => p.key === key);
+    if (projectIndex < 0) return;
+    this.update((d) => this.applyGithubStatus(d.projects[projectIndex], status));
+  }
+
+  private githubRedirectUri(projectKey: string): string {
+    return `${window.location.origin}/app/board/${encodeURIComponent(projectKey)}`;
+  }
+
+  async startGithubConnect(projectKey: string): Promise<{ authorizeUrl: string }> {
+    const serverId = await this.awaitProjectServerId(projectKey);
+    return githubAPI.connectStart(serverId, this.githubRedirectUri(projectKey));
+  }
+
+  async finishGithubConnectCallback(projectKey: string, code: string, state: string) {
+    const serverId = await this.awaitProjectServerId(projectKey);
+    return githubAPI.connectCallback(serverId, code, state, this.githubRedirectUri(projectKey));
+  }
+
+  async pickGithubRepo(projectKey: string, pickToken: string, repositoryId: number): Promise<void> {
+    const serverId = await this.awaitProjectServerId(projectKey);
+    const status = await githubAPI.connectFinish(serverId, pickToken, repositoryId);
+    this.update((d) => {
+      const project = d.projects.find((p) => p.key === projectKey);
+      if (project) this.applyGithubStatus(project, status);
+    });
+  }
+
+  async disconnectGithub(projectKey: string): Promise<void> {
+    const serverId = await this.awaitProjectServerId(projectKey);
+    await githubAPI.disconnect(serverId);
+    this.update((d) => {
+      const project = d.projects.find((p) => p.key === projectKey);
+      if (project) this.applyGithubStatus(project, { connected: false });
     });
   }
 

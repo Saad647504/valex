@@ -56,6 +56,10 @@ const DEEP_INCLUDE = {
             include: { author: { select: { id: true, firstName: true, lastName: true, avatar: true } } },
           },
           checklistItems: { orderBy: { position: 'asc' as const } },
+          // Only COMPLETED sessions count toward a task's logged focus
+          // time - one still running is reflected live by the active-
+          // session restore in loadAll(), not by this historical total.
+          focusSessions: { where: { status: 'COMPLETED' as const }, select: { actualDuration: true } },
         },
       },
     },

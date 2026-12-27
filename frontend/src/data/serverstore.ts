@@ -141,6 +141,7 @@ interface ServerTask {
   assignee: ServerUser | null;
   comments?: { id: string; content: string; author: ServerUser }[];
   checklistItems?: { id: string; text: string; completed: boolean }[];
+  focusSessions?: { actualDuration: number | null }[];
 }
 
 interface ServerColumn {
@@ -703,6 +704,12 @@ class ServerStore {
     });
     const ck: ChecklistItem[] = (t.checklistItems ?? []).map((it) => [it.text, it.completed] as ChecklistItem);
     if (t.checklistItems) this.checklistItemIds.set(t.id, t.checklistItems.map((it) => it.id));
+    // Same embedding as comments/checklist - the task's logged focus time
+    // is the sum of its own COMPLETED sessions (lib/focusSession.ts's
+    // actualDuration, in seconds), not a value that ever lived on the
+    // task row itself. A still-running session isn't counted here; it's
+    // restored separately, live, from GET /api/sessions/active.
+    const ft = Math.round((t.focusSessions ?? []).reduce((sum, s) => sum + (s.actualDuration ?? 0), 0) / 60);
     return {
       id: t.number,
       c: this.columnIndexFor(serverProjectId, t.columnId),
@@ -714,7 +721,7 @@ class ServerStore {
       cm,
       ck,
       due: t.dueDate ? t.dueDate.slice(0, 10) : null,
-      ft: 0,
+      ft,
     };
   }
 

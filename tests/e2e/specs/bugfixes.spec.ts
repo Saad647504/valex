@@ -983,4 +983,58 @@ test.describe('D: people', () => {
       await ctx.close();
     }
   });
+
+  test('D21: a task keeps its logged focus time across a refresh', async ({ browser }) => {
+    test.setTimeout(60000);
+    const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+    const projectName = `D21 Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('D21'));
+    const columnId = project.columns[0].id;
+    const taskTitle = `D21 task ${Date.now()}`;
+    const taskRes = await fetch(`${BACKEND_URL}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ projectId: project.id, columnId, title: taskTitle }),
+    });
+    const { task } = await taskRes.json();
+
+    const startRes = await fetch(`${BACKEND_URL}/api/sessions/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ duration: 7200, projectId: project.id, taskId: task.id }),
+    });
+    const { session } = await startRes.json();
+
+    // The backend throws away anything under 30 real seconds (too short
+    // to mean anything) - there's no way to log focus time faster than
+    // actually spending it.
+    await new Promise((resolve) => setTimeout(resolve, 31000));
+
+    const completeRes = await fetch(`${BACKEND_URL}/api/sessions/${session.id}/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({}),
+    });
+    const { session: completed } = await completeRes.json();
+    expect(completed.actualDuration).toBeGreaterThanOrEqual(30);
+
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+
+      await page.locator('article.card').filter({ hasText: taskTitle }).click();
+      await expect(page.locator('.ftm b')).not.toHaveText('0 min', { timeout: 10000 });
+      const loggedBeforeRefresh = await page.locator('.ftm b').textContent();
+
+      await page.reload();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+      await page.locator('article.card').filter({ hasText: taskTitle }).click();
+      await expect(page.locator('.ftm b')).toHaveText(loggedBeforeRefresh || '', { timeout: 10000 });
+    } finally {
+      await ctx.close();
+    }
+  });
 });

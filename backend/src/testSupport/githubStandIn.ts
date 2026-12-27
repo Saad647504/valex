@@ -165,7 +165,12 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
       const commitsMatch = /^\/repos\/([^/]+)\/([^/]+)\/commits$/.exec(url.pathname);
       if (method === 'GET' && commitsMatch) {
         const key = `${commitsMatch[1]}/${commitsMatch[2]}`;
-        if (!(key in world.repos)) return json(404, { message: 'Not Found' });
+        // A repo registered only by its numeric id (getRepoById's own
+        // callers never populate `repos`, only `reposById`) is just as
+        // real as one registered by owner/repo - both describe the same
+        // repository, only looked up differently.
+        const knownByEitherKey = key in world.repos || Object.values(world.reposById).some((r) => r.fullName === key);
+        if (!knownByEitherKey) return json(404, { message: 'Not Found' });
         const since = url.searchParams.get('since');
         let list = world.commitsByRepo[key] ?? [];
         if (since) list = list.filter((c) => new Date(c.date).getTime() >= new Date(since).getTime());

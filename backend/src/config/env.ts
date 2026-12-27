@@ -79,9 +79,20 @@ export interface GithubEnv {
   // a real deployment.
   apiBaseUrl: string;
   oauthBaseUrl: string;
+  /**
+   * Where the single, fixed GitHub OAuth callback (`/app/github`) lives -
+   * the server builds redirect_uri from this itself, never from
+   * anything the browser sends (BUILD.md Phase 4 review point 1: GitHub
+   * requires an exact match against the App's own registered Callback
+   * URL, so letting a client pick one would just get it refused, or
+   * worse, accepted for the wrong origin). Defaults to the frontend's
+   * own CORS origin, which in every real deployment already is it;
+   * FRONTEND_ORIGIN only exists to override that when it isn't.
+   */
+  frontendOrigin: string;
 }
 
-function loadGithubEnv(source: NodeJS.ProcessEnv): GithubEnv {
+function loadGithubEnv(source: NodeJS.ProcessEnv, defaultFrontendOrigin: string): GithubEnv {
   const appId = source.GITHUB_APP_ID || null;
   // Render (and most hosts) can't store a literal newline in an env var
   // editor - the standard workaround is to escape it as the two
@@ -102,6 +113,7 @@ function loadGithubEnv(source: NodeJS.ProcessEnv): GithubEnv {
     appSlug,
     apiBaseUrl: source.GITHUB_API_BASE_URL || 'https://api.github.com',
     oauthBaseUrl: source.GITHUB_OAUTH_BASE_URL || 'https://github.com',
+    frontendOrigin: source.FRONTEND_ORIGIN || defaultFrontendOrigin,
   };
 }
 
@@ -136,6 +148,10 @@ export function loadEnv(
   }
 
   const nodeEnv = source.NODE_ENV || 'development';
+  const corsOrigins = (source.CORS_ORIGIN || 'http://localhost:3000')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 
   return {
     databaseUrl,
@@ -143,12 +159,9 @@ export function loadEnv(
     jwtExpiresIn: source.JWT_EXPIRES_IN || '7d',
     port: Number(source.PORT) || 5001,
     nodeEnv,
-    corsOrigins: (source.CORS_ORIGIN || 'http://localhost:3000')
-      .split(',')
-      .map((origin) => origin.trim())
-      .filter(Boolean),
+    corsOrigins,
     trustProxyHops: Number.isInteger(Number(source.TRUST_PROXY_HOPS)) ? Number(source.TRUST_PROXY_HOPS) : 1,
     relaxedTestRateLimits: nodeEnv !== 'production' && source.RELAXED_TEST_RATE_LIMITS === '1',
-    github: loadGithubEnv(source),
+    github: loadGithubEnv(source, corsOrigins[0] || 'http://localhost:3000'),
   };
 }

@@ -10,9 +10,18 @@ import { signAppJwt } from './jwt';
  */
 export class GithubApiError extends Error {
   readonly status: number;
-  constructor(status: number, message: string) {
+  /**
+   * A 429, or a 403 GitHub's own rate limiting produced (its headers
+   * say zero requests remain, or it gave a Retry-After) - never the
+   * same thing as access actually being removed, so a caller must
+   * never treat this the way it treats a real 401/403/404 (BUILD.md
+   * Phase 4 review point 5: must not show "Access lost").
+   */
+  readonly rateLimited: boolean;
+  constructor(status: number, message: string, rateLimited = false) {
     super(message);
     this.status = status;
+    this.rateLimited = rateLimited;
   }
 }
 
@@ -43,9 +52,13 @@ export interface GithubRepoSummary {
 
 const API_VERSION = '2026-03-10';
 
-async function githubFetch(baseUrl: string, path: string, init: RequestInit & { token: string; tokenScheme?: 'Bearer' | 'token' }): Promise<unknown> {
+function isRateLimited(response: Response): boolean {
+  return response.status === 429 || response.headers.get('retry-after') !== null || response.headers.get('x-ratelimit-remaining') === '0';
+}
+
+async function githubFetchRaw(url: string, init: RequestInit & { token: string; tokenScheme?: 'Bearer' | 'token' }): Promise<Response> {
   const { token, tokenScheme = 'Bearer', ...rest } = init;
-  const response = await fetch(`${baseUrl}${path}`, {
+  const response = await fetch(url, {
     ...rest,
     headers: {
       ...rest.headers,
@@ -60,10 +73,48 @@ async function githubFetch(baseUrl: string, path: string, init: RequestInit & { 
     // data, and this message is only ever logged, never shown to a
     // caller (point 10: never write tokens, keys or commit content to
     // the logs).
-    throw new GithubApiError(response.status, `GitHub API ${path} answered ${response.status}`);
+    throw new GithubApiError(response.status, `GitHub API ${url} answered ${response.status}`, isRateLimited(response));
   }
+  return response;
+}
+
+async function githubFetch(baseUrl: string, path: string, init: RequestInit & { token: string; tokenScheme?: 'Bearer' | 'token' }): Promise<unknown> {
+  const response = await githubFetchRaw(`${baseUrl}${path}`, init);
   if (response.status === 204) return null;
   return response.json();
+}
+
+/** The next page's full URL out of a GitHub `Link` response header, or null once there isn't one (RFC 5988). */
+function nextPageUrl(linkHeader: string | null): string | null {
+  if (!linkHeader) return null;
+  for (const part of linkHeader.split(',')) {
+    const match = /<([^>]+)>\s*;\s*rel="next"/.exec(part.trim());
+    if (match) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Follows every `rel="next"` page GitHub offers, not just the first -
+ * a repository with more than 100 installations, repositories or
+ * commits in range is real, and stopping at page one would silently
+ * miss the rest (BUILD.md Phase 4 review point 5).
+ */
+async function githubFetchAllPages<Item>(
+  baseUrl: string,
+  path: string,
+  init: RequestInit & { token: string; tokenScheme?: 'Bearer' | 'token' },
+  extractItems: (body: unknown) => Item[]
+): Promise<Item[]> {
+  const items: Item[] = [];
+  let url: string | null = `${baseUrl}${path}`;
+  while (url) {
+    const response: Response = await githubFetchRaw(url, init);
+    const body: unknown = await response.json();
+    items.push(...extractItems(body));
+    url = nextPageUrl(response.headers.get('link'));
+  }
+  return items;
 }
 
 // ---- App-level: installation access tokens ----
@@ -141,10 +192,13 @@ export async function getAuthenticatedGithubUser(github: Pick<GithubEnv, 'apiBas
 }
 
 export async function listUserInstallations(github: Pick<GithubEnv, 'apiBaseUrl'>, userAccessToken: string): Promise<GithubInstallationSummary[]> {
-  const body = (await githubFetch(github.apiBaseUrl, '/user/installations?per_page=100', { token: userAccessToken })) as {
-    installations: Array<{ id: number; account: { login: string } | null; app_id: number }>;
-  };
-  return body.installations.map((i) => ({ id: i.id, accountLogin: i.account?.login ?? '', appId: i.app_id }));
+  const installations = await githubFetchAllPages<{ id: number; account: { login: string } | null; app_id: number }>(
+    github.apiBaseUrl,
+    '/user/installations?per_page=100',
+    { token: userAccessToken },
+    (body) => (body as { installations: Array<{ id: number; account: { login: string } | null; app_id: number }> }).installations
+  );
+  return installations.map((i) => ({ id: i.id, accountLogin: i.account?.login ?? '', appId: i.app_id }));
 }
 
 export async function listInstallationRepositoriesForUser(
@@ -152,10 +206,13 @@ export async function listInstallationRepositoriesForUser(
   userAccessToken: string,
   installationId: number
 ): Promise<GithubRepoSummary[]> {
-  const body = (await githubFetch(github.apiBaseUrl, `/user/installations/${installationId}/repositories?per_page=100`, {
-    token: userAccessToken,
-  })) as { repositories: Array<{ id: number; full_name: string }> };
-  return body.repositories.map((r) => ({ id: r.id, fullName: r.full_name }));
+  const repos = await githubFetchAllPages<{ id: number; full_name: string }>(
+    github.apiBaseUrl,
+    `/user/installations/${installationId}/repositories?per_page=100`,
+    { token: userAccessToken },
+    (body) => (body as { repositories: Array<{ id: number; full_name: string }> }).repositories
+  );
+  return repos.map((r) => ({ id: r.id, fullName: r.full_name }));
 }
 
 // ---- Installation-token-authenticated: reading repository data ----
@@ -203,8 +260,13 @@ export async function listCommitsSince(
 ): Promise<GithubCommitRef[]> {
   const query = new URLSearchParams({ sha: params.sha, per_page: '100' });
   if (params.since) query.set('since', params.since);
-  const body = (await githubFetch(github.apiBaseUrl, `/repos/${owner}/${repo}/commits?${query}`, { token: installationToken })) as Parameters<typeof toCommitRef>[0][];
-  return body.map(toCommitRef);
+  const commits = await githubFetchAllPages<Parameters<typeof toCommitRef>[0]>(
+    github.apiBaseUrl,
+    `/repos/${owner}/${repo}/commits?${query}`,
+    { token: installationToken },
+    (body) => body as Parameters<typeof toCommitRef>[0][]
+  );
+  return commits.map(toCommitRef);
 }
 
 export async function getCommit(github: Pick<GithubEnv, 'apiBaseUrl'>, installationToken: string, owner: string, repo: string, sha: string): Promise<GithubCommitRef> {
@@ -225,8 +287,11 @@ export async function listPullRequestCommits(
   repo: string,
   pullNumber: number
 ): Promise<GithubCommitRef[]> {
-  const body = (await githubFetch(github.apiBaseUrl, `/repos/${owner}/${repo}/pulls/${pullNumber}/commits?per_page=100`, {
-    token: installationToken,
-  })) as Parameters<typeof toCommitRef>[0][];
-  return body.map(toCommitRef);
+  const commits = await githubFetchAllPages<Parameters<typeof toCommitRef>[0]>(
+    github.apiBaseUrl,
+    `/repos/${owner}/${repo}/pulls/${pullNumber}/commits?per_page=100`,
+    { token: installationToken },
+    (body) => body as Parameters<typeof toCommitRef>[0][]
+  );
+  return commits.map(toCommitRef);
 }

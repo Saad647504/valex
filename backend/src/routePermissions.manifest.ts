@@ -93,28 +93,18 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   'GET /api/github/config': { kind: 'public' },
   'POST /api/github/webhook': { kind: 'public' },
   'POST /api/github/account/link/start': { kind: 'authenticated' },
-  'POST /api/github/account/link/callback': { kind: 'authenticated' },
   'GET /api/github/account/link': { kind: 'authenticated' },
   'DELETE /api/github/account/link': { kind: 'authenticated' },
+  // The one fixed callback for both account-link and project-connect
+  // (BUILD.md Phase 4 review point 1) - which of the two it is comes
+  // from the OAuth state itself, never from the URL, so there's only
+  // ever this one authenticated route to gate, not a per-project one.
+  'POST /api/github/callback': { kind: 'authenticated' },
   'POST /api/github/projects/:projectId/connect/start': {
     kind: 'project',
     minRole: 'ADMIN',
     skipSuccessFor: ['ADMIN', 'OWNER'],
-    buildRequest: (ctx) => ({
-      method: 'POST',
-      path: `/api/github/projects/${ctx.projectId}/connect/start`,
-      body: { redirectUri: 'https://valex.example/callback' },
-    }),
-  },
-  'POST /api/github/projects/:projectId/connect/callback': {
-    kind: 'project',
-    minRole: 'ADMIN',
-    skipSuccessFor: ['ADMIN', 'OWNER'],
-    buildRequest: (ctx) => ({
-      method: 'POST',
-      path: `/api/github/projects/${ctx.projectId}/connect/callback`,
-      body: { code: 'matrix-code', state: 'matrix-state', redirectUri: 'https://valex.example/callback' },
-    }),
+    buildRequest: (ctx) => ({ method: 'POST', path: `/api/github/projects/${ctx.projectId}/connect/start`, body: {} }),
   },
   'POST /api/github/projects/:projectId/connect/finish': {
     kind: 'project',

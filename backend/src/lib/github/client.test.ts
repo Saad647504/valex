@@ -157,3 +157,62 @@ describe('getRepoDefaultBranch / listCommitsSince / getCommit / listPullRequestC
     await expect(getRepoById(githubEnv(), 'ghs_token', 404404)).rejects.toThrow(GithubApiError);
   });
 });
+
+describe('pagination - more than one page of installations, repositories or commits', () => {
+  it('reads every installation past the first page of 100', async () => {
+    standIn.world.userInstallations['ghu_many'] = Array.from({ length: 101 }, (_, i) => ({ id: i + 1, accountLogin: `org-${i + 1}`, appId: 1 }));
+    const installations = await listUserInstallations(githubEnv(), 'ghu_many');
+    expect(installations).toHaveLength(101);
+    expect(installations.map((i) => i.id)).toEqual(Array.from({ length: 101 }, (_, i) => i + 1));
+  });
+
+  it('reads every repository past the first page of 100', async () => {
+    standIn.world.userInstallationRepos['ghu_many:42'] = Array.from({ length: 150 }, (_, i) => ({ id: i + 1, fullName: `org/repo-${i + 1}` }));
+    const repos = await listInstallationRepositoriesForUser(githubEnv(), 'ghu_many', 42);
+    expect(repos).toHaveLength(150);
+  });
+
+  it('reads every commit past the first page, in a since query', async () => {
+    standIn.world.repos['anna-org/valex-demo'] = { defaultBranch: 'main' };
+    standIn.world.commitsByRepo['anna-org/valex-demo'] = Array.from({ length: 120 }, (_, i) => ({
+      sha: `sha-${i + 1}`,
+      message: `commit ${i + 1}`,
+      authorName: 'Anna',
+      authorEmail: 'anna@example.com',
+      authorLogin: 'anna-gh',
+      authorGithubId: 501,
+      date: new Date(2026, 0, 1 + i).toISOString(),
+      url: `https://github.com/x/${i + 1}`,
+    }));
+    const commits = await listCommitsSince(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo', { sha: 'main' });
+    expect(commits).toHaveLength(120);
+    expect(commits[0].sha).toBe('sha-1');
+    expect(commits[119].sha).toBe('sha-120');
+  });
+});
+
+describe('GithubApiError.rateLimited', () => {
+  it('is true for a 429', async () => {
+    standIn.world.forceNextResponse = { status: 429, body: { message: 'rate limited' } };
+    const err: GithubApiError = await getRepoDefaultBranch(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo').catch((e) => e);
+    expect(err).toBeInstanceOf(GithubApiError);
+    expect(err.rateLimited).toBe(true);
+  });
+
+  it('is true for a 403 with X-RateLimit-Remaining: 0', async () => {
+    standIn.world.forceNextResponse = { status: 403, headers: { 'X-RateLimit-Remaining': '0' }, body: { message: 'rate limited' } };
+    const err: GithubApiError = await getRepoDefaultBranch(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo').catch((e) => e);
+    expect(err.rateLimited).toBe(true);
+  });
+
+  it('is true for any response carrying Retry-After', async () => {
+    standIn.world.forceNextResponse = { status: 403, headers: { 'Retry-After': '30' }, body: { message: 'rate limited' } };
+    const err: GithubApiError = await getRepoDefaultBranch(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo').catch((e) => e);
+    expect(err.rateLimited).toBe(true);
+  });
+
+  it('is false for a genuine 404 - access actually gone, not throttled', async () => {
+    const err: GithubApiError = await getRepoDefaultBranch(githubEnv(), 'ghs_token', 'anna-org', 'gone').catch((e) => e);
+    expect(err.rateLimited).toBe(false);
+  });
+});

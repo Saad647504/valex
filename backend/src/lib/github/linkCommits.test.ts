@@ -66,7 +66,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const task = await makeTask(project.id, todo.id, owner.id, 1, 'Ship it');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT1',
         reachedDefaultBranch: true,
@@ -90,7 +90,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const task = await makeTask(project.id, todo.id, owner.id, 1, 'Still open');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT2',
         reachedDefaultBranch: true,
@@ -111,7 +111,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const task = await makeTask(project.id, todo.id, owner.id, 1, 'On a feature branch');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT3',
         reachedDefaultBranch: false,
@@ -126,7 +126,7 @@ describe('recordCommitsAndFinishTasks', () => {
     // The same commit reaches the default branch later (a merge, or a
     // catch-up poll that now sees it there) - it finishes the task then.
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT3',
         reachedDefaultBranch: true,
@@ -144,7 +144,7 @@ describe('recordCommitsAndFinishTasks', () => {
 
     const run = () =>
       prisma.$transaction((tx) =>
-        recordCommitsAndFinishTasks(tx, undefined, {
+        recordCommitsAndFinishTasks(tx, {
           projectId: project.id,
           projectKey: 'FT4',
           reachedDefaultBranch: true,
@@ -175,7 +175,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const realTask = await makeTask(project.id, todo.id, owner.id, 1, 'Real task');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT5',
         reachedDefaultBranch: true,
@@ -188,6 +188,59 @@ describe('recordCommitsAndFinishTasks', () => {
     expect(unknownTask).toBeNull();
   });
 
+  it('an old commit never finishes - or even links to - a task created after it', async () => {
+    const owner = await makeUser('oldcommit-owner');
+    const project = await makeProject(owner.id, 'FT11');
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const task = await makeTask(project.id, todo.id, owner.id, 1, 'Created after the commit');
+
+    // A catch-up poll digging far enough back to find a commit made
+    // before this task ever existed - the number it names only exists
+    // now by coincidence (review point 2), so it must be treated as
+    // unknown, exactly like a number nothing has ever used.
+    const beforeTaskExisted = new Date(task.createdAt.getTime() - 60 * 60 * 1000).toISOString();
+    await prisma.$transaction((tx) =>
+      recordCommitsAndFinishTasks(tx, {
+        projectId: project.id,
+        projectKey: 'FT11',
+        reachedDefaultBranch: true,
+        commits: [commit({ sha: 'sha-old-1', message: 'fixes FT11-1', committedAt: beforeTaskExisted })],
+      })
+    );
+
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).status).toBe('TODO');
+    expect(await prisma.githubCommit.findUnique({ where: { projectId_sha: { projectId: project.id, sha: 'sha-old-1' } } })).toBeNull();
+  });
+
+  it('returns the finished-task event for the caller to emit after its own transaction commits, and recordedAnything only when something actually changed', async () => {
+    const owner = await makeUser('result-owner');
+    const project = await makeProject(owner.id, 'FT12');
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const task = await makeTask(project.id, todo.id, owner.id, 1, 'Report back');
+
+    const nothing = await prisma.$transaction((tx) =>
+      recordCommitsAndFinishTasks(tx, {
+        projectId: project.id,
+        projectKey: 'FT12',
+        reachedDefaultBranch: true,
+        commits: [commit({ sha: 'sha-result-nothing', message: 'no task mentioned here' })],
+      })
+    );
+    expect(nothing).toEqual({ finishedTasks: [], recordedAnything: false });
+
+    const finished = await prisma.$transaction((tx) =>
+      recordCommitsAndFinishTasks(tx, {
+        projectId: project.id,
+        projectKey: 'FT12',
+        reachedDefaultBranch: true,
+        commits: [commit({ sha: 'sha-result-finish', message: 'fixes FT12-1' })],
+      })
+    );
+    expect(finished.recordedAnything).toBe(true);
+    expect(finished.finishedTasks).toHaveLength(1);
+    expect(finished.finishedTasks[0]).toMatchObject({ task: { id: task.id, status: 'DONE' }, toColumn: project.columns.find((c) => c.name === 'Done')!.id });
+  });
+
   it('one commit naming two tasks finishes both', async () => {
     const owner = await makeUser('two-task-owner');
     const project = await makeProject(owner.id, 'FT6');
@@ -196,7 +249,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const taskB = await makeTask(project.id, todo.id, owner.id, 2, 'B');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT6',
         reachedDefaultBranch: true,
@@ -218,7 +271,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const task = await makeTask(project.id, todo.id, owner.id, 1, 'Attribute me');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT7',
         reachedDefaultBranch: true,
@@ -239,7 +292,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const task = await makeTask(project.id, todo.id, owner.id, 1, 'Not their project');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT8',
         reachedDefaultBranch: true,
@@ -258,7 +311,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const task = await makeTask(project.id, todo.id, owner.id, 1, 'Unlinked author');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT9',
         reachedDefaultBranch: true,
@@ -275,7 +328,7 @@ describe('recordCommitsAndFinishTasks', () => {
     const project = await makeProject(owner.id, 'FT10');
 
     await prisma.$transaction((tx) =>
-      recordCommitsAndFinishTasks(tx, undefined, {
+      recordCommitsAndFinishTasks(tx, {
         projectId: project.id,
         projectKey: 'FT10',
         reachedDefaultBranch: true,

@@ -33,7 +33,30 @@ export interface GithubStandInWorld {
   /** Installation ids this stand-in refuses with a 404 (access removed/repository deleted - point 7). */
   revokedInstallations: Set<string>;
   /** Every request this stand-in received, for assertions about what was (or wasn't) called. */
-  requests: Array<{ method: string; path: string; authorization: string | undefined }>;
+  requests: Array<{ method: string; path: string; query: string; authorization: string | undefined }>;
+  /**
+   * The single, exact Callback URL this stand-in has "registered" for
+   * the app - as strict as real GitHub (BUILD.md Phase 4 review point
+   * 1): both the human-facing authorize page and the token exchange
+   * refuse any redirect_uri that isn't byte-identical to this.
+   */
+  registeredRedirectUri?: string;
+  /**
+   * Drives the human-facing GET /login/oauth/authorize page: clicking
+   * its Authorize link mints a fresh one-time code bound to this user
+   * access token, exactly like a real sign-in would - the test sets
+   * this before driving a browser through the page, instead of having
+   * to predict a code value it never gets to see in advance.
+   */
+  authorizeFlow?: { token: string };
+  /**
+   * When set, the very next request gets this response instead of
+   * whatever its own route would normally answer, then clears itself -
+   * a generic way to simulate GitHub's own rate limiting (a 429, or a
+   * 403 with a zeroed X-RateLimit-Remaining or a Retry-After) without
+   * a dedicated fixture for every endpoint that might hit one.
+   */
+  forceNextResponse?: { status: number; headers?: Record<string, string>; body?: unknown };
 }
 
 export interface RawCommit {
@@ -63,6 +86,28 @@ export function freshGithubStandInWorld(): GithubStandInWorld {
   };
 }
 
+/**
+ * Honors `page`/`per_page` and answers with a `Link: rel="next"` header
+ * exactly like real GitHub, so a list longer than one page genuinely
+ * requires a second request to see the rest - not a fixture of 101
+ * items the client just happens to get in one response (BUILD.md Phase
+ * 4 review point 5). The header's URL is absolute, built from the
+ * request's own host, because the client follows it verbatim rather
+ * than re-prefixing it with the base URL it already had.
+ */
+function paginate<T>(req: { headers: { host?: string } }, url: URL, items: T[]): { page: T[]; linkHeader: string | undefined } {
+  const perPage = Math.max(1, Math.min(100, Number(url.searchParams.get('per_page')) || 30));
+  const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+  const start = (page - 1) * perPage;
+  const slice = items.slice(start, start + perPage);
+  if (start + perPage >= items.length) return { page: slice, linkHeader: undefined };
+
+  const next = new URL(url.toString());
+  next.searchParams.set('page', String(page + 1));
+  next.searchParams.set('per_page', String(perPage));
+  return { page: slice, linkHeader: `<http://${req.headers.host}${next.pathname}${next.search}>; rel="next"` };
+}
+
 function toApiShape(c: RawCommit) {
   return {
     sha: c.sha,
@@ -88,11 +133,27 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
       const url = new URL(req.url ?? '/', 'http://localhost');
       const method = req.method ?? 'GET';
       const auth = req.headers.authorization;
-      world.requests.push({ method, path: url.pathname, authorization: auth });
+      world.requests.push({ method, path: url.pathname, query: url.search, authorization: auth });
 
-      const json = (status: number, body: unknown) => {
-        res.writeHead(status, { 'Content-Type': 'application/json' });
+      if (world.forceNextResponse) {
+        const forced = world.forceNextResponse;
+        world.forceNextResponse = undefined;
+        res.writeHead(forced.status, { 'Content-Type': 'application/json', ...forced.headers });
+        res.end(JSON.stringify(forced.body ?? { message: 'forced response' }));
+        return;
+      }
+
+      const json = (status: number, body: unknown, headers?: Record<string, string>) => {
+        res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
         res.end(JSON.stringify(body));
+      };
+      const html = (status: number, body: string) => {
+        res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(body);
+      };
+      const redirect = (location: string) => {
+        res.writeHead(302, { Location: location });
+        res.end();
       };
 
       // POST /app/installations/:id/access_tokens
@@ -105,9 +166,55 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
         return json(201, { token, expires_at: new Date(Date.now() + 60 * 60 * 1000).toISOString() });
       }
 
+      // GET /login/oauth/authorize - the human-facing page a real
+      // browser lands on and clicks through. As strict about
+      // redirect_uri as real GitHub (review point 1): a mismatch is
+      // refused outright, never redirected anywhere, since redirecting
+      // to an unverified address would defeat the whole point of it.
+      if (method === 'GET' && url.pathname === '/login/oauth/authorize') {
+        const redirectUri = url.searchParams.get('redirect_uri') ?? '';
+        const state = url.searchParams.get('state') ?? '';
+        if (!world.registeredRedirectUri || redirectUri !== world.registeredRedirectUri) {
+          return html(400, `<!DOCTYPE html><html><body><h1>redirect_uri mismatch</h1><p>The redirect_uri MUST match the registered callback URL for this application.</p></body></html>`);
+        }
+        const qs = new URLSearchParams({ redirect_uri: redirectUri, state }).toString();
+        return html(
+          200,
+          `<!DOCTYPE html><html><body>
+            <h1>Authorize this app</h1>
+            <a href="/login/oauth/__authorize_confirm?${qs}" data-testid="authorize">Authorize</a>
+            <a href="/login/oauth/__authorize_cancel?${qs}" data-testid="cancel">Cancel</a>
+          </body></html>`
+        );
+      }
+
+      if (method === 'GET' && url.pathname === '/login/oauth/__authorize_confirm') {
+        const redirectUri = url.searchParams.get('redirect_uri') ?? '';
+        const state = url.searchParams.get('state') ?? '';
+        if (!world.registeredRedirectUri || redirectUri !== world.registeredRedirectUri) {
+          return html(400, 'redirect_uri mismatch');
+        }
+        if (!world.authorizeFlow) return html(500, 'stand-in: world.authorizeFlow was never set');
+        const code = `code-${Math.random().toString(36).slice(2)}`;
+        world.oauthCodes[code] = world.authorizeFlow.token;
+        return redirect(`${redirectUri}?${new URLSearchParams({ code, state })}`);
+      }
+
+      if (method === 'GET' && url.pathname === '/login/oauth/__authorize_cancel') {
+        const redirectUri = url.searchParams.get('redirect_uri') ?? '';
+        const state = url.searchParams.get('state') ?? '';
+        return redirect(`${redirectUri}?${new URLSearchParams({ error: 'access_denied', state })}`);
+      }
+
       // POST /login/oauth/access_token
       if (method === 'POST' && url.pathname === '/login/oauth/access_token') {
-        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { code?: string };
+        const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { code?: string; redirect_uri?: string };
+        // As strict as real GitHub at this step too (review point 1) -
+        // a code minted for one redirect_uri must not be redeemable by
+        // quoting a different one here.
+        if (world.registeredRedirectUri && body.redirect_uri !== world.registeredRedirectUri) {
+          return json(400, { error: 'redirect_uri_mismatch' });
+        }
         const token = body.code ? world.oauthCodes[body.code] : undefined;
         if (!token) return json(400, { error: 'bad_verification_code' });
         return json(200, { access_token: token, token_type: 'bearer', scope: '' });
@@ -124,7 +231,12 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
       if (method === 'GET' && url.pathname === '/user/installations') {
         const token = auth?.replace(/^Bearer /, '') ?? '';
         const list = world.userInstallations[token] ?? [];
-        return json(200, { total_count: list.length, installations: list.map((i) => ({ id: i.id, account: { login: i.accountLogin }, app_id: i.appId })) });
+        const { page, linkHeader } = paginate(req, url, list);
+        return json(
+          200,
+          { total_count: list.length, installations: page.map((i) => ({ id: i.id, account: { login: i.accountLogin }, app_id: i.appId })) },
+          linkHeader ? { Link: linkHeader } : undefined
+        );
       }
 
       // GET /user/installations/:id/repositories
@@ -132,7 +244,8 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
       if (method === 'GET' && userReposMatch) {
         const token = auth?.replace(/^Bearer /, '') ?? '';
         const list = world.userInstallationRepos[`${token}:${userReposMatch[1]}`] ?? [];
-        return json(200, { total_count: list.length, repositories: list.map((r) => ({ id: r.id, full_name: r.fullName })) });
+        const { page, linkHeader } = paginate(req, url, list);
+        return json(200, { total_count: list.length, repositories: page.map((r) => ({ id: r.id, full_name: r.fullName })) }, linkHeader ? { Link: linkHeader } : undefined);
       }
 
       // GET /repos/:owner/:repo
@@ -174,7 +287,8 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
         const since = url.searchParams.get('since');
         let list = world.commitsByRepo[key] ?? [];
         if (since) list = list.filter((c) => new Date(c.date).getTime() >= new Date(since).getTime());
-        return json(200, list.map(toApiShape));
+        const { page, linkHeader } = paginate(req, url, list);
+        return json(200, page.map(toApiShape), linkHeader ? { Link: linkHeader } : undefined);
       }
 
       // GET /repos/:owner/:repo/pulls/:number/commits
@@ -182,7 +296,8 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
       if (method === 'GET' && pullCommitsMatch) {
         const key = `${pullCommitsMatch[1]}/${pullCommitsMatch[2]}/${pullCommitsMatch[3]}`;
         const list = world.pullCommits[key] ?? [];
-        return json(200, list.map(toApiShape));
+        const { page, linkHeader } = paginate(req, url, list);
+        return json(200, page.map(toApiShape), linkHeader ? { Link: linkHeader } : undefined);
       }
 
       json(404, { message: 'no stand-in route for ' + method + ' ' + url.pathname });

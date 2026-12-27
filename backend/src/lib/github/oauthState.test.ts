@@ -1,7 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { hashPassword } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { consumeOAuthState, createOAuthState } from './oauthState';
+import { consumeOAuthState, consumeOAuthStateForCallback, createOAuthState, peekOAuthStateOwner } from './oauthState';
 
 const testUserIds: string[] = [];
 
@@ -88,5 +88,64 @@ describe('createOAuthState / consumeOAuthState', () => {
     const token = await prisma.$transaction((tx) => createOAuthState(tx, user.id, null));
     const result = await prisma.$transaction((tx) => consumeOAuthState(tx, token, user.id, null));
     expect(result).not.toBeNull();
+  });
+
+  it('two requests racing on the same token - only one ever gets it, never both', async () => {
+    const user = await makeUser('race');
+    const project = await makeProject(user.id, 'ST7');
+    const token = await prisma.$transaction((tx) => createOAuthState(tx, user.id, project.id));
+
+    // Each attempt runs in its own transaction, started together - the
+    // conditional UPDATE's own row lock, not application code, is what
+    // must keep these from both reading "not yet consumed" and both
+    // succeeding (BUILD.md Phase 4 review point 5).
+    const attempt = () => prisma.$transaction((tx) => consumeOAuthState(tx, token, user.id, project.id));
+    const [first, second] = await Promise.all([attempt(), attempt()]);
+    const succeeded = [first, second].filter((r) => r !== null);
+    expect(succeeded).toHaveLength(1);
+  });
+});
+
+describe('peekOAuthStateOwner / consumeOAuthStateForCallback', () => {
+  it('peek reports the project without consuming - the same token can still be consumed afterward', async () => {
+    const user = await makeUser('peek');
+    const project = await makeProject(user.id, 'ST8');
+    const token = await prisma.$transaction((tx) => createOAuthState(tx, user.id, project.id));
+
+    const peeked = await prisma.$transaction((tx) => peekOAuthStateOwner(tx, token, user.id));
+    expect(peeked).toEqual({ projectId: project.id });
+
+    const consumed = await prisma.$transaction((tx) => consumeOAuthState(tx, token, user.id, project.id));
+    expect(consumed).not.toBeNull();
+  });
+
+  it('peek reports null for a token that belongs to someone else, or that was never issued', async () => {
+    const owner = await makeUser('peek-owner');
+    const stranger = await makeUser('peek-stranger');
+    const project = await makeProject(owner.id, 'ST9');
+    const token = await prisma.$transaction((tx) => createOAuthState(tx, owner.id, project.id));
+
+    expect(await prisma.$transaction((tx) => peekOAuthStateOwner(tx, token, stranger.id))).toBeNull();
+    expect(await prisma.$transaction((tx) => peekOAuthStateOwner(tx, 'never-issued', owner.id))).toBeNull();
+  });
+
+  it('consumeOAuthStateForCallback learns the project from the token itself and consumes it once', async () => {
+    const user = await makeUser('forcallback');
+    const project = await makeProject(user.id, 'ST10');
+    const token = await prisma.$transaction((tx) => createOAuthState(tx, user.id, project.id, ['one-option']));
+
+    const consumed = await prisma.$transaction((tx) => consumeOAuthStateForCallback(tx, token, user.id));
+    expect(consumed).toEqual({ projectId: project.id, options: ['one-option'] });
+
+    const second = await prisma.$transaction((tx) => consumeOAuthStateForCallback(tx, token, user.id));
+    expect(second).toBeNull();
+  });
+
+  it('consumeOAuthStateForCallback works just as well for a personal account-link token (projectId null)', async () => {
+    const user = await makeUser('forcallback-personal');
+    const token = await prisma.$transaction((tx) => createOAuthState(tx, user.id, null));
+
+    const consumed = await prisma.$transaction((tx) => consumeOAuthStateForCallback(tx, token, user.id));
+    expect(consumed).toEqual({ projectId: null, options: null });
   });
 });

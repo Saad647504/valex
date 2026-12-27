@@ -92,6 +92,8 @@ interface FetchLikeResponse {
   ok: boolean;
   status: number;
   json: () => Promise<unknown>;
+  /** Just enough of Headers for client.ts's own `.get(name)` calls (Link, Retry-After, X-RateLimit-Remaining) - Node's http already lowercases incoming header names, so a case-insensitive lookup is just a lowercase key read. */
+  headers: { get: (name: string) => string | null };
 }
 
 /**
@@ -120,10 +122,17 @@ export function nodeHttpFetch(url: string, init: FetchLikeInit = {}): Promise<Fe
         res.on('end', () => {
           const status = res.statusCode ?? 0;
           const text = Buffer.concat(chunks).toString('utf8');
+          const rawHeaders = res.headers;
           resolve({
             ok: status >= 200 && status < 300,
             status,
             json: async () => (text ? JSON.parse(text) : {}),
+            headers: {
+              get: (name: string) => {
+                const value = rawHeaders[name.toLowerCase()];
+                return Array.isArray(value) ? (value[0] ?? null) : (value ?? null);
+              },
+            },
           });
         });
       }

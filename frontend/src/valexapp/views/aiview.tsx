@@ -36,6 +36,21 @@ function errorMessage(err: unknown): string {
   return anyErr?.body?.error || AI_UNAVAILABLE;
 }
 
+/**
+ * BUILD.md Phase 3 point 8: the AI can add a task when asked. It signals
+ * that by opening its reply with "ADD_TASK: <title>" (see ai.routes.ts) -
+ * never prose this has to guess at. attempted stays true even when title
+ * comes back null (too long, or blank), so the caller can say so instead
+ * of ever showing the raw marker line.
+ */
+function parseAddTask(message: string): { attempted: boolean; title: string | null; reply: string } {
+  const [first, ...rest] = message.split('\n');
+  const match = /^ADD_TASK:\s*(.*)$/i.exec(first.trim());
+  if (!match) return { attempted: false, title: null, reply: message };
+  const title = match[1].trim();
+  return { attempted: true, title: title && title.length <= 200 ? title : null, reply: rest.join('\n').trim() };
+}
+
 function IdeasList({ ideas, project, onAdd }: { ideas: string[]; project: Project; onAdd: (title: string) => void }) {
   if (!ideas.length) return <p>Nothing to suggest right now.</p>;
   return (
@@ -96,7 +111,19 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
         status === 'authenticated' && realProjectId
           ? await aiAPI.chatInProject(q, realProjectId)
           : await aiAPI.demoChat(q, demoContext());
-      setLog((prev) => [...prev, { q, a: message }]);
+      const parsed = parseAddTask(message);
+      let a: string;
+      if (!parsed.attempted) {
+        a = message;
+      } else if (!parsed.title) {
+        a = parsed.reply || "I couldn't tell what to call that task - try asking again with a short title.";
+      } else if (project.roles.DU === 'Viewer') {
+        a = "Viewers can't add tasks here - ask an admin or member to add it.";
+      } else {
+        const created = store.createTask(state.activeProjectIndex, 0, parsed.title);
+        a = [parsed.reply, created ? `Added "${created.t}" to the board.` : `Couldn't add "${parsed.title}".`].filter(Boolean).join(' ');
+      }
+      setLog((prev) => [...prev, { q, a }]);
     } catch (err) {
       setLog((prev) => [...prev, { q, a: errorMessage(err) }]);
     } finally {

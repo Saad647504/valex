@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore, type Profile, type Settings } from '@/data';
 import { useAuth } from '@/data/auth';
 import { getServerStore } from '@/data/serverstore';
-import { setAuthToken, userAPI } from '@/lib/api';
+import { setAuthToken, userAPI, githubAPI } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
 import { say } from '../board/toast';
@@ -248,7 +248,84 @@ function PreferencesTab() {
   );
 }
 
-function RealAccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDialogHandle> }) {
+function GithubLinkSection({
+  link,
+  setLink,
+}: {
+  link: { linked: boolean; githubLogin?: string } | null;
+  setLink: (link: { linked: boolean; githubLogin?: string }) => void;
+}) {
+  const state = useDemoState();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  // Phase 4 point 11 - hidden entirely once the server says no GitHub App
+  // is configured, same gate as the board's own Connect GitHub button.
+  if (state.githubEnabled === false) return null;
+
+  async function startLink() {
+    setBusy(true);
+    setError('');
+    try {
+      const redirectUri = `${window.location.origin}/app/settings`;
+      const { authorizeUrl } = await githubAPI.linkAccountStart(redirectUri);
+      window.location.href = authorizeUrl;
+    } catch (err) {
+      setError(errorMessage(err));
+      setBusy(false);
+    }
+  }
+
+  async function unlink() {
+    setBusy(true);
+    setError('');
+    try {
+      await githubAPI.unlinkAccount();
+      setLink({ linked: false });
+      say('Unlinked');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <h2 className="dz">GitHub</h2>
+      {link?.linked ? (
+        <>
+          <p>
+            Linked to <b>@{link.githubLogin}</b>. Commits you make there are matched to you here.
+          </p>
+          <button className="lk k2" type="button" onClick={unlink} disabled={busy}>
+            {busy ? 'Unlinking…' : 'Unlink GitHub'}
+          </button>
+        </>
+      ) : (
+        <>
+          <p>Link your GitHub account so commits you make are matched to you, not just your email.</p>
+          <button className="lk k2" type="button" onClick={startLink} disabled={busy || link === null}>
+            {busy ? 'Redirecting…' : 'Link your GitHub account'}
+          </button>
+        </>
+      )}
+      <p className="er" role="alert">
+        {error}
+      </p>
+    </>
+  );
+}
+
+function RealAccountTab({
+  confirmRef,
+  githubLink,
+  setGithubLink,
+}: {
+  confirmRef: React.RefObject<ConfirmDialogHandle>;
+  githubLink: { linked: boolean; githubLogin?: string } | null;
+  setGithubLink: (link: { linked: boolean; githubLogin?: string }) => void;
+}) {
   const state = useDemoState();
   const { user, logout } = useAuth();
   const { navigate } = useAppRouter();
@@ -299,6 +376,7 @@ function RealAccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDia
     <>
       <h2>You&rsquo;re signed in as {user?.email}</h2>
       <p>Your projects are saved to your account, not this browser.</p>
+      <GithubLinkSection link={githubLink} setLink={setGithubLink} />
       <h2 className="dz">Sign out</h2>
       <p>You go back to the desk.</p>
       <button className="lk k2" type="button" onClick={signOut}>
@@ -383,18 +461,61 @@ function DemoAccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDia
   );
 }
 
-function AccountTab({ confirmRef }: { confirmRef: React.RefObject<ConfirmDialogHandle> }) {
+function AccountTab({
+  confirmRef,
+  githubLink,
+  setGithubLink,
+}: {
+  confirmRef: React.RefObject<ConfirmDialogHandle>;
+  githubLink: { linked: boolean; githubLogin?: string } | null;
+  setGithubLink: (link: { linked: boolean; githubLogin?: string }) => void;
+}) {
   const { status } = useAuth();
-  return status === 'authenticated' ? <RealAccountTab confirmRef={confirmRef} /> : <DemoAccountTab confirmRef={confirmRef} />;
+  return status === 'authenticated' ? (
+    <RealAccountTab confirmRef={confirmRef} githubLink={githubLink} setGithubLink={setGithubLink} />
+  ) : (
+    <DemoAccountTab confirmRef={confirmRef} />
+  );
 }
 
 export default function SettingsView({ hidden }: { hidden?: boolean }) {
   const [tab, setTab] = useState<Tab>('Profile');
   const confirmRef = useRef<ConfirmDialogHandle>(null);
+  const { status } = useAuth();
+  const { navigate } = useAppRouter();
+  const [githubLink, setGithubLink] = useState<{ linked: boolean; githubLogin?: string } | null>(null);
 
   useEffect(() => {
     if (!hidden) document.title = 'Settings – Valex';
   }, [hidden]);
+
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    githubAPI.getAccountLink().then(setGithubLink).catch(() => {});
+  }, [status]);
+
+  // GitHub sends the browser straight back here with ?code=&state= after
+  // "Link your GitHub account" (BUILD.md Phase 4 point 4) - this page is
+  // the registered redirect_uri for that flow, so this is the only place
+  // that exchange happens, and it happens exactly once per code.
+  useEffect(() => {
+    if (status !== 'authenticated') return;
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('code');
+    const state = params.get('state');
+    if (!code || !state) return;
+    navigate('/app/settings', { replace: true });
+    setTab('Account');
+    const redirectUri = `${window.location.origin}/app/settings`;
+    githubAPI
+      .linkAccountCallback(code, state, redirectUri)
+      .then((result) => {
+        setGithubLink({ linked: true, githubLogin: result.githubLogin });
+        say(`Linked to @${result.githubLogin}`);
+      })
+      .catch((err) => say(errorMessage(err)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status]);
 
   return (
     <section className="page" id="p-settings" hidden={hidden}>
@@ -415,7 +536,7 @@ export default function SettingsView({ hidden }: { hidden?: boolean }) {
           {tab === 'Profile' && <ProfileTab />}
           {tab === 'Security' && <SecurityTab />}
           {tab === 'Preferences' && <PreferencesTab />}
-          {tab === 'Account' && <AccountTab confirmRef={confirmRef} />}
+          {tab === 'Account' && <AccountTab confirmRef={confirmRef} githubLink={githubLink} setGithubLink={setGithubLink} />}
         </form>
       </div>
       <ConfirmDialog ref={confirmRef} />

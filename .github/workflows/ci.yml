@@ -40,6 +40,12 @@ jobs:
       # e2e suites, which would otherwise trip the real signup/invite
       # limits. Has no effect at all once NODE_ENV is 'production'.
       RELAXED_TEST_RATE_LIMITS: '1'
+      # Baked into the frontend at build time (Next.js inlines
+      # NEXT_PUBLIC_* vars then, not at start) - the e2e suite's own
+      # global-setup.ts refuses to run at all if a real page load shows
+      # the built frontend talking to anything other than this backend.
+      NEXT_PUBLIC_API_BASE: http://localhost:5001
+      NEXT_PUBLIC_WS_URL: http://localhost:5001
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -108,3 +114,44 @@ jobs:
       - name: Frontend lint
         working-directory: frontend
         run: npm run lint -- --no-inline-config --max-warnings=0 || true
+
+      # BUILD.md point 25: the browser suite now runs here too, not just
+      # locally - against the same throwaway Postgres, a built backend
+      # and a built frontend actually pointed at it (not dev servers).
+      - name: Start backend (built, for e2e)
+        working-directory: backend
+        run: |
+          nohup npm start > /tmp/backend.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:5001/health > /dev/null && exit 0
+            sleep 1
+          done
+          echo "Backend never came up:"; cat /tmp/backend.log; exit 1
+
+      - name: Start frontend (built, for e2e)
+        working-directory: frontend
+        run: |
+          nohup npm start > /tmp/frontend.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sf http://localhost:3000/ > /dev/null && exit 0
+            sleep 1
+          done
+          echo "Frontend never came up:"; cat /tmp/frontend.log; exit 1
+
+      - name: E2E install
+        working-directory: tests/e2e
+        run: npm ci
+
+      - name: E2E install browsers
+        working-directory: tests/e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: E2E tests
+        working-directory: tests/e2e
+        run: npx playwright test
+
+      - name: E2E report on failure
+        if: failure()
+        run: |
+          echo "--- backend.log ---"; cat /tmp/backend.log || true
+          echo "--- frontend.log ---"; cat /tmp/frontend.log || true

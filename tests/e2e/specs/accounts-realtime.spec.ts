@@ -135,12 +135,34 @@ test.describe('Connection', () => {
       // Always close the *latest* connection this page has open - if the
       // client made more than one attempt before settling, closing a
       // superseded one wouldn't touch the connection it's actually using.
+      //
+      // socket.io-client reconnects near-instantly once this route lets a
+      // new attempt through - fast enough that, left alone, the owner's
+      // reconnect (and the catch-up load it triggers) can land before the
+      // colleague has even created the task below, which "caught up"
+      // without anything to catch up on yet. allowReconnect below holds
+      // every attempt *after* the first one open (unanswered, not closed)
+      // until the test says the task genuinely exists - only then does it
+      // actually connect to the real server.
       let currentSocket: import('@playwright/test').WebSocketRoute | null = null;
+      let isFirstConnection = true;
+      let allowReconnect: () => void;
+      const reconnectGate = new Promise<void>((resolve) => {
+        allowReconnect = resolve;
+      });
       await ownerPage.routeWebSocket(/socket\.io/, (ws) => {
         currentSocket = ws;
-        const server = ws.connectToServer();
-        ws.onMessage((msg) => server.send(msg));
-        server.onMessage((msg) => ws.send(msg));
+        const connect = () => {
+          const server = ws.connectToServer();
+          ws.onMessage((msg) => server.send(msg));
+          server.onMessage((msg) => ws.send(msg));
+        };
+        if (isFirstConnection) {
+          isFirstConnection = false;
+          connect();
+        } else {
+          void reconnectGate.then(connect);
+        }
       });
 
       await ownerPage.goto(`/app/board/${project.key}`);
@@ -163,11 +185,21 @@ test.describe('Connection', () => {
       const title = `Missed while offline ${Date.now()}`;
       await colleaguePage.getByRole('button', { name: 'Add a task to To do' }).click();
       await colleaguePage.getByLabel('New task in To do').fill(title);
-      await colleaguePage.getByLabel('New task in To do').press('Enter');
+      // createTask() shows the title optimistically before the server
+      // ever answers - waiting on the POST itself (not just the UI) is
+      // what actually proves the task exists server-side before the
+      // owner's reconnect below goes looking for it. Without this, the
+      // owner's catch-up load can race ahead of the colleague's own
+      // create request and miss it.
+      await Promise.all([
+        colleaguePage.waitForResponse((res) => res.url().includes('/api/tasks') && res.request().method() === 'POST'),
+        colleaguePage.getByLabel('New task in To do').press('Enter'),
+      ]);
       await expect(colleaguePage.locator('#board').getByText(title)).toBeVisible();
 
-      // socket.io-client reconnects on its own - the route above lets
-      // the next attempt through normally.
+      // Only now does the gate above let the owner's reconnect actually
+      // reach the real server - the task is already there to catch up on.
+      allowReconnect!();
       await expect(ownerPage.locator('#say')).toHaveText('Connected', { timeout: 20000 });
       await expect(ownerPage.locator('#board').getByText(title)).toBeVisible({ timeout: 10000 });
     } finally {

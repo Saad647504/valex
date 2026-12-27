@@ -115,11 +115,66 @@ jobs:
         working-directory: frontend
         run: npm run lint -- --no-inline-config --max-warnings=0 || true
 
+      # github-live.spec.ts proves a GitHub webhook moves a task live for
+      # two browsers without ever calling the real GitHub - this tiny
+      # stand-in (support/github-standin-server.js) answers the backend's
+      # own installation-token and commit-refetch calls during that one
+      # webhook, seeded over HTTP by the spec itself (see
+      # tests/e2e/README.md). Started before the backend so GITHUB_API_BASE_URL
+      # below has somewhere to reach.
+      - name: Start GitHub stand-in (for e2e)
+        working-directory: tests/e2e
+        run: |
+          nohup node support/github-standin-server.js > /tmp/github-standin.log 2>&1 &
+          for i in $(seq 1 10); do
+            curl -sf -X POST -H "Content-Type: application/json" -d '{}' http://127.0.0.1:5556/__seed__ > /dev/null && exit 0
+            sleep 1
+          done
+          echo "GitHub stand-in never came up:"; cat /tmp/github-standin.log; exit 1
+
       # BUILD.md point 25: the browser suite now runs here too, not just
       # locally - against the same throwaway Postgres, a built backend
       # and a built frontend actually pointed at it (not dev servers).
+      # The GITHUB_* vars here are a fake App config, good for nothing but
+      # exercising the plumbing against the stand-in above - never a real
+      # App's credentials.
       - name: Start backend (built, for e2e)
         working-directory: backend
+        env:
+          GITHUB_APP_ID: '999999'
+          GITHUB_APP_PRIVATE_KEY: |
+            -----BEGIN RSA PRIVATE KEY-----
+            MIIEpAIBAAKCAQEAofbvvF2Qntg9Y9qOeV8ZVvP5/CYJ5G0QlObvzJTKWvcja+4o
+            f57sZxTp0x/lea0wMK4MmJ79jei7BcX+o+PxiAO2VtnTHey8Zn5+rsr8vfBnflu6
+            5GwXrNf9UvZNqlEDdxQUNYktqLrtQcQWeOIUJOlQm9xb47BiOKJHzMlQMsvrziyR
+            ntUZ3gNGC702DnJMxpscN15UbjzcxfmkVivU5OWOkJQUaSsCU5CLaDFDevrBoeLA
+            7MHcEcP8Pi7p2APYMZXS51G9gjo4/cWkgxkLShJw6h5AEjuK53kD47ZZCm2dWkQp
+            IRUodqmK7sSk2Z2+WkAz5feutKJDEeV1K3kZkQIDAQABAoIBAAb+mU1W9BUsDQCo
+            MmFy9i7vY+McCG7VN/NaQs5guZlylVTGqPiT9i0gddWgicI2tL9RcOlRam1LuPHv
+            okbVI/vl/ySijQ+8hsldWp61VPNl8649C2XsdhxIip/f06xQidgFZbcHKNHh2ret
+            nnPTfZ+3dLv6aPx9BEziUzv4kK5U1vfKGnvs7uRzE9OD9fe9SAoPfmZuhSXi1NvT
+            89Edpqgqt+SYFHpd/HXmLCeEBtyhw7/F4jeXckVkSkPGbeseleaiO7E5bx30cqra
+            1OoI7HmPlEDM1N7kqc305LRPo6B+KE3zk/Qij8aHT9nM17NGqBXjRTWnbXAdJloy
+            v774NhECgYEA4hlEnWgC+njd+kFrdKaxhWzOlMKVTkfJokacJ8eQE425+TX8Wsm3
+            ldMLiNcokvrIKJz9ymaIpc18MlfU7sFp12urCmLNWmroL8Uhjr89s4bVRkllHDkk
+            bOF/90iCbI8AyR88+RGh49RkYbeiCXraxCUh4QaDDojxDsWyS2usr8kCgYEAt2Jc
+            3Dgjy0ky7eS0h6gWL1D6GPoBNbDdfJphyuG8c4vTAOUZSkgw7194XVcPkyhV1tyh
+            qwWzLOtt1PllhLpuZ1M8OlT5OCjLV8YEO60feXUJ8VCwTjoNFPekGdD3u+XWii+v
+            41xmf/wDO5yx0GL1PFLMrrurbk48l8kJRDtQT4kCgYEAgLwIYGNvhrO5GBuVllav
+            LxwTx4m/P1IKkXYIxXGQLEH/CNFfPUYrXIhMwf5X4NAflVhF/K9C0LzeIT/3QnYn
+            0HtCaOh2qivCxihFAiULeaOk3Z8+jcJPZhtDJEZJ1Ivb06gQrHQIrFMrUKQhA6rK
+            0vGdh6WQi38XWeTgrqbBLVkCgYEAqUufWpZhRQyAfepDV3EveeMR3/j9IOn0r1F+
+            smOPLESLOSpHHLJkqrfCULlM4Ze9Fyx7+3y5muCFdrX+qHfL8IuA8ID9yoCuqItf
+            4Q/EHMaVtTe+a5lf9llgH40xBz/5vXykrgrhfYnUGjZgWXbh2xy9ZRpP+vczLRUk
+            /t6bF7ECgYAxXZnj62z2nKzO/jzRG6FbyK06nfyUMSnQpa791zLFv4rBbOKHzWdk
+            9Z4N5oARMeIT2fiA8HJrurdqwpwLE5MP5Hwfw6mvZKkpxPoq62fpZ00/hR1wDbG5
+            I2o06ECU6Krw0AIyFI2EbP87SjjRQLZKqBwULXOBHaFkha2FZfnvGw==
+            -----END RSA PRIVATE KEY-----
+          GITHUB_APP_CLIENT_ID: Iv1.ci-test
+          GITHUB_APP_CLIENT_SECRET: ci-only-github-client-secret-not-used-anywhere-real
+          GITHUB_WEBHOOK_SECRET: ci-only-github-webhook-secret-not-used-anywhere-real-00000
+          GITHUB_APP_SLUG: valex-ci-test
+          GITHUB_API_BASE_URL: http://127.0.0.1:5556
         run: |
           nohup npm start > /tmp/backend.log 2>&1 &
           for i in $(seq 1 30); do
@@ -148,6 +203,9 @@ jobs:
 
       - name: E2E tests
         working-directory: tests/e2e
+        env:
+          GITHUB_STANDIN_URL: http://127.0.0.1:5556
+          GITHUB_WEBHOOK_SECRET: ci-only-github-webhook-secret-not-used-anywhere-real-00000
         run: npx playwright test
 
       - name: E2E report on failure
@@ -155,3 +213,4 @@ jobs:
         run: |
           echo "--- backend.log ---"; cat /tmp/backend.log || true
           echo "--- frontend.log ---"; cat /tmp/frontend.log || true
+          echo "--- github-standin.log ---"; cat /tmp/github-standin.log || true

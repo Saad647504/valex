@@ -49,14 +49,28 @@ export default function TaskPanel({
   const confirmRef = useRef<ConfirmDialogHandle>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
 
+  const lastTaskIdRef = useRef(task.id);
   useEffect(() => {
+    const prevId = lastTaskIdRef.current;
+    lastTaskIdRef.current = task.id;
+    // A pure renumber (this exact task's provisional id just got swapped
+    // for its real one, content unchanged) must not stomp whatever's
+    // being typed right now - only a genuine switch to a different task,
+    // or someone else's edit arriving for this same one, resyncs.
+    if (prevId !== task.id && store.getRenumberedTaskId(project.key, prevId) === task.id) return;
     setTitle(task.t);
     setDescription(task.n);
-  }, [task.id, task.t, task.n]);
+  }, [task.id, task.t, task.n, store, project.key]);
 
+  const lastFocusedIdRef = useRef(task.id);
   useEffect(() => {
+    const prevId = lastFocusedIdRef.current;
+    lastFocusedIdRef.current = task.id;
+    // Same reasoning as above - a pure renumber must not yank focus away
+    // from whatever field is being typed in right now.
+    if (prevId !== task.id && store.getRenumberedTaskId(project.key, prevId) === task.id) return;
     closeButtonRef.current?.focus({ preventScroll: true });
-  }, [task.id]);
+  }, [task.id, store, project.key]);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {

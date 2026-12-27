@@ -277,12 +277,13 @@ class ServerStore {
   private projectCreateWaiters = new Map<string, PendingId>();
   private focusSessionWaiter: PendingId | null = null;
   // A waiter is deleted once it resolves, so looking it up again later -
-  // from a note's own form that opened before the real id arrived and is
-  // still open - would wrongly fall through to "this was never a pending
-  // id" and hand back the temporary one. This never gets deleted, so a
-  // stale local id keeps resolving to its real one for as long as the
-  // store is loaded.
+  // from a form that opened before the real id arrived and is still open -
+  // would wrongly fall through to "this was never a pending id" and hand
+  // back the temporary one. These two never get deleted, so a stale local
+  // id (a note's own id, or a task's pre-renumber number) keeps resolving
+  // to its real one for as long as the store is loaded.
   private noteIdAliases = new Map<string, string>();
+  private taskNumberAliases = new Map<string, Map<number, number>>();
 
   constructor() {
     this.ensureLoaded();
@@ -989,6 +990,8 @@ class ServerStore {
         const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
         if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
         if (task.number === provisionalId) return;
+        if (!this.taskNumberAliases.has(projectKey)) this.taskNumberAliases.set(projectKey, new Map());
+        this.taskNumberAliases.get(projectKey)!.set(provisionalId, task.number);
         this.update((d) => {
           const proj = d.projects[projectIndex];
           // The task-created echo for this exact task can beat this
@@ -1046,11 +1049,24 @@ class ServerStore {
     return this.taskCuidByNumber.get(projectKey)?.get(taskId);
   }
 
+  /** taskId's current number, following however many times it's been renumbered since (createTask()'s provisional guess can differ from the server's own counter) - taskId itself whenever it was never renumbered. */
+  currentTaskId(projectKey: string, taskId: number): number {
+    let current = taskId;
+    const seen = new Set([current]);
+    for (;;) {
+      const next = this.taskNumberAliases.get(projectKey)?.get(current);
+      if (next == null || seen.has(next)) return current;
+      current = next;
+      seen.add(current);
+    }
+  }
+
   /** The real id a task's own createTask() needs the caller to wait for, if it's still in flight - resolves at once when it's already known, same as before. */
   private awaitTaskCuid(projectKey: string, taskId: number): Promise<string> {
-    const known = this.taskCuid(projectKey, taskId);
+    const currentId = this.currentTaskId(projectKey, taskId);
+    const known = this.taskCuid(projectKey, currentId);
     if (known) return Promise.resolve(known);
-    const waiter = this.taskCuidWaiters.get(projectKey)?.get(taskId);
+    const waiter = this.taskCuidWaiters.get(projectKey)?.get(currentId);
     if (!waiter) return Promise.reject(new Error("That task hasn't finished saving yet. Try again."));
     return waiter.promise;
   }
@@ -1091,6 +1107,11 @@ class ServerStore {
   /** id's current real id, if id was ever a note's temporary local one - id itself otherwise (already real, or never a note at all). A form that opened on the temporary id uses this to find/display the note once it's swapped in under its real one. */
   getRealNoteId(id: string): string {
     return this.noteIdAliases.get(id) ?? id;
+  }
+
+  /** taskId's current number, if it's ever been renumbered since - for a still-open task panel to follow it without closing. */
+  getRenumberedTaskId(projectKey: string, taskId: number): number {
+    return this.currentTaskId(projectKey, taskId);
   }
 
   /** Same idea as awaitTaskCuid(), for a project's own real id. */
@@ -2037,6 +2058,18 @@ class ServerStore {
           // creating this task doesn't wait for a response that already
           // arrived under a different name.
           if (pendingId != null) this.resolveTaskCuidWaiter(key, pendingId, serverTask.id);
+          // And register the renumber alias right here too, in the same
+          // update() as the id change itself - otherwise, whenever this
+          // echo is what actually renumbers the task (it can arrive well
+          // before createTask()'s own, slower response does), anything
+          // still looking the task up by its old number - a still-open
+          // panel included - would find neither the old id (gone from
+          // state) nor an alias to the new one, for however long it takes
+          // that slower response to show up and set it instead.
+          if (pendingId != null && pendingId !== mapped.id) {
+            if (!this.taskNumberAliases.has(key)) this.taskNumberAliases.set(key, new Map());
+            this.taskNumberAliases.get(key)!.set(pendingId, mapped.id);
+          }
         } else {
           task = mapped;
         }

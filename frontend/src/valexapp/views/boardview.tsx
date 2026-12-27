@@ -55,7 +55,13 @@ export default function BoardView({
   const githubRef = useRef<GithubDialogHandle>(null);
 
   const openTaskId = taskId != null ? Number(taskId) : null;
-  const openTask = openTaskId != null ? project?.tasks.find((t) => t.id === openTaskId) : undefined;
+  // A brand-new task's number can change once its create resolves (the
+  // server's own counter never goes back down after a delete, so the
+  // guessed provisional id can be lower than the real one) - if this is
+  // the task open right now, follow it to its current number rather than
+  // finding nothing and closing the panel.
+  const resolvedTaskId = openTaskId != null && project ? store.getRenumberedTaskId(project.key, openTaskId) : openTaskId;
+  const openTask = resolvedTaskId != null ? project?.tasks.find((t) => t.id === resolvedTaskId) : undefined;
 
   const firstProjectFormRef = useRef<ProjectFormHandle>(null);
   const [slow, setSlow] = useState(false);
@@ -65,11 +71,22 @@ export default function BoardView({
     return () => window.removeEventListener(SLOW_REQUEST_EVENT, handler);
   }, []);
 
-  function navigateBoard(withTask?: number) {
+  function navigateBoard(withTask?: number, opts?: { replace?: boolean }) {
     if (!project) return;
     const base = `/app/board/${project.key}`;
-    navigate(withTask != null ? `${base}?task=${withTask}` : base, withTask == null ? { replace: true } : undefined);
+    const replace = opts?.replace || withTask == null;
+    navigate(withTask != null ? `${base}?task=${withTask}` : base, replace ? { replace: true } : undefined);
   }
+
+  // The number just changed under the still-open panel above - catch the
+  // address up to it, in place, so Back still goes back to the board, not
+  // to the task under its old (no longer valid) number.
+  useEffect(() => {
+    if (openTaskId != null && resolvedTaskId != null && resolvedTaskId !== openTaskId) {
+      navigateBoard(resolvedTaskId, { replace: true });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTaskId, resolvedTaskId]);
 
   useEffect(() => {
     const root = boardRef.current;

@@ -133,6 +133,11 @@ class DemoStore {
     return id;
   }
 
+  /** The demo never renumbers a task. */
+  getRenumberedTaskId(_projectKey: string, taskId: number): number {
+    return taskId;
+  }
+
   // ---- projects ----
   activeProject(): Project {
     return this.state.projects[this.state.activeProjectIndex];

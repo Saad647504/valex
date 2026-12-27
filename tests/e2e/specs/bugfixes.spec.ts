@@ -1688,3 +1688,86 @@ test.describe('F4: a task added to a brand new project is not lost', () => {
     }
   });
 });
+
+test.describe('F5: a task whose number changes right under its own open panel stays open, with its address and whatever was being typed intact', () => {
+  test('typing a description right as a task gets renumbered keeps the panel open, the text, and the cursor', async ({ browser }) => {
+    const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const projectName = `F5 Project ${Date.now()}`;
+      const project = await createProject(anna, projectName, uniqueKey('F5'));
+      const page = await ctx.newPage();
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+
+      // Create and delete a task first, so the server's own counter for
+      // this project sits above whatever the client would otherwise
+      // guess next - then reload so the client forgets it ever saw that
+      // task and goes back to guessing from scratch.
+      const throwaway = `F5 throwaway ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(throwaway);
+      await page.getByLabel('New task in To do').press('Enter');
+      await expect(page.locator('article.card').filter({ hasText: throwaway })).toHaveCount(1);
+      await page.locator('article.card').filter({ hasText: throwaway }).click();
+      await page.getByRole('button', { name: 'Delete task' }).click();
+      await page.getByRole('button', { name: 'Delete', exact: true }).click();
+      await expect(page.locator('article.card').filter({ hasText: throwaway })).toHaveCount(0);
+      await page.reload();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+
+      await page.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 900));
+        await route.continue();
+      });
+
+      const title = `F5 renumbered ${Date.now()}`;
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(title);
+      await page.getByLabel('New task in To do').press('Enter');
+      const card = page.locator('article.card').filter({ hasText: title });
+      await expect(card).toHaveCount(1);
+
+      // Open it and start typing at once - its number is still the
+      // client's guess (1, since the only other task was deleted and
+      // the page just reloaded), which the server's real answer (above
+      // the deleted task's own number) is about to replace underneath.
+      await card.click();
+      const urlBeforeAnswer = page.url();
+      const description = page.locator('#task').getByPlaceholder('Add a description');
+      await description.click();
+      const typed = 'typing right as the number changes';
+      await description.pressSequentially(typed, { delay: 20 });
+
+      // Give the delayed create - and the renumber it triggers - time to
+      // actually land.
+      await page.waitForTimeout(1500);
+
+      // The panel is still the one open (never closed and reopened), the
+      // address followed the renumber (not stuck on the old number, and
+      // not a fresh history entry), and the text and focus were never
+      // disturbed by it.
+      await expect(page.locator('#task')).toBeVisible();
+      expect(page.url()).not.toBe(urlBeforeAnswer);
+      await expect(page).toHaveURL(/\?task=\d+$/);
+      await expect(description).toHaveValue(typed);
+      await expect(description).toBeFocused();
+
+      // Blurring now saves it under whatever the task's current (real)
+      // id actually is - never lost, never sent against the old one.
+      await page.locator('#task .top span').click();
+      await page.waitForTimeout(500);
+
+      const res = await fetch(`${BACKEND_URL}/api/projects/${project.id}`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      const { project: serverProject } = await res.json();
+      const serverTask = serverProject.columns.flatMap((c: any) => c.tasks).find((t: any) => t.title === title);
+      expect(serverTask).toBeTruthy();
+      expect(serverTask.description).toBe(typed);
+    } finally {
+      await ctx.close();
+    }
+  });
+});

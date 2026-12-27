@@ -6,7 +6,6 @@ import { useDemoState, useDemoStore } from '@/data';
 import { useAppRouter } from '../router/useapprouter';
 import { CheckIcon, CloseIcon, GitIcon } from './icons';
 import { toDateInputValue } from './dateformat';
-import { suggestAssignee } from './suggestassignee';
 import { say } from './toast';
 import ConfirmDialog, { type ConfirmDialogHandle } from './confirmdialog';
 
@@ -222,13 +221,11 @@ export default function TaskPanel({
             <select
               id="tw"
               value={task.w}
-              onChange={(e) => {
+              onChange={async (e) => {
                 const value = e.target.value;
                 if (value === SUGGEST) {
-                  const { person, reason } = suggestAssignee(project);
-                  store.updateTaskAssignee(projectIndex, task.id, person);
-                  const name = person === 'DU' ? 'you' : people[person]?.name ?? person;
-                  say(`Suggested ${name}, ${reason}.`);
+                  const result = await store.suggestAssignee(projectIndex, task.id);
+                  if (result) say(result.message);
                 } else {
                   store.updateTaskAssignee(projectIndex, task.id, value);
                 }

@@ -328,6 +328,20 @@ class DemoStore {
     });
   }
 
+  /** "Suggest someone": whoever has the fewest open tasks, never a Viewer - they can only look, never work the task. */
+  async suggestAssignee(projectIndex: number, taskId: number): Promise<{ message: string } | null> {
+    const p = this.state.projects[projectIndex];
+    if (!p) return null;
+    const candidates = p.who.filter((w) => p.roles[w] !== 'Viewer');
+    const counts = candidates.map((w) => [w, p.tasks.filter((t) => t.w === w && t.c < 2).length] as const);
+    counts.sort((a, b) => a[1] - b[1]);
+    const [person, count] = counts[0] ?? (['DU', 0] as const);
+    this.updateTaskAssignee(projectIndex, taskId, person);
+    const name = person === 'DU' ? 'you' : this.state.people[person]?.name ?? person;
+    const reason = count === 0 ? 'with nothing else open right now' : `with the fewest open tasks (${count})`;
+    return { message: `Suggested ${name}, ${reason}.` };
+  }
+
   updateTaskDue(projectIndex: number, taskId: number, due: string | null) {
     this.update((d) => {
       const task = d.projects[projectIndex]?.tasks.find((t) => t.id === taskId);

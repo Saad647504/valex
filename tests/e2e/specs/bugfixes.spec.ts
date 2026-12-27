@@ -926,4 +926,61 @@ test.describe('D: people', () => {
       await ctxClara.close();
     }
   });
+
+  test('D20: "Suggest someone" never picks a Viewer, and asks the server to decide', async ({ browser }) => {
+    const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+    const projectName = `D20 Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('D20'));
+    const columnId = project.columns[0].id;
+    const memberToken = await inviteByEmail(anna, project.id, ben.email, 'MEMBER');
+    await acceptInviteByToken(ben, memberToken);
+    const viewerToken = await inviteByEmail(anna, project.id, clara.email, 'VIEWER');
+    await acceptInviteByToken(clara, viewerToken);
+
+    // Anna already has an open task (herself); Ben has none; Clara (a
+    // Viewer) also has none but can never be the one "fewest open tasks"
+    // actually picks - the old client-only heuristic didn't know that and
+    // would always prefer her tied-for-lowest count of zero.
+    const loadedRes = await fetch(`${BACKEND_URL}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ projectId: project.id, columnId, title: `D20 loaded task ${Date.now()}`, assigneeId: anna.userId }),
+    });
+    expect(loadedRes.ok).toBe(true);
+
+    const targetTitle = `D20 target task ${Date.now()}`;
+    const targetRes = await fetch(`${BACKEND_URL}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ projectId: project.id, columnId, title: targetTitle }),
+    });
+    const { task: targetTask } = await targetRes.json();
+
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      let autoAssignCalled = false;
+      page.on('request', (req) => {
+        if (req.method() === 'POST' && /\/api\/tasks\/[^/]+\/auto-assign$/.test(req.url())) autoAssignCalled = true;
+      });
+
+      await page.goto('/app/projects');
+      await page.getByRole('button', { name: `Open ${projectName}` }).click();
+      await expect(page.locator('#pn')).toHaveText(projectName, { timeout: 15000 });
+
+      await page.locator('article.card').filter({ hasText: targetTitle }).click();
+      await page.locator('#tw').selectOption({ label: 'Suggest someone' });
+      await expect(page.locator('#say')).not.toHaveText('', { timeout: 10000 });
+
+      expect(autoAssignCalled, 'expected a POST to /auto-assign, suggestion stayed purely client-side').toBe(true);
+
+      const tasksRes = await fetch(`${BACKEND_URL}/api/tasks`, { headers: { Authorization: `Bearer ${anna.token}` } });
+      const { tasks } = await tasksRes.json();
+      const saved = tasks.find((t: any) => t.id === targetTask.id);
+      expect(saved).toBeTruthy();
+      expect(saved.assigneeId).toBe(ben.userId);
+    } finally {
+      await ctx.close();
+    }
+  });
 });

@@ -1197,6 +1197,33 @@ class ServerStore {
     );
   }
 
+  /**
+   * "Suggest someone": the server's own /auto-assign route decides, from
+   * real workload counts and never a Viewer (they can only look, never
+   * work the task) - not the client guessing from whatever task list it
+   * happens to already have loaded.
+   */
+  async suggestAssignee(projectIndex: number, taskId: number): Promise<{ message: string } | null> {
+    const p = this.state.projects[projectIndex];
+    if (!p) return null;
+    const projectKey = p.key;
+    const cuid = this.taskCuid(projectKey, taskId);
+    if (!cuid) return null;
+    try {
+      const { task: updated, message } = await taskAPI.autoAssign(cuid);
+      this.update((d) => {
+        const proj = d.projects.find((pr) => pr.key === projectKey);
+        const task = proj?.tasks.find((t) => t.id === taskId);
+        if (!task || !updated.assignee) return;
+        this.ensurePerson(updated.assignee, d.people);
+        task.w = this.personKeyFor(updated.assignee);
+      });
+      return { message };
+    } catch (err) {
+      return { message: apiErrorMessage(err) };
+    }
+  }
+
   updateTaskDue(projectIndex: number, taskId: number, due: string | null) {
     const p = this.state.projects[projectIndex];
     if (!p) return;

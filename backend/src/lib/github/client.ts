@@ -1,0 +1,216 @@
+import type { GithubEnv } from '@/config/env';
+import { signAppJwt } from './jwt';
+
+/**
+ * Anything GitHub's API answered that means "we can't do this right
+ * now" - a 401/403 (access removed, token expired, wrong scopes) or a
+ * 404 (installation, repository or PR gone) all collapse to this, so
+ * routes can show the honest "access removed"/"renamed or deleted"
+ * states (point 7) instead of a raw API error.
+ */
+export class GithubApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export interface GithubCommitRef {
+  sha: string;
+  message: string;
+  authorName: string;
+  authorEmail: string | null;
+  authorLogin: string | null;
+  url: string;
+  committedAt: string;
+}
+
+export interface GithubInstallationSummary {
+  id: number;
+  accountLogin: string;
+  appId: number;
+}
+
+export interface GithubRepoSummary {
+  id: number;
+  fullName: string;
+}
+
+const API_VERSION = '2026-03-10';
+
+async function githubFetch(baseUrl: string, path: string, init: RequestInit & { token: string; tokenScheme?: 'Bearer' | 'token' }): Promise<unknown> {
+  const { token, tokenScheme = 'Bearer', ...rest } = init;
+  const response = await fetch(`${baseUrl}${path}`, {
+    ...rest,
+    headers: {
+      ...rest.headers,
+      Authorization: `${tokenScheme} ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': API_VERSION,
+    },
+  });
+  if (!response.ok) {
+    // Never includes the token or the response body verbatim in the
+    // thrown message - both can carry a secret or another person's
+    // data, and this message is only ever logged, never shown to a
+    // caller (point 10: never write tokens, keys or commit content to
+    // the logs).
+    throw new GithubApiError(response.status, `GitHub API ${path} answered ${response.status}`);
+  }
+  if (response.status === 204) return null;
+  return response.json();
+}
+
+// ---- App-level: installation access tokens ----
+
+interface CachedToken {
+  token: string;
+  expiresAt: number;
+}
+
+const installationTokenCache = new Map<string, CachedToken>();
+
+/** Test-only: the real cache would otherwise leak a token across unrelated test cases that reuse the same installation id. */
+export function clearInstallationTokenCacheForTests(): void {
+  installationTokenCache.clear();
+}
+
+// Refreshed a bit before GitHub's own 1-hour expiry, never later -
+// starting a slow operation at the 59m59s mark shouldn't risk the
+// token expiring mid-request.
+const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
+
+/**
+ * Mints (or reuses a cached, still-valid) installation access token -
+ * the only credential ever used to call GitHub's API on this project's
+ * behalf. Never persisted to the database; held in memory only, and
+ * only for as long as it's actually valid.
+ */
+export async function getInstallationAccessToken(github: Pick<GithubEnv, 'apiBaseUrl' | 'clientId' | 'privateKey'>, installationId: string): Promise<string> {
+  const cached = installationTokenCache.get(installationId);
+  if (cached && cached.expiresAt - TOKEN_REFRESH_MARGIN_MS > Date.now()) return cached.token;
+
+  if (!github.clientId || !github.privateKey) throw new GithubApiError(500, 'GitHub App is not configured.');
+  const appJwt = signAppJwt(github.clientId, github.privateKey);
+  const body = (await githubFetch(github.apiBaseUrl, `/app/installations/${installationId}/access_tokens`, {
+    method: 'POST',
+    token: appJwt,
+  })) as { token: string; expires_at: string };
+
+  installationTokenCache.set(installationId, { token: body.token, expiresAt: new Date(body.expires_at).getTime() });
+  return body.token;
+}
+
+// ---- User-to-server: the connect/link OAuth flow ----
+
+export interface GithubUserAccessToken {
+  accessToken: string;
+}
+
+/** Exchanges a one-time `code` for a user access token - used once, immediately, then discarded (never stored; point 5). */
+export async function exchangeOAuthCode(
+  github: Pick<GithubEnv, 'oauthBaseUrl' | 'clientId' | 'clientSecret'>,
+  code: string,
+  redirectUri: string
+): Promise<GithubUserAccessToken> {
+  const response = await fetch(`${github.oauthBaseUrl}/login/oauth/access_token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      client_id: github.clientId,
+      client_secret: github.clientSecret,
+      code,
+      redirect_uri: redirectUri,
+    }),
+  });
+  const body = (await response.json().catch(() => ({}))) as { access_token?: string; error?: string };
+  if (!response.ok || !body.access_token) {
+    throw new GithubApiError(response.status || 400, body.error || 'GitHub did not return an access token.');
+  }
+  return { accessToken: body.access_token };
+}
+
+export async function getAuthenticatedGithubUser(github: Pick<GithubEnv, 'apiBaseUrl'>, userAccessToken: string): Promise<{ id: number; login: string }> {
+  const body = (await githubFetch(github.apiBaseUrl, '/user', { token: userAccessToken })) as { id: number; login: string };
+  return { id: body.id, login: body.login };
+}
+
+export async function listUserInstallations(github: Pick<GithubEnv, 'apiBaseUrl'>, userAccessToken: string): Promise<GithubInstallationSummary[]> {
+  const body = (await githubFetch(github.apiBaseUrl, '/user/installations?per_page=100', { token: userAccessToken })) as {
+    installations: Array<{ id: number; account: { login: string } | null; app_id: number }>;
+  };
+  return body.installations.map((i) => ({ id: i.id, accountLogin: i.account?.login ?? '', appId: i.app_id }));
+}
+
+export async function listInstallationRepositoriesForUser(
+  github: Pick<GithubEnv, 'apiBaseUrl'>,
+  userAccessToken: string,
+  installationId: number
+): Promise<GithubRepoSummary[]> {
+  const body = (await githubFetch(github.apiBaseUrl, `/user/installations/${installationId}/repositories?per_page=100`, {
+    token: userAccessToken,
+  })) as { repositories: Array<{ id: number; full_name: string }> };
+  return body.repositories.map((r) => ({ id: r.id, fullName: r.full_name }));
+}
+
+// ---- Installation-token-authenticated: reading repository data ----
+
+function toCommitRef(raw: {
+  sha: string;
+  html_url: string;
+  commit: { message: string; author: { name: string; email: string; date: string } };
+  author: { login: string } | null;
+}): GithubCommitRef {
+  return {
+    sha: raw.sha,
+    message: raw.commit.message,
+    authorName: raw.commit.author?.name ?? 'Unknown',
+    authorEmail: raw.commit.author?.email ?? null,
+    authorLogin: raw.author?.login ?? null,
+    url: raw.html_url,
+    committedAt: raw.commit.author?.date ?? new Date().toISOString(),
+  };
+}
+
+export async function getRepoDefaultBranch(github: Pick<GithubEnv, 'apiBaseUrl'>, installationToken: string, owner: string, repo: string): Promise<string> {
+  const body = (await githubFetch(github.apiBaseUrl, `/repos/${owner}/${repo}`, { token: installationToken })) as { default_branch: string };
+  return body.default_branch;
+}
+
+export async function listCommitsSince(
+  github: Pick<GithubEnv, 'apiBaseUrl'>,
+  installationToken: string,
+  owner: string,
+  repo: string,
+  params: { sha: string; since?: string }
+): Promise<GithubCommitRef[]> {
+  const query = new URLSearchParams({ sha: params.sha, per_page: '100' });
+  if (params.since) query.set('since', params.since);
+  const body = (await githubFetch(github.apiBaseUrl, `/repos/${owner}/${repo}/commits?${query}`, { token: installationToken })) as Parameters<typeof toCommitRef>[0][];
+  return body.map(toCommitRef);
+}
+
+export async function getCommit(github: Pick<GithubEnv, 'apiBaseUrl'>, installationToken: string, owner: string, repo: string, sha: string): Promise<GithubCommitRef> {
+  const body = (await githubFetch(github.apiBaseUrl, `/repos/${owner}/${repo}/commits/${sha}`, { token: installationToken })) as Parameters<typeof toCommitRef>[0];
+  return toCommitRef(body);
+}
+
+/**
+ * The authoritative list of commits that belong to a pull request,
+ * regardless of merge strategy - a squash or rebase merge gives the
+ * default branch a brand new SHA, so matching a merged PR's commits by
+ * the merge push's own SHA would miss almost every real-world merge.
+ */
+export async function listPullRequestCommits(
+  github: Pick<GithubEnv, 'apiBaseUrl'>,
+  installationToken: string,
+  owner: string,
+  repo: string,
+  pullNumber: number
+): Promise<GithubCommitRef[]> {
+  const body = (await githubFetch(github.apiBaseUrl, `/repos/${owner}/${repo}/pulls/${pullNumber}/commits?per_page=100`, {
+    token: installationToken,
+  })) as Parameters<typeof toCommitRef>[0][];
+  return body.map(toCommitRef);
+}

@@ -201,21 +201,10 @@ Generate 5 task suggestions that are:
 
 Format as a simple list.`;
 
-      const fallbackSuggestions = [
-        'Add password reset functionality',
-        'Create project search and filtering',
-        'Set up automated testing pipeline',
-        'Implement real-time notifications',
-        'Add task priority system',
-      ];
-
       let aiResponse = '';
       try {
         aiResponse = await callOpenAI([{ role: 'user', content: prompt }], { maxTokens: 300, temperature: 0.8 });
       } catch (err) {
-        // BUILD.md: "never a prepared answer" when the AI itself fails -
-        // the fallback list below is only for when it answered but its
-        // text didn't parse into anything usable, a different case.
         if (!(err instanceof AiUnavailableError)) throw err;
         res.status(503).json(AI_UNAVAILABLE_RESPONSE);
         return;
@@ -228,7 +217,17 @@ Format as a simple list.`;
         .filter((suggestion) => suggestion.length > 10)
         .slice(0, 5);
 
-      res.json({ suggestions: suggestions.length > 0 ? suggestions : fallbackSuggestions });
+      // BUILD.md: "never a prepared answer" - a canned, project-blind
+      // list stood in here before whenever the AI's reply didn't parse
+      // into anything usable. That's still the AI failing to answer, so
+      // it gets the same honest response as actually being unreachable,
+      // not five suggestions that have nothing to do with this project.
+      if (suggestions.length === 0) {
+        res.status(503).json(AI_UNAVAILABLE_RESPONSE);
+        return;
+      }
+
+      res.json({ suggestions });
     })
   );
 

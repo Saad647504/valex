@@ -4,6 +4,7 @@ import { createApp } from '@/app';
 import { loadEnv } from '@/config/env';
 import { hashPassword, signToken } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { callOpenAI } from '@/lib/openai';
 
 const capturedPrompts: string[] = [];
 vi.mock('@/lib/openai', async () => {
@@ -71,5 +72,25 @@ describe('suggest-tasks prompt scoping', () => {
     expect(res.status).toBe(200);
     const lastPrompt = capturedPrompts[capturedPrompts.length - 1] ?? '';
     expect(lastPrompt).toContain('Visible Roadmap Name');
+  });
+
+  it("never falls back to a canned, project-blind list when the AI's reply doesn't parse into anything usable - same 503 as if it were unreachable", async () => {
+    const owner = await makeUser('suggestUnparseable');
+    testUserIds.push(owner.user.id);
+    const project = await prisma.project.create({ data: { name: 'Unparseable Project', key: 'AIP3', ownerId: owner.user.id } });
+
+    // No numbered or dashed lines at all - every line gets filtered out,
+    // same as a real reply that didn't come back as a list.
+    vi.mocked(callOpenAI).mockImplementationOnce(async () => 'Sure thing happy to help with that');
+
+    const res = await request(app)
+      .post('/api/ai/suggest-tasks')
+      .set('Authorization', `Bearer ${owner.token}`)
+      .send({ projectId: project.id });
+
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('AI_UNAVAILABLE');
+    expect(res.body.message).toBe("The AI can't answer right now. Try again.");
+    expect(res.body.suggestions).toBeUndefined();
   });
 });

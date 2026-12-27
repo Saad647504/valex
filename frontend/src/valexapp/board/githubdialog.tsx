@@ -5,6 +5,7 @@ import type { Project } from '@/data';
 import { useDemoStore } from '@/data';
 import { GitIcon } from './icons';
 import { say } from './toast';
+import { taskLabel } from './tasklabel';
 
 export interface GithubDialogHandle {
   open(): void;
@@ -29,7 +30,7 @@ const GithubDialog = forwardRef<GithubDialogHandle, { projectIndex: number; proj
       [project.name],
     );
     const activeTask = project.tasks.find((t) => t.c === 1) ?? project.tasks.find((t) => t.c === 0) ?? project.tasks[0];
-    const taskRef = activeTask ? `${project.key}-${activeTask.id}` : '';
+    const taskRef = activeTask ? taskLabel(project.key, activeTask.id) : '';
 
     useImperativeHandle(ref, () => ({
       open() {
@@ -62,7 +63,13 @@ const GithubDialog = forwardRef<GithubDialogHandle, { projectIndex: number; proj
       close();
       if (!trimmed) return;
       const result = store.commit(projectIndex, trimmed);
-      say(result ? (result.finished ? `${project.key}-${result.taskId} is done` : `Commit added to ${project.key}-${result.taskId}`) : 'Pushed. No task was mentioned.');
+      say(
+        result
+          ? result.finished
+            ? `${taskLabel(project.key, result.taskId)} is done`
+            : `Commit added to ${taskLabel(project.key, result.taskId)}`
+          : 'Pushed. No task was mentioned.'
+      );
     }
 
     return (

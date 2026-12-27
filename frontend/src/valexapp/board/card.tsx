@@ -1,6 +1,7 @@
 import type { Person, Profile, Task } from '@/data';
 import { CalendarIcon, ChecklistIcon, CheckIcon, GitIcon } from './icons';
 import { dueOffsetDays, shortDate } from './dateformat';
+import { taskLabel } from './tasklabel';
 
 /**
  * One task card, ported from the preview's card() function in index.html.
@@ -64,9 +65,7 @@ export default function Card({
       aria-label={`${task.t}, ${['To do', 'In progress', 'Done'][task.c]}, ${task.w === 'DU' ? me.first + ' ' + me.last : people[task.w]?.name ?? task.w}. Enter to open, left and right arrows to move`}
     >
       <small className="m">
-        <span className="tag">
-          {projectKey}-{task.id}
-        </span>
+        <span className="tag">{taskLabel(projectKey, task.id)}</span>
         <span className={`p ${task.p}`}>{task.p}</span>
         <span className={`bx${task.c === 2 ? ' y' : ''}`}>
           <CheckIcon />

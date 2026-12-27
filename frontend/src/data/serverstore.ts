@@ -40,6 +40,18 @@ function localId(prefix: string): string {
 }
 
 /**
+ * A short id for one single create, never reused, round-tripped by the
+ * server (never stored) in both its HTTP response and its live event -
+ * the only thing a task/comment/checklist-step create is ever matched
+ * by, instead of guessing from order, a number, or text (see the
+ * pendingTaskCreatesByClientId/pendingChecklistCreatesByClientId/
+ * pendingCommentClientIds fields below).
+ */
+function makeClientId(): string {
+  return localId('c');
+}
+
+/**
  * Thrown by an awaited PendingId whose creation already failed - that
  * failure already removed the item and told the person why, so
  * withRollback rolls this queued change back silently instead of
@@ -178,6 +190,10 @@ interface ServerTask {
   comments?: { id: string; content: string; author: ServerUser }[];
   checklistItems?: { id: string; text: string; completed: boolean }[];
   focusSessions?: { actualDuration: number | null }[];
+  // Only ever present on the task-created HTTP response/event for a task
+  // this tab (or another tab of the same account) just created - see
+  // makeClientId().
+  clientId?: string;
 }
 
 interface ServerColumn {
@@ -256,12 +272,22 @@ class ServerStore {
   // created/updated/moved by someone else in the right spot among
   // siblings instead of just wherever (see insertTaskInOrder()).
   private taskPositionByCuid = new Map<string, number>();
-  // Per server project id: locally-created tasks' provisional ids, oldest
-  // first, not yet confirmed as settled by either this client's own
-  // createTask() response or the task-created echo for the same task -
-  // whichever of those two arrives first resolves the oldest one, so the
-  // other doesn't insert a second copy under a different id.
-  private pendingTaskCreates = new Map<string, number[]>();
+  // One entry per locally-created task still waiting to be settled by
+  // either this client's own createTask() response or the task-created
+  // echo for that same task, keyed by the clientId that create sent -
+  // whichever of those two arrives first deletes it, so the other knows
+  // not to insert a second copy under a different id. Never matched by
+  // order or by number: the task-created event this project's room gets
+  // for someone else's concurrent create (or this account's own, from a
+  // different tab) carries a clientId this map never has an entry for,
+  // which is exactly what tells onTaskUpserted() it's a brand new task,
+  // not this tab's.
+  private pendingTaskCreatesByClientId = new Map<string, { projectKey: string; provisionalId: number }>();
+  // Only ever decremented (via ++ below) into negative numbers - a real
+  // task's own number, from the server, is always positive, so a
+  // provisional id can never collide with one, here or in another tab of
+  // this same session.
+  private tempTaskIdCounter = 0;
   private invitationIds = new Map<string, Map<string, string>>();
   private personKeyByUserId = new Map<string, string>();
   private userIdByPersonKey = new Map<string, string>();
@@ -940,11 +966,14 @@ class ServerStore {
     if (!p) return null;
     const projectKey = p.key;
     let created: Task | null = null;
-    const provisionalId = Math.max(0, p.seq || 0, ...p.tasks.map((t) => t.id)) + 1;
+    // Negative, and never reused - a real task's own number (from the
+    // server) is always positive, so this can never collide with one,
+    // nor with another provisional task's, here or in another tab.
+    const provisionalId = -(++this.tempTaskIdCounter);
+    const clientId = makeClientId();
     this.update((d) => {
       const proj = d.projects[projectIndex];
       if (!proj) return;
-      proj.seq = provisionalId;
       const task: Task = { id: provisionalId, c: column, t: trimmed, w: 'DU', p: 'Medium', e: '', n: '', cm: [], ck: [], due: null, ft: 0 };
       proj.tasks.unshift(task);
       this.logActivity(proj, 'DU', 'created', provisionalId);
@@ -957,65 +986,67 @@ class ServerStore {
     if (!this.taskCuidWaiters.has(projectKey)) this.taskCuidWaiters.set(projectKey, new Map());
     const waiter = makePendingId();
     this.taskCuidWaiters.get(projectKey)!.set(provisionalId, waiter);
+    this.pendingTaskCreatesByClientId.set(clientId, { projectKey, provisionalId });
+    const abandon = () => {
+      this.pendingTaskCreatesByClientId.delete(clientId);
+      this.rejectTaskCuidWaiter(projectKey, provisionalId);
+      this.update((d) => {
+        const proj = d.projects[projectIndex];
+        if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
+      });
+    };
     void (async () => {
       let serverProjectId: string;
       try {
         serverProjectId = await this.awaitProjectServerId(projectKey);
       } catch (err) {
-        this.rejectTaskCuidWaiter(projectKey, provisionalId);
-        this.update((d) => {
-          const proj = d.projects[projectIndex];
-          if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
-        });
+        abandon();
         if (!(err instanceof UpstreamCreateFailedError)) say(apiErrorMessage(err));
         return;
       }
       const columnId = this.columnIdFor(serverProjectId, column);
       if (!columnId) {
-        this.rejectTaskCuidWaiter(projectKey, provisionalId);
-        this.update((d) => {
-          const proj = d.projects[projectIndex];
-          if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
-        });
+        abandon();
         say("Couldn't find that column. Try again.");
         return;
       }
-      if (!this.pendingTaskCreates.has(serverProjectId)) this.pendingTaskCreates.set(serverProjectId, []);
-      this.pendingTaskCreates.get(serverProjectId)!.push(provisionalId);
       try {
-        const { task } = (await taskAPI.createTask({ title: trimmed, projectId: serverProjectId, columnId })) as { task: ServerTask };
-        this.registerTask(serverProjectId, task.number, task.id);
-        this.resolveTaskCuidWaiter(projectKey, provisionalId, task.id);
-        const pending = this.pendingTaskCreates.get(serverProjectId);
-        const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
-        if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
-        if (task.number === provisionalId) return;
-        if (!this.taskNumberAliases.has(projectKey)) this.taskNumberAliases.set(projectKey, new Map());
-        this.taskNumberAliases.get(projectKey)!.set(provisionalId, task.number);
-        this.update((d) => {
-          const proj = d.projects[projectIndex];
-          // The task-created echo for this exact task can beat this
-          // response back and already have renumbered it (the provisional
-          // id guessed here can be stale right after a refresh, since the
-          // server's own counter never goes back down after a delete) -
-          // nothing left to do if so.
-          const existing = proj?.tasks.find((t) => t.id === provisionalId);
-          if (existing) existing.id = task.number;
-          if (d.focus.projectKey === proj?.key && d.focus.taskId === provisionalId) d.focus.taskId = task.number;
-        });
+        const { task } = (await taskAPI.createTask({ title: trimmed, projectId: serverProjectId, columnId, clientId })) as {
+          task: ServerTask;
+        };
+        this.settleCreatedTask(projectKey, clientId, task);
       } catch (err) {
-        this.rejectTaskCuidWaiter(projectKey, provisionalId);
-        const pending = this.pendingTaskCreates.get(serverProjectId);
-        const pendingIdx = pending?.indexOf(provisionalId) ?? -1;
-        if (pendingIdx >= 0) pending!.splice(pendingIdx, 1);
-        this.update((d) => {
-          const proj = d.projects[projectIndex];
-          if (proj) proj.tasks = proj.tasks.filter((t) => t.id !== provisionalId);
-        });
+        abandon();
         say(apiErrorMessage(err));
       }
     })();
     return created;
+  }
+
+  /**
+   * Applies a just-created task's real id, the moment either createTask()'s
+   * own HTTP response or the task-created echo for that same clientId
+   * arrives - whichever of those two is second finds pendingTaskCreatesByClientId
+   * already emptied by the first and does nothing further, so the id swap
+   * and the alias only ever happen once. See onTaskUpserted() for the
+   * other caller.
+   */
+  private settleCreatedTask(projectKey: string, clientId: string, serverTask: ServerTask) {
+    this.registerTask(serverTask.projectId, serverTask.number, serverTask.id);
+    const pending = this.pendingTaskCreatesByClientId.get(clientId);
+    if (!pending) return;
+    this.pendingTaskCreatesByClientId.delete(clientId);
+    this.resolveTaskCuidWaiter(projectKey, pending.provisionalId, serverTask.id);
+    if (serverTask.number !== pending.provisionalId) {
+      if (!this.taskNumberAliases.has(projectKey)) this.taskNumberAliases.set(projectKey, new Map());
+      this.taskNumberAliases.get(projectKey)!.set(pending.provisionalId, serverTask.number);
+    }
+    this.update((d) => {
+      const proj = d.projects.find((pr) => pr.key === projectKey);
+      const existing = proj?.tasks.find((t) => t.id === pending.provisionalId);
+      if (existing) existing.id = serverTask.number;
+      if (d.focus.projectKey === projectKey && d.focus.taskId === pending.provisionalId) d.focus.taskId = serverTask.number;
+    });
   }
 
   /** Settles and forgets provisionalId's waiter, if createTask() (or the task-created echo beating it back) registered one - a no-op otherwise, so either arriving first is fine. */
@@ -2046,18 +2077,25 @@ class ServerStore {
         Object.assign(existing, mapped, { cm: existing.cm, ck: existing.ck, ft: existing.ft });
         task = existing;
       } else {
-        const pending = this.pendingTaskCreates.get(serverTask.projectId);
-        const pendingId = pending?.shift();
-        const optimistic = pendingId != null ? proj.tasks.find((t) => t.id === pendingId) : undefined;
-        if (optimistic) {
+        // Matched only by the clientId this exact create sent, never by
+        // "the oldest task still waiting" - a task-created event for
+        // someone else's concurrent create (or this account's own, from
+        // another tab) carries a clientId this tab never registered (or
+        // none at all), so it falls straight through to the plain `else`
+        // below instead of stealing this tab's own pending slot.
+        const clientId = serverTask.clientId;
+        const pending = clientId ? this.pendingTaskCreatesByClientId.get(clientId) : undefined;
+        const optimistic = pending ? proj.tasks.find((t) => t.id === pending.provisionalId) : undefined;
+        if (pending && optimistic) {
+          this.pendingTaskCreatesByClientId.delete(clientId!);
           optimistic.id = mapped.id;
-          if (d.focus.projectKey === proj.key && d.focus.taskId === pendingId) d.focus.taskId = mapped.id;
+          if (d.focus.projectKey === proj.key && d.focus.taskId === pending.provisionalId) d.focus.taskId = mapped.id;
           task = optimistic;
           // This echo can beat createTask()'s own response back - resolve
           // the same waiter it would have, so a change made right after
           // creating this task doesn't wait for a response that already
           // arrived under a different name.
-          if (pendingId != null) this.resolveTaskCuidWaiter(key, pendingId, serverTask.id);
+          this.resolveTaskCuidWaiter(key, pending.provisionalId, serverTask.id);
           // And register the renumber alias right here too, in the same
           // update() as the id change itself - otherwise, whenever this
           // echo is what actually renumbers the task (it can arrive well
@@ -2066,9 +2104,9 @@ class ServerStore {
           // panel included - would find neither the old id (gone from
           // state) nor an alias to the new one, for however long it takes
           // that slower response to show up and set it instead.
-          if (pendingId != null && pendingId !== mapped.id) {
+          if (pending.provisionalId !== mapped.id) {
             if (!this.taskNumberAliases.has(key)) this.taskNumberAliases.set(key, new Map());
-            this.taskNumberAliases.get(key)!.set(pendingId, mapped.id);
+            this.taskNumberAliases.get(key)!.set(pending.provisionalId, mapped.id);
           }
         } else {
           task = mapped;

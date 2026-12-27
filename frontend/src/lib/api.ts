@@ -236,6 +236,11 @@ export const taskAPI = {
     estimatedMinutes?: number;
     dueDate?: string | null;
     useAI?: boolean;
+    // Round-tripped by the server (never stored) in both the HTTP
+    // response and the live task-created event, so whichever of those
+    // two a creating tab sees first can match the other to this exact
+    // create - see serverstore.ts's createTask()/settleCreatedTask().
+    clientId?: string;
   }) => apiRequest('/api/tasks', {
     method: 'POST',
     body: JSON.stringify(taskData),

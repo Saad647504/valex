@@ -7,6 +7,7 @@ import { useAppRouter } from '../router/useapprouter';
 import { CheckIcon, CloseIcon, GitIcon } from './icons';
 import { toDateInputValue } from './dateformat';
 import { say } from './toast';
+import { taskLabel } from './tasklabel';
 import ConfirmDialog, { type ConfirmDialogHandle } from './confirmdialog';
 
 const STATUS_LABELS = ['To do', 'In progress', 'Done'] as const;
@@ -97,7 +98,7 @@ export default function TaskPanel({
     <article id="task">
       <div className="top">
         <span>
-          {project.name} / {project.key}-{task.id}
+          {project.name} / {taskLabel(project.key, task.id)}
         </span>
         <button id="tx" ref={closeButtonRef} aria-label="Close task" onClick={onClose}>
           <CloseIcon />
@@ -171,7 +172,7 @@ export default function TaskPanel({
             ))}
             {project.repo ? (
               <p className="no">
-                Write <b>{project.key}-{task.id}</b> in a commit and it shows up here.
+                Write <b>{taskLabel(project.key, task.id)}</b> in a commit and it shows up here.
               </p>
             ) : (
               <button type="button" className="lk k2" onClick={onOpenGithub}>
@@ -308,7 +309,7 @@ export default function TaskPanel({
             onClick={() =>
               confirmRef.current?.open({
                 heading: 'Delete this task?',
-                body: `${project.key}-${task.id} goes for good, with its comments and steps.`,
+                body: `${taskLabel(project.key, task.id)} goes for good, with its comments and steps.`,
                 confirmLabel: 'Delete',
                 onConfirm: () => {
                   store.deleteTask(projectIndex, task.id);

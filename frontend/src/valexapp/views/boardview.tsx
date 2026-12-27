@@ -254,7 +254,7 @@ export default function BoardView({
                       projectKey={project.key}
                       people={state.people}
                       me={state.me}
-                      selected={task.id === openTaskId}
+                      selected={task.id === resolvedTaskId}
                     />
                   ))}
                 </div>

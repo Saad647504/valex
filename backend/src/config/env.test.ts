@@ -44,4 +44,49 @@ describe('loadEnv', () => {
   it('refuses to start with no JWT_SECRET', () => {
     expect(() => loadEnv({ ...BASE, JWT_SECRET: '' })).toThrow(EnvValidationError);
   });
+
+  describe('github', () => {
+    const GITHUB_VARS = {
+      GITHUB_APP_ID: '123456',
+      GITHUB_APP_PRIVATE_KEY: '-----BEGIN RSA PRIVATE KEY-----\\nabc\\ndef\\n-----END RSA PRIVATE KEY-----\\n',
+      GITHUB_APP_CLIENT_ID: 'Iv1.abc123',
+      GITHUB_APP_CLIENT_SECRET: 'a-secret',
+      GITHUB_WEBHOOK_SECRET: 'a-webhook-secret',
+      GITHUB_APP_SLUG: 'valex-tracker',
+    };
+
+    it('starts fine, disabled, with none of the GitHub vars set', () => {
+      const env = loadEnv({ ...BASE });
+      expect(env.github.enabled).toBe(false);
+      expect(env.github.appId).toBeNull();
+      expect(env.github.privateKey).toBeNull();
+    });
+
+    it('is enabled only once every GitHub var is present', () => {
+      const partial = loadEnv({ ...BASE, GITHUB_APP_ID: GITHUB_VARS.GITHUB_APP_ID });
+      expect(partial.github.enabled).toBe(false);
+
+      const complete = loadEnv({ ...BASE, ...GITHUB_VARS });
+      expect(complete.github.enabled).toBe(true);
+    });
+
+    it('unescapes literal "\\n" in the private key into real newlines', () => {
+      const env = loadEnv({ ...BASE, ...GITHUB_VARS });
+      expect(env.github.privateKey).toBe('-----BEGIN RSA PRIVATE KEY-----\nabc\ndef\n-----END RSA PRIVATE KEY-----\n');
+    });
+
+    it('defaults the API and OAuth base URLs to the real GitHub, overridable for tests', () => {
+      const env = loadEnv({ ...BASE });
+      expect(env.github.apiBaseUrl).toBe('https://api.github.com');
+      expect(env.github.oauthBaseUrl).toBe('https://github.com');
+
+      const overridden = loadEnv({
+        ...BASE,
+        GITHUB_API_BASE_URL: 'http://127.0.0.1:1234',
+        GITHUB_OAUTH_BASE_URL: 'http://127.0.0.1:5678',
+      });
+      expect(overridden.github.apiBaseUrl).toBe('http://127.0.0.1:1234');
+      expect(overridden.github.oauthBaseUrl).toBe('http://127.0.0.1:5678');
+    });
+  });
 });

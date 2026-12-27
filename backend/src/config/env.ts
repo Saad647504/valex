@@ -49,6 +49,60 @@ export interface AppEnv {
    * real deploy's environment can never raise the real limits there.
    */
   relaxedTestRateLimits: boolean;
+  github: GithubEnv;
+}
+
+/**
+ * Every field here is optional on purpose (BUILD.md Phase 4 point 11):
+ * the server must still start, and "Connect GitHub" stays hidden for
+ * real accounts, when none of this is configured - e.g. every CI run
+ * and every local dev setup until the App actually exists. `enabled`
+ * is the one thing routes/the frontend check; it's only true once every
+ * other field is present.
+ */
+export interface GithubEnv {
+  enabled: boolean;
+  appId: string | null;
+  // PEM, RS256 - signs the short-lived App JWT (lib/github/jwt.ts),
+  // never an installation or user token, so no per-repo credential is
+  // ever this long-lived.
+  privateKey: string | null;
+  clientId: string | null;
+  clientSecret: string | null;
+  webhookSecret: string | null;
+  // The App's URL-safe name, e.g. "valex-tracker" - builds
+  // https://github.com/apps/{slug}/installations/new, the "install the
+  // app" link point 6 falls back to when no installation is visible yet.
+  appSlug: string | null;
+  // Both overridable so tests point them at a local stand-in instead of
+  // the real GitHub (same reasoning as OPENAI_BASE_URL) - never set in
+  // a real deployment.
+  apiBaseUrl: string;
+  oauthBaseUrl: string;
+}
+
+function loadGithubEnv(source: NodeJS.ProcessEnv): GithubEnv {
+  const appId = source.GITHUB_APP_ID || null;
+  // Render (and most hosts) can't store a literal newline in an env var
+  // editor - the standard workaround is to escape it as the two
+  // characters "\n" and unescape here.
+  const privateKey = source.GITHUB_APP_PRIVATE_KEY ? source.GITHUB_APP_PRIVATE_KEY.replace(/\\n/g, '\n') : null;
+  const clientId = source.GITHUB_APP_CLIENT_ID || null;
+  const clientSecret = source.GITHUB_APP_CLIENT_SECRET || null;
+  const webhookSecret = source.GITHUB_WEBHOOK_SECRET || null;
+  const appSlug = source.GITHUB_APP_SLUG || null;
+
+  return {
+    enabled: Boolean(appId && privateKey && clientId && clientSecret && webhookSecret && appSlug),
+    appId,
+    privateKey,
+    clientId,
+    clientSecret,
+    webhookSecret,
+    appSlug,
+    apiBaseUrl: source.GITHUB_API_BASE_URL || 'https://api.github.com',
+    oauthBaseUrl: source.GITHUB_OAUTH_BASE_URL || 'https://github.com',
+  };
 }
 
 /**
@@ -95,5 +149,6 @@ export function loadEnv(
       .filter(Boolean),
     trustProxyHops: Number.isInteger(Number(source.TRUST_PROXY_HOPS)) ? Number(source.TRUST_PROXY_HOPS) : 1,
     relaxedTestRateLimits: nodeEnv !== 'production' && source.RELAXED_TEST_RATE_LIMITS === '1',
+    github: loadGithubEnv(source),
   };
 }

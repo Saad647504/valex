@@ -39,6 +39,16 @@ export interface AppEnv {
    * TRUST_PROXY_HOPS rather than editing code.
    */
   trustProxyHops: number;
+  /**
+   * Raises the signup and invite rate limits well past anything a real
+   * visitor would ever need, so a CI run exercising many accounts and
+   * invites in quick succession doesn't trip the same limits meant to
+   * slow down real abuse. Only ever true when RELAXED_TEST_RATE_LIMITS=1
+   * is explicitly set AND nodeEnv isn't 'production' - the var itself is
+   * silently ignored in production, so a stray copy of it surviving in a
+   * real deploy's environment can never raise the real limits there.
+   */
+  relaxedTestRateLimits: boolean;
 }
 
 /**
@@ -71,16 +81,19 @@ export function loadEnv(
     );
   }
 
+  const nodeEnv = source.NODE_ENV || 'development';
+
   return {
     databaseUrl,
     jwtSecret,
     jwtExpiresIn: source.JWT_EXPIRES_IN || '7d',
     port: Number(source.PORT) || 5001,
-    nodeEnv: source.NODE_ENV || 'development',
+    nodeEnv,
     corsOrigins: (source.CORS_ORIGIN || 'http://localhost:3000')
       .split(',')
       .map((origin) => origin.trim())
       .filter(Boolean),
     trustProxyHops: Number.isInteger(Number(source.TRUST_PROXY_HOPS)) ? Number(source.TRUST_PROXY_HOPS) : 1,
+    relaxedTestRateLimits: nodeEnv !== 'production' && source.RELAXED_TEST_RATE_LIMITS === '1',
   };
 }

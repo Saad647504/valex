@@ -50,7 +50,7 @@ export function authRoutes(env: AppEnv): Router {
 
   router.post(
     '/register',
-    registerLimiter,
+    registerLimiter(env),
     validateBody(registerSchema),
     asyncRoute(async (req, res) => {
       const { email, password } = req.body as z.infer<typeof registerSchema>;

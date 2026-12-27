@@ -309,7 +309,7 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
 
   router.post(
     '/invite',
-    inviteLimiter,
+    inviteLimiter(env),
     validateBody(inviteSchema),
     asyncRoute(async (req, res) => {
       const body = req.body as z.infer<typeof inviteSchema>;

@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import request from 'supertest';
 import { createApp } from '@/app';
 import { loadEnv } from '@/config/env';
+import { hashPassword, signToken } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 
 const env = loadEnv();
 
@@ -84,5 +86,84 @@ describe('rate limiting behind a reverse proxy', () => {
       .set('X-Forwarded-For', '198.51.100.77')
       .send({ message: 'hello' });
     expect(differentAddress.status).toBe(503);
+  });
+});
+
+describe('the invite/signup limits can be relaxed for test environments only', () => {
+  const testUserIds: string[] = [];
+
+  afterAll(async () => {
+    await prisma.project.deleteMany({ where: { ownerId: { in: testUserIds } } });
+    await prisma.user.deleteMany({ where: { id: { in: testUserIds } } });
+  });
+
+  async function makeOwnerWithProject(label: string) {
+    const owner = await prisma.user.create({
+      data: {
+        email: `vitest-rl-${label}-${Date.now()}@example.com`,
+        username: `vitest_rl_${label}_${Date.now()}`,
+        firstName: label,
+        lastName: 'Owner',
+        password: await hashPassword('irrelevant-password-1'),
+      },
+    });
+    testUserIds.push(owner.id);
+    const project = await prisma.project.create({
+      data: { name: `RL ${label}`, key: `RL${Date.now().toString(36).toUpperCase().slice(-6)}`, ownerId: owner.id },
+    });
+    return { token: signToken({ userId: owner.id }, env), project };
+  }
+
+  async function sendInvite(app: ReturnType<typeof createApp>, token: string, projectId: string, label: string, i: number) {
+    return request(app)
+      .post('/api/team/invite')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ email: `rl-${label}-${i}-${Date.now()}@example.com`, projectId });
+  }
+
+  it('with no override at all, the real invite limit of 20 per window still applies', async () => {
+    // .env.local-dev sets RELAXED_TEST_RATE_LIMITS=1 for this whole test
+    // suite's own convenience - this test's job is to still prove the
+    // real, un-relaxed path works, so it builds its own env with the
+    // variable explicitly absent rather than trusting the ambient one.
+    const strictEnv = loadEnv({ ...process.env, RELAXED_TEST_RATE_LIMITS: undefined });
+    expect(strictEnv.relaxedTestRateLimits).toBe(false);
+    const app = createApp(strictEnv);
+    const { token, project } = await makeOwnerWithProject('baseline');
+
+    for (let i = 0; i < 20; i++) {
+      const res = await sendInvite(app, token, project.id, 'baseline', i);
+      expect(res.status).toBe(201);
+    }
+    const overCap = await sendInvite(app, token, project.id, 'baseline', 20);
+    expect(overCap.status).toBe(429);
+  });
+
+  it('RELAXED_TEST_RATE_LIMITS=1 outside production raises the invite limit well past 20', async () => {
+    const relaxedEnv = loadEnv({ ...process.env, NODE_ENV: 'test', RELAXED_TEST_RATE_LIMITS: '1' });
+    expect(relaxedEnv.relaxedTestRateLimits).toBe(true);
+    const app = createApp(relaxedEnv);
+    const { token, project } = await makeOwnerWithProject('relaxed');
+
+    // Comfortably past the real cap of 20 - proves the limit was actually
+    // raised, not just given a little slack.
+    for (let i = 0; i < 25; i++) {
+      const res = await sendInvite(app, token, project.id, 'relaxed', i);
+      expect(res.status).toBe(201);
+    }
+  });
+
+  it('the same variable is silently ignored once NODE_ENV is production - the real limit of 20 still applies', async () => {
+    const prodEnv = loadEnv({ ...process.env, NODE_ENV: 'production', RELAXED_TEST_RATE_LIMITS: '1' });
+    expect(prodEnv.relaxedTestRateLimits).toBe(false);
+    const app = createApp(prodEnv);
+    const { token, project } = await makeOwnerWithProject('prod');
+
+    for (let i = 0; i < 20; i++) {
+      const res = await sendInvite(app, token, project.id, 'prod', i);
+      expect(res.status).toBe(201);
+    }
+    const overCap = await sendInvite(app, token, project.id, 'prod', 20);
+    expect(overCap.status).toBe(429);
   });
 });

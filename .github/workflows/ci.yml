@@ -35,6 +35,11 @@ jobs:
       JWT_EXPIRES_IN: 7d
       NODE_ENV: test
       CORS_ORIGIN: http://localhost:3000
+      # See backend/src/config/env.ts's relaxedTestRateLimits - this CI
+      # job registers and invites many accounts across the backend and
+      # e2e suites, which would otherwise trip the real signup/invite
+      # limits. Has no effect at all once NODE_ENV is 'production'.
+      RELAXED_TEST_RATE_LIMITS: '1'
     steps:
       - name: Checkout
         uses: actions/checkout@v4

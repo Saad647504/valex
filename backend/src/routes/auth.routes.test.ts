@@ -12,7 +12,7 @@ import { prisma } from '@/lib/prisma';
 // surface as unrelated 429s here.
 vi.mock('@/middleware/rateLimit', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/middleware/rateLimit')>();
-  return { ...actual, registerLimiter: (_req: unknown, _res: unknown, next: () => void) => next() };
+  return { ...actual, registerLimiter: () => (_req: unknown, _res: unknown, next: () => void) => next() };
 });
 
 const env = loadEnv();

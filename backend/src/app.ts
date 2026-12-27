@@ -44,7 +44,7 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   app.use('/api/team', teamRoutes(env, io));
   app.use('/api/notifications', notificationsRoutes(env));
   app.use('/api/search', searchRoutes(env));
-  app.use('/api/ai', aiRoutes(env));
+  app.use('/api/ai', aiRoutes(env, io));
   app.use('/api/github', githubRoutes());
 
   // Must be the last app.use() - only routes registered before this one

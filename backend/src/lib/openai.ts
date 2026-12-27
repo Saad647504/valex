@@ -24,12 +24,17 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new AiUnavailableError();
 
+  // Real OpenAI by default - only ever pointed elsewhere by a test/CI
+  // setup that also controls OPENAI_API_KEY (see testSupport/aiStandIn.ts),
+  // never by anything a real deployment would set.
+  const baseUrl = process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1';
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
 
   let response: Response;
   try {
-    response = await fetch('https://api.openai.com/v1/chat/completions', {
+    response = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -52,7 +57,14 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
     const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; type?: string } };
     const code = body.error?.code;
     const type = body.error?.type;
+    // BUILD.md point 23: "when OpenAI answers with a 500... every failure
+    // must give [the exact message]" - any 5xx is OpenAI's own side
+    // breaking, same as being unreachable at all. A plain 4xx that isn't
+    // one of the specific codes below is left as a generic error instead
+    // - more likely our own request being malformed than "unavailable",
+    // and worth actually surfacing rather than quietly hiding forever.
     const unavailable =
+      response.status >= 500 ||
       [401, 404, 429].includes(response.status) ||
       ['insufficient_quota', 'model_not_found', 'invalid_api_key', 'credit_balance_exhausted'].includes(code ?? '') ||
       type === 'insufficient_quota';

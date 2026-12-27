@@ -1,26 +1,87 @@
 import { Router } from 'express';
 import { createTrackedRouter } from '@/lib/routeRegistry';
+import type { Server as SocketIOServer } from 'socket.io';
 import { z } from 'zod';
 import type { AppEnv } from '@/config/env';
+import { recordActivity } from '@/lib/activity';
+import { resolveCardPosition } from '@/lib/cardOrder';
 import { asyncRoute, NotFoundError, TooManyRequestsError } from '@/lib/errors';
 import { AiUnavailableError, callOpenAI, checkAiQuota } from '@/lib/openai';
-import { getProjectRole } from '@/lib/projectAccess';
+import { getProjectRole, roleAtLeast } from '@/lib/projectAccess';
 import { prisma } from '@/lib/prisma';
+import { withTaskLabel } from '@/lib/taskLabel';
+import { nextTaskNumber } from '@/lib/taskNumber';
+import { resolveTaskStatusChange } from '@/lib/taskStatus';
 import { strictObject } from '@/lib/validation';
 import { asAuthed, requireAuth } from '@/middleware/auth';
 import { demoAiGlobalLimiter, demoAiIpLimiter } from '@/middleware/rateLimit';
 import { validateBody } from '@/middleware/validate';
+import { emitToProject } from '@/realtime/socket';
 
 const AI_UNAVAILABLE_RESPONSE = { error: 'AI_UNAVAILABLE', message: "The AI can't answer right now. Try again." };
 
+const ASSIGNEE_SELECT = { id: true, firstName: true, lastName: true, email: true, avatar: true } as const;
+const TASK_INCLUDE = {
+  assignee: { select: ASSIGNEE_SELECT },
+  creator: { select: ASSIGNEE_SELECT },
+  project: { select: { id: true, name: true, key: true } },
+  column: { select: { id: true, name: true } },
+} as const;
+
 // BUILD.md Phase 3 point 8: "it can suggest tasks and add one when asked".
-// The model signals that intent in a structured first line the client can
-// trust is really a request to add something - never prose it has to
-// guess at - and the client is what actually checks and writes the task
-// (the same validated, role-checked POST /api/tasks route everyone else's
-// task creation already goes through), never this route.
+// The model signals that intent in a structured first line - never prose
+// this route would have to guess at - but the model's word is never
+// enough on its own: the title gets the same checks a real task's would,
+// the caller's own role (never derived from anything the model wrote) is
+// what decides whether anything is written at all, and the task this
+// creates is always scoped to body.projectId, never anywhere the AI's
+// own text happens to mention.
 const ADD_TASK_INSTRUCTION =
   'If, and only if, the person is clearly asking you to add, create or make a new task, reply on the first line with exactly "ADD_TASK: " followed by a short, specific task title, then a blank line, then one short friendly sentence confirming it. Otherwise never write that line - just answer normally.';
+
+function parseAddTaskDirective(message: string): { attempted: boolean; title: string | null; reply: string } {
+  const [first, ...rest] = message.split('\n');
+  const match = /^ADD_TASK:\s*(.*)$/i.exec(first.trim());
+  if (!match) return { attempted: false, title: null, reply: message };
+  const title = match[1].trim();
+  return { attempted: true, title: title && title.length <= 200 ? title : null, reply: rest.join('\n').trim() };
+}
+
+/** Same creation an ordinary POST /api/tasks does (top of the project's first column, MEDIUM priority) - just with the AI's already-checked title instead of a request body's. */
+async function createTaskFromAi(params: { projectId: string; title: string; creatorId: string }) {
+  const column = await prisma.column.findFirst({ where: { projectId: params.projectId }, orderBy: { position: 'asc' } });
+  if (!column) return null;
+
+  const task = await prisma.$transaction(async (tx) => {
+    const position = await resolveCardPosition(tx, column.id, null);
+    const number = await nextTaskNumber(tx, params.projectId);
+    const { status, completedAt } = resolveTaskStatusChange({ existingStatus: 'TODO', columnName: column.name });
+    const created = await tx.task.create({
+      data: {
+        title: params.title,
+        number,
+        status,
+        completedAt,
+        priority: 'MEDIUM',
+        position,
+        projectId: params.projectId,
+        columnId: column.id,
+        creatorId: params.creatorId,
+      },
+      include: TASK_INCLUDE,
+    });
+    await recordActivity(tx, {
+      projectId: params.projectId,
+      actorId: params.creatorId,
+      type: 'TASK_CREATED',
+      description: `created "${created.title}"`,
+      taskId: created.id,
+    });
+    return created;
+  });
+
+  return withTaskLabel(task);
+}
 
 const chatSchema = strictObject({ message: z.string().trim().min(1).max(2000), projectId: z.string().min(1) });
 const suggestTasksSchema = strictObject({ projectId: z.string().min(1), context: z.string().max(2000).optional() });
@@ -82,7 +143,7 @@ function formatProjectContext(project: Awaited<ReturnType<typeof loadProjectAiCo
   return `Project: ${project.name}\nDescription: ${project.description ?? 'No description'}\nPeople: ${people.join(', ')}\nTasks:\n${taskLines || 'No tasks yet'}`;
 }
 
-export function aiRoutes(env: AppEnv): Router {
+export function aiRoutes(env: AppEnv, io?: SocketIOServer): Router {
   const router = createTrackedRouter('/api/ai');
 
   // Public: the demo never has an account, so it gets its own IP-limited
@@ -165,8 +226,9 @@ export function aiRoutes(env: AppEnv): Router {
 
       const project = await loadProjectAiContext(userId, body.projectId);
 
+      let aiMessage = '';
       try {
-        const aiMessage = await callOpenAI(
+        aiMessage = await callOpenAI(
           [
             {
               role: 'system',
@@ -176,7 +238,6 @@ export function aiRoutes(env: AppEnv): Router {
           ],
           { maxTokens: 150, temperature: 0.7 }
         );
-        res.json({ message: aiMessage || 'Sorry, I could not process your request.', timestamp: new Date().toISOString() });
       } catch (err) {
         if (err instanceof AiUnavailableError) {
           res.status(503).json(AI_UNAVAILABLE_RESPONSE);
@@ -184,6 +245,36 @@ export function aiRoutes(env: AppEnv): Router {
         }
         throw err;
       }
+
+      const timestamp = new Date().toISOString();
+      const parsed = parseAddTaskDirective(aiMessage || 'Sorry, I could not process your request.');
+
+      if (!parsed.attempted) {
+        res.json({ message: aiMessage || 'Sorry, I could not process your request.', timestamp });
+        return;
+      }
+      if (!parsed.title) {
+        res.json({ message: parsed.reply || "I couldn't tell what to call that task - try asking again with a short title.", timestamp });
+        return;
+      }
+      // The model's own word on the asker's role is never trusted - this
+      // is the actual role, read straight from the project the chat is
+      // scoped to, same rank POST /api/tasks itself requires.
+      if (!roleAtLeast(project.role, 'MEMBER')) {
+        res.json({ message: "Viewers can't add tasks here - ask an admin or member to add it.", timestamp });
+        return;
+      }
+
+      // Always body.projectId - never anything derived from the AI's own
+      // text, however confidently it names some other project.
+      const task = await createTaskFromAi({ projectId: body.projectId, title: parsed.title, creatorId: userId });
+      if (!task) {
+        res.json({ message: `Couldn't add "${parsed.title}" - this project has no column to put it in.`, timestamp });
+        return;
+      }
+
+      emitToProject(io, body.projectId, 'task-created', { task });
+      res.json({ message: [parsed.reply, `Added "${task.title}" to the board.`].filter(Boolean).join(' '), task, timestamp });
     })
   );
 

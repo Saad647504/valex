@@ -107,23 +107,29 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
     setAsking(true);
     justAsked.current = true;
     try {
-      const { message } =
-        status === 'authenticated' && realProjectId
-          ? await aiAPI.chatInProject(q, realProjectId)
-          : await aiAPI.demoChat(q, demoContext());
-      const parsed = parseAddTask(message);
-      let a: string;
-      if (!parsed.attempted) {
-        a = message;
-      } else if (!parsed.title) {
-        a = parsed.reply || "I couldn't tell what to call that task - try asking again with a short title.";
-      } else if (project.roles.DU === 'Viewer') {
-        a = "Viewers can't add tasks here - ask an admin or member to add it.";
+      if (status === 'authenticated' && realProjectId) {
+        // The server already checked the AI's answer and wrote the task
+        // itself (ai.routes.ts) - this just shows what it said. The
+        // board updates live the same way any other task creation does.
+        const { message } = await aiAPI.chatInProject(q, realProjectId);
+        setLog((prev) => [...prev, { q, a: message }]);
       } else {
-        const created = store.createTask(state.activeProjectIndex, 0, parsed.title);
-        a = [parsed.reply, created ? `Added "${created.t}" to the board.` : `Couldn't add "${parsed.title}".`].filter(Boolean).join(' ');
+        // The demo has no server-side project to write to at all - this
+        // is the only path left where the client itself still has to
+        // read the AI's own marker and add the task locally.
+        const { message } = await aiAPI.demoChat(q, demoContext());
+        const parsed = parseAddTask(message);
+        let a: string;
+        if (!parsed.attempted) {
+          a = message;
+        } else if (!parsed.title) {
+          a = parsed.reply || "I couldn't tell what to call that task - try asking again with a short title.";
+        } else {
+          const created = store.createTask(state.activeProjectIndex, 0, parsed.title);
+          a = [parsed.reply, created ? `Added "${created.t}" to the board.` : `Couldn't add "${parsed.title}".`].filter(Boolean).join(' ');
+        }
+        setLog((prev) => [...prev, { q, a }]);
       }
-      setLog((prev) => [...prev, { q, a }]);
     } catch (err) {
       setLog((prev) => [...prev, { q, a: errorMessage(err) }]);
     } finally {

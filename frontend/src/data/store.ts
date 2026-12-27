@@ -561,13 +561,17 @@ class DemoStore {
   }
 
   // ---- settings / profile ----
-  saveProfile(patch: Partial<DemoState['me']>) {
+  // currentPassword is accepted (and ignored) only so the real-backed
+  // ServerStore's own saveProfile can share one call shape with this one -
+  // the demo has no password or server round-trip to refuse anything with.
+  async saveProfile(patch: Partial<DemoState['me']>, _currentPassword?: string): Promise<DemoState['me'] | null> {
     this.update((d) => {
       Object.assign(d.me, patch);
       const initials = ((d.me.first[0] || '') + (d.me.last[0] || '')).toUpperCase();
       d.me.initials = initials || d.me.initials;
       d.people.DU = { name: `${d.me.first} ${d.me.last}`.trim(), color: d.me.color };
     });
+    return this.state.me;
   }
 
   setDeskTheme(theme: DemoState['settings']['deskTheme']) {

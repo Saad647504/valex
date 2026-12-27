@@ -40,8 +40,18 @@ function localId(prefix: string): string {
 }
 
 function apiErrorMessage(err: unknown): string {
-  const anyErr = err as { body?: { error?: string; message?: string }; message?: string } | null;
-  return anyErr?.body?.error || anyErr?.body?.message || anyErr?.message || "That didn't work. Try again.";
+  const anyErr = err as { status?: number; code?: string; body?: { error?: string; message?: string }; message?: string } | null;
+  // .message is the human-readable one whenever both are sent (some
+  // routes' bodies are {error: CODE, message: text} - see
+  // WrongPasswordError/AI_UNAVAILABLE_RESPONSE) - .error alone is the
+  // older {error: text} shape most routes still use.
+  if (anyErr?.body?.message || anyErr?.body?.error) return (anyErr.body!.message || anyErr.body!.error)!;
+  // apiRequest() only ever sets .status on a real HTTP response, and its
+  // own TIMEOUT already carries a friendly message of its own - anything
+  // else with neither is fetch() itself throwing (no server reached at
+  // all), surfaced by the browser as "Failed to fetch" or similar.
+  if (typeof anyErr?.status !== 'number' && anyErr?.code !== 'TIMEOUT') return "Can't reach the server. Try again.";
+  return anyErr?.message || "That didn't work. Try again.";
 }
 
 const PRIORITY_TO_DEMO: Record<string, Priority> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', URGENT: 'Urgent' };
@@ -1682,10 +1692,11 @@ class ServerStore {
   }
 
   // ---- settings / profile ----
-  saveProfile(patch: Partial<DemoState['me']>) {
+  /** Returns the saved state on success, null if the server refused it (already toasted by withRollback) - lets the caller skip its own "Saved" when nothing actually saved. */
+  saveProfile(patch: Partial<DemoState['me']>, currentPassword?: string): Promise<DemoState['me'] | null> {
     const previous = { ...this.state.me };
     const previousPersonDU = this.state.people.DU;
-    void this.withRollback(
+    return this.withRollback(
       (d) => {
         Object.assign(d.me, patch);
         const initials = ((d.me.first[0] || '') + (d.me.last[0] || '')).toUpperCase();
@@ -1699,7 +1710,9 @@ class ServerStore {
           username: patch.username,
           email: patch.email,
           avatarColor: patch.color,
+          currentPassword,
         });
+        return this.state.me;
       },
       (d) => {
         d.me = previous;

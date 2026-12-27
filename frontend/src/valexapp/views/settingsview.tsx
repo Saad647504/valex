@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { useDemoState, useDemoStore, type Settings } from '@/data';
+import { useDemoState, useDemoStore, type Profile, type Settings } from '@/data';
 import { useAuth } from '@/data/auth';
 import { getServerStore } from '@/data/serverstore';
 import { setAuthToken, userAPI } from '@/lib/api';
@@ -10,8 +10,11 @@ import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog'
 import { say } from '../board/toast';
 
 function errorMessage(err: unknown): string {
-  const anyErr = err as { body?: { error?: string }; message?: string } | null;
-  return anyErr?.body?.error || anyErr?.message || 'Something went wrong. Try again.';
+  const anyErr = err as { body?: { error?: string; message?: string }; message?: string } | null;
+  // .message is the human-readable text whenever the body carries both
+  // (WrongPasswordError's {error: 'WRONG_PASSWORD', message: '...'}) -
+  // .error alone is every older route's plain {error: text} shape.
+  return anyErr?.body?.message || anyErr?.body?.error || anyErr?.message || 'Something went wrong. Try again.';
 }
 
 const SWATCHES = ['#c9b2e6', '#fdd257', '#b9dcb4', '#f3b9a0', '#f7bccb', '#9cc3d6'];
@@ -26,20 +29,73 @@ type Tab = (typeof TABS)[number];
 function ProfileTab() {
   const state = useDemoState();
   const store = useDemoStore();
+  const { status } = useAuth();
+  // state.me starts out as whichever store's placeholder (demo's, or the
+  // real store's own pre-load default) is active for this one first
+  // render (see data/index.ts) - copying it into useState only once, right
+  // here, would freeze the form on that placeholder forever, since no
+  // later change to state.me itself would ever touch these local copies
+  // again. Synced once instead, the first time the real data has actually
+  // loaded, and never again after that - so it still never overwrites
+  // anything the person has already typed into the form meanwhile.
+  //
+  // For a signed-in person, useDemoState() itself still renders the
+  // demo store for one tick before swapping to the real one (data/index.ts'
+  // own SSR-safety rule) - loadStatus alone can't tell that apart from the
+  // real account genuinely being loaded, since DemoState never sets
+  // loadStatus at all (always undefined, same as "done loading"). status
+  // from useAuth() is what actually knows which store is live right now.
+  const loaded = status === 'authenticated' ? state.loadStatus === 'loaded' : status !== 'loading';
+  const syncedRef = useRef(false);
   const [color, setColor] = useState(state.me.color);
   const [first, setFirst] = useState(state.me.first);
   const [last, setLast] = useState(state.me.last);
   const [username, setUsername] = useState(state.me.username);
   const [email, setEmail] = useState(state.me.email);
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  function submit() {
+  useEffect(() => {
+    if (syncedRef.current || !loaded) return;
+    syncedRef.current = true;
+    setColor(state.me.color);
+    setFirst(state.me.first);
+    setLast(state.me.last);
+    setUsername(state.me.username);
+    setEmail(state.me.email);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
+
+  const emailChanged = email.trim().toLowerCase() !== state.me.email.toLowerCase();
+
+  async function submit() {
     const f = first.trim() || state.me.first;
     const l = last.trim();
     const u = username.trim() || state.me.username;
     const em = email.trim() || state.me.email;
     const initials = ((f[0] || '') + (l[0] || '')).toUpperCase();
-    store.saveProfile({ first: f, last: l, username: u, email: em, color, initials });
-    say('Saved');
+    // Only what actually changed - never resend fields the person never
+    // touched (and never a blank currentPassword when the email didn't
+    // change, which the server would otherwise have no reason to ask for).
+    const patch: Partial<Profile> = {};
+    if (f !== state.me.first) patch.first = f;
+    if (l !== state.me.last) patch.last = l;
+    if (u !== state.me.username) patch.username = u;
+    if (em !== state.me.email) patch.email = em;
+    if (color !== state.me.color) patch.color = color;
+    if (Object.keys(patch).length === 0) return;
+    patch.initials = initials;
+
+    setSaving(true);
+    // saveProfile() already toasts the real reason on failure (wrong
+    // password, a taken username/email, or anything else) and rolls the
+    // optimistic update back - null here just means "say nothing more".
+    const result = await store.saveProfile(patch, emailChanged ? currentPassword : undefined);
+    setSaving(false);
+    if (result) {
+      setCurrentPassword('');
+      say('Saved');
+    }
   }
 
   return (
@@ -58,23 +114,34 @@ function ProfileTab() {
       <div className="g2">
         <label>
           First name
-          <input value={first} maxLength={30} onChange={(e) => setFirst(e.target.value)} />
+          <input value={first} maxLength={30} onChange={(e) => setFirst(e.target.value)} disabled={!loaded} />
         </label>
         <label>
           Last name
-          <input value={last} maxLength={30} onChange={(e) => setLast(e.target.value)} />
+          <input value={last} maxLength={30} onChange={(e) => setLast(e.target.value)} disabled={!loaded} />
         </label>
         <label>
           Username
-          <input value={username} maxLength={30} onChange={(e) => setUsername(e.target.value)} />
+          <input value={username} maxLength={30} onChange={(e) => setUsername(e.target.value)} disabled={!loaded} />
         </label>
         <label>
           Email
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!loaded} />
         </label>
+        {emailChanged && (
+          <label>
+            Current password
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              disabled={!loaded}
+            />
+          </label>
+        )}
       </div>
-      <button className="yb" type="button" onClick={submit}>
-        Save changes
+      <button className="yb" type="button" onClick={submit} disabled={!loaded || saving || (emailChanged && !currentPassword)}>
+        {saving ? 'Saving…' : 'Save changes'}
       </button>
     </>
   );

@@ -1091,3 +1091,36 @@ test.describe('E1: a wrong password in Settings never signs you out', () => {
     }
   });
 });
+
+test.describe('E2/E3: Settings shows the signed-in person, and asks for a password only when the email changes', () => {
+  test("Profile fills in with the real account's own data, not the demo placeholder", async ({ browser }) => {
+    const pat8 = await registerAccount('pat8');
+    const ctx = await contextSignedInAs(browser, pat8, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/settings');
+      const settings = page.locator('#p-settings');
+      await expect(settings.getByLabel('First name')).toHaveValue('pat8', { timeout: 10000 });
+      await expect(settings.getByLabel('Email')).toHaveValue(pat8.email);
+      await expect(settings.getByLabel('First name')).not.toHaveValue('Demo');
+      await expect(settings.getByLabel('Email')).not.toHaveValue('demo@valex.app');
+      await expect(page.locator('#meb')).not.toHaveText('DU');
+
+      // No "Current password" box until the email is actually changed...
+      await expect(settings.getByLabel('Current password')).toHaveCount(0);
+
+      // ...and it goes away again if the email is edited back to its own value.
+      await settings.getByLabel('Email').fill(`${pat8.email}x`);
+      await expect(settings.getByLabel('Current password')).toBeVisible();
+      await settings.getByLabel('Email').fill(pat8.email);
+      await expect(settings.getByLabel('Current password')).toHaveCount(0);
+
+      // A real, correct save only sends what changed, and actually works.
+      await settings.getByLabel('Username').fill(`pat8renamed${Date.now().toString(36)}`);
+      await settings.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.locator('#say')).toHaveText('Saved', { timeout: 10000 });
+    } finally {
+      await ctx.close();
+    }
+  });
+});

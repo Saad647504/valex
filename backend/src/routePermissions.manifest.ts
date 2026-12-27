@@ -86,8 +86,55 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   'POST /api/auth/login': { kind: 'public' },
   'GET /api/auth/me': { kind: 'authenticated' },
 
-  // github (stub, Phase 4 scaffolding - see github.routes.ts)
-  'GET /api/github/status': { kind: 'public' },
+  // github (see github.routes.ts) - connect/callback/finish/disconnect
+  // all 503 in a test env with no GitHub App configured, even for a
+  // role that would otherwise pass, so their "must succeed" check is
+  // skipped for every tier the role gate itself lets through.
+  'GET /api/github/config': { kind: 'public' },
+  'POST /api/github/webhook': { kind: 'public' },
+  'POST /api/github/account/link/start': { kind: 'authenticated' },
+  'POST /api/github/account/link/callback': { kind: 'authenticated' },
+  'DELETE /api/github/account/link': { kind: 'authenticated' },
+  'POST /api/github/projects/:projectId/connect/start': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    skipSuccessFor: ['ADMIN', 'OWNER'],
+    buildRequest: (ctx) => ({
+      method: 'POST',
+      path: `/api/github/projects/${ctx.projectId}/connect/start`,
+      body: { redirectUri: 'https://valex.example/callback' },
+    }),
+  },
+  'POST /api/github/projects/:projectId/connect/callback': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    skipSuccessFor: ['ADMIN', 'OWNER'],
+    buildRequest: (ctx) => ({
+      method: 'POST',
+      path: `/api/github/projects/${ctx.projectId}/connect/callback`,
+      body: { code: 'matrix-code', state: 'matrix-state', redirectUri: 'https://valex.example/callback' },
+    }),
+  },
+  'POST /api/github/projects/:projectId/connect/finish': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    skipSuccessFor: ['ADMIN', 'OWNER'],
+    buildRequest: (ctx) => ({
+      method: 'POST',
+      path: `/api/github/projects/${ctx.projectId}/connect/finish`,
+      body: { pickToken: 'matrix-pick-token', repositoryId: 1 },
+    }),
+  },
+  'POST /api/github/projects/:projectId/disconnect': {
+    kind: 'project',
+    minRole: 'ADMIN',
+    buildRequest: (ctx) => ({ method: 'POST', path: `/api/github/projects/${ctx.projectId}/disconnect` }),
+  },
+  'GET /api/github/projects/:projectId/status': {
+    kind: 'project',
+    minRole: 'VIEWER',
+    buildRequest: (ctx) => ({ method: 'GET', path: `/api/github/projects/${ctx.projectId}/status` }),
+  },
 
   // projects
   'GET /api/projects': { kind: 'authenticated' },

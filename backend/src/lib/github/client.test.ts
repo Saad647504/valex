@@ -9,6 +9,7 @@ import {
   getAuthenticatedGithubUser,
   getCommit,
   getInstallationAccessToken,
+  getRepoById,
   getRepoDefaultBranch,
   listCommitsSince,
   listInstallationRepositoriesForUser,
@@ -144,5 +145,15 @@ describe('getRepoDefaultBranch / listCommitsSince / getCommit / listPullRequestC
 
   it('throws GithubApiError for a repository that no longer exists (renamed/deleted/access removed)', async () => {
     await expect(getRepoDefaultBranch(githubEnv(), 'ghs_token', 'anna-org', 'gone')).rejects.toThrow(GithubApiError);
+  });
+
+  it('looks a repository up by its immutable id, reflecting a rename the stored full_name would have missed', async () => {
+    standIn.world.reposById[900] = { fullName: 'anna-org/renamed-repo', defaultBranch: 'main' };
+    const repo = await getRepoById(githubEnv(), 'ghs_token', 900);
+    expect(repo).toEqual({ fullName: 'anna-org/renamed-repo', defaultBranch: 'main' });
+  });
+
+  it('throws GithubApiError for an unknown repository id', async () => {
+    await expect(getRepoById(githubEnv(), 'ghs_token', 404404)).rejects.toThrow(GithubApiError);
   });
 });

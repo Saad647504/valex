@@ -183,6 +183,17 @@ export async function getRepoDefaultBranch(github: Pick<GithubEnv, 'apiBaseUrl'>
   return body.default_branch;
 }
 
+/**
+ * Looked up by GitHub's own immutable numeric id, not by owner/repo
+ * name - the only way to notice a rename rather than just losing the
+ * connection to it (point 1/7: "repository renamed" is an honest state,
+ * not a broken one).
+ */
+export async function getRepoById(github: Pick<GithubEnv, 'apiBaseUrl'>, installationToken: string, repositoryId: number): Promise<{ fullName: string; defaultBranch: string }> {
+  const body = (await githubFetch(github.apiBaseUrl, `/repositories/${repositoryId}`, { token: installationToken })) as { full_name: string; default_branch: string };
+  return { fullName: body.full_name, defaultBranch: body.default_branch };
+}
+
 export async function listCommitsSince(
   github: Pick<GithubEnv, 'apiBaseUrl'>,
   installationToken: string,

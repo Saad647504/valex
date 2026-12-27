@@ -24,6 +24,8 @@ export interface GithubStandInWorld {
   userInstallationRepos: Record<string, Array<{ id: number; fullName: string }>>;
   /** `${owner}/${repo}` -> repo metadata. */
   repos: Record<string, { defaultBranch: string }>;
+  /** repositoryId -> the same repo's metadata, looked up by GitHub's immutable numeric id (renames don't change this key). */
+  reposById: Record<number, { fullName: string; defaultBranch: string }>;
   /** `${owner}/${repo}` -> every commit on that repo, newest first, keyed additionally by sha for direct lookup. */
   commitsByRepo: Record<string, RawCommit[]>;
   /** `${owner}/${repo}/${pullNumber}` -> the commits belonging to that pull request. */
@@ -53,6 +55,7 @@ export function freshGithubStandInWorld(): GithubStandInWorld {
     userInstallations: {},
     userInstallationRepos: {},
     repos: {},
+    reposById: {},
     commitsByRepo: {},
     pullCommits: {},
     revokedInstallations: new Set(),
@@ -139,6 +142,14 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
         const repo = world.repos[key];
         if (!repo) return json(404, { message: 'Not Found' });
         return json(200, { default_branch: repo.defaultBranch });
+      }
+
+      // GET /repositories/:id - looked up by GitHub's immutable numeric id, survives a rename.
+      const repoByIdMatch = /^\/repositories\/(\d+)$/.exec(url.pathname);
+      if (method === 'GET' && repoByIdMatch) {
+        const repo = world.reposById[Number(repoByIdMatch[1])];
+        if (!repo) return json(404, { message: 'Not Found' });
+        return json(200, { full_name: repo.fullName, default_branch: repo.defaultBranch });
       }
 
       // GET /repos/:owner/:repo/commits/:sha  (must come before the plain /commits match)

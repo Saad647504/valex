@@ -17,6 +17,7 @@ import { searchRoutes } from '@/routes/search.routes';
 import { tasksRoutes } from '@/routes/tasks.routes';
 import { teamRoutes } from '@/routes/team.routes';
 import { usersRoutes } from '@/routes/users.routes';
+import type { RawBodyRequest } from '@/lib/rawBody';
 
 /** `io` is optional so tests that don't care about realtime broadcasts don't need a real Socket.IO server. */
 export function createApp(env: AppEnv, io?: SocketIOServer): Express {
@@ -29,7 +30,20 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
 
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins, credentials: true }));
-  app.use(express.json({ limit: '1mb' }));
+  app.use(
+    express.json({
+      limit: '1mb',
+      // The GitHub webhook route verifies its signature against these
+      // exact bytes, before trusting anything express.json() parsed
+      // from them (BUILD.md Phase 4 point 3/7) - captured here, for
+      // every request, rather than with a second body parser mounted
+      // only on that route, which would have to run strictly before
+      // this one ever touches the stream.
+      verify: (req, _res, buf) => {
+        (req as RawBodyRequest).rawBody = buf;
+      },
+    })
+  );
   app.use(morgan(env.nodeEnv === 'production' ? 'combined' : 'dev'));
 
   app.get('/health', (req, res) => res.json({ ok: true }));
@@ -45,7 +59,7 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
   app.use('/api/notifications', notificationsRoutes(env));
   app.use('/api/search', searchRoutes(env));
   app.use('/api/ai', aiRoutes(env, io));
-  app.use('/api/github', githubRoutes());
+  app.use('/api/github', githubRoutes(env, io));
 
   // Must be the last app.use() - only routes registered before this one
   // can have their errors reach it. The old server registered its

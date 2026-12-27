@@ -251,7 +251,10 @@ Reply with ONLY a number (hours, may be a decimal like 1.5), nothing else.`;
         raw = await callOpenAI([{ role: 'user', content: prompt }], { maxTokens: 10, temperature: 0.3 });
       } catch (err) {
         if (!(err instanceof AiUnavailableError)) throw err;
-        res.json({ analysis: { estimatedHours: 1 }, aiUnavailable: true });
+        // Same rule as every other AI route: unavailable means the exact
+        // failure message, never a made-up estimate standing in for a
+        // real answer.
+        res.status(503).json(AI_UNAVAILABLE_RESPONSE);
         return;
       }
 

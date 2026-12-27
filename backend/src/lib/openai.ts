@@ -11,27 +11,42 @@ interface ChatMessage {
   content: string;
 }
 
+const AI_REQUEST_TIMEOUT_MS = 20_000;
+
 /**
  * Throws AiUnavailableError for anything that means "AI just isn't
  * usable right now" (no key configured, quota exhausted, bad key,
- * deprecated/missing model) so routes can degrade gracefully instead of
- * 500ing.
+ * deprecated/missing model, or the request just hanging past
+ * AI_REQUEST_TIMEOUT_MS) so routes can degrade gracefully instead of
+ * 500ing or hanging forever themselves.
  */
 export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?: number; temperature?: number } = {}): Promise<string> {
   const apiKey = process.env.OPENAI_API_KEY;
   if (!apiKey) throw new AiUnavailableError();
 
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: 'gpt-6-luna',
-      messages,
-      max_completion_tokens: options.maxTokens ?? 150,
-      temperature: options.temperature ?? 0.7,
-      reasoning_effort: 'none',
-    }),
-  });
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'gpt-6-luna',
+        messages,
+        max_completion_tokens: options.maxTokens ?? 150,
+        temperature: options.temperature ?? 0.7,
+        reasoning_effort: 'none',
+      }),
+      signal: controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') throw new AiUnavailableError();
+    throw err;
+  } finally {
+    clearTimeout(timeout);
+  }
 
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; type?: string } };

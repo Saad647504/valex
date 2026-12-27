@@ -285,9 +285,9 @@ export const taskAPI = {
 
   getChecklist: (taskId: string) => apiRequest(`/api/tasks/${taskId}/checklist`),
 
-  addChecklistItem: (taskId: string, text: string) => apiRequest(`/api/tasks/${taskId}/checklist`, {
+  addChecklistItem: (taskId: string, text: string, clientId?: string) => apiRequest(`/api/tasks/${taskId}/checklist`, {
     method: 'POST',
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, clientId }),
   }),
 
   setChecklistItemDone: (taskId: string, itemId: string, completed: boolean) =>

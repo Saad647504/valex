@@ -299,6 +299,13 @@ class ServerStore {
   // nothing or firing against a temporary id. See awaitTaskCuid() etc.
   private taskCuidWaiters = new Map<string, Map<number, PendingId>>();
   private checklistItemWaiters = new Map<string, Map<number, PendingId>>();
+  // Same clientId-matching idea as pendingTaskCreatesByClientId, for a
+  // checklist step this tab just added - keyed by the clientId that
+  // addChecklistItem() sent, not by "whichever placeholder is still
+  // empty", which is exactly the guess that let someone else's step (or
+  // this account's own, from another tab) steal this tab's own pending
+  // slot.
+  private pendingChecklistCreatesByClientId = new Map<string, { taskCuid: string; index: number }>();
   private noteCreateWaiters = new Map<string, PendingId>();
   private projectCreateWaiters = new Map<string, PendingId>();
   private focusSessionWaiter: PendingId | null = null;
@@ -1307,23 +1314,35 @@ class ServerStore {
       ids.push('');
       if (!this.checklistItemWaiters.has(cuid)) this.checklistItemWaiters.set(cuid, new Map());
       this.checklistItemWaiters.get(cuid)!.set(index, makePendingId());
+      const clientId = makeClientId();
+      this.pendingChecklistCreatesByClientId.set(clientId, { taskCuid: cuid, index });
       try {
-        const { item } = await taskAPI.addChecklistItem(cuid, trimmed);
+        const { item } = await taskAPI.addChecklistItem(cuid, trimmed, clientId);
         // The live checklist-item-added echo of this exact item can beat
-        // this very response back (onChecklistAdded resolves the same
-        // placeholder and waiter when that happens) - don't stomp a real id
-        // with another copy of itself.
-        if (ids[index] === '') {
-          ids[index] = item.id;
-          this.resolveChecklistItemWaiter(cuid, index, item.id);
-        }
+        // this very response back - settleCreatedChecklistItem() is a
+        // no-op by then, matched (only) by clientId, not by "whichever
+        // placeholder is still empty".
+        this.settleCreatedChecklistItem(clientId, item);
       } catch (err) {
+        this.pendingChecklistCreatesByClientId.delete(clientId);
         ids.splice(index, 1);
         this.rejectChecklistItemWaiter(cuid, index);
         removeOptimistic();
         say(apiErrorMessage(err));
       }
     })();
+  }
+
+  /** Same idea as settleCreatedTask(), for a checklist step - see onChecklistAdded() for the other caller. */
+  private settleCreatedChecklistItem(clientId: string, item: { id: string; text: string; completed: boolean }) {
+    const pending = this.pendingChecklistCreatesByClientId.get(clientId);
+    if (!pending) return;
+    this.pendingChecklistCreatesByClientId.delete(clientId);
+    const ids = this.checklistItemIds.get(pending.taskCuid);
+    if (ids && ids[pending.index] === '') {
+      ids[pending.index] = item.id;
+      this.resolveChecklistItemWaiter(pending.taskCuid, pending.index, item.id);
+    }
   }
 
   addComment(projectIndex: number, taskId: number, text: string) {
@@ -2185,15 +2204,19 @@ class ServerStore {
     if (projectIndex < 0) return;
     const ids = this.checklistItemIds.get(taskCuid) ?? [];
     if (ids.includes(item.id)) return;
-    // A '' entry is my own addChecklistItem() call's placeholder, reserved
-    // before it even sent the request - if this live echo is for that exact
-    // item (it can arrive before that call's own response does), resolve
-    // the placeholder in place rather than pushing a second row for it.
-    const pendingIndex = ids.indexOf('');
-    if (pendingIndex >= 0) {
-      ids[pendingIndex] = item.id;
+    // Matched only by the clientId this tab's own addChecklistItem() call
+    // sent, never by "whichever placeholder is still empty" - this live
+    // echo can beat that call's own response back, but someone else's
+    // concurrent add (or this account's own, from another tab) carries a
+    // clientId this tab never registered (or none at all), and must be
+    // appended as a brand new step below instead of stealing this tab's
+    // own pending slot.
+    const pending = item.clientId ? this.pendingChecklistCreatesByClientId.get(item.clientId) : undefined;
+    if (pending && ids[pending.index] === '') {
+      this.pendingChecklistCreatesByClientId.delete(item.clientId);
+      ids[pending.index] = item.id;
       this.checklistItemIds.set(taskCuid, ids);
-      this.resolveChecklistItemWaiter(taskCuid, pendingIndex, item.id);
+      this.resolveChecklistItemWaiter(taskCuid, pending.index, item.id);
       return;
     }
     ids.push(item.id);

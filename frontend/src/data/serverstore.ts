@@ -306,6 +306,13 @@ class ServerStore {
   // this account's own, from another tab) steal this tab's own pending
   // slot.
   private pendingChecklistCreatesByClientId = new Map<string, { taskCuid: string; index: number }>();
+  // A comment this tab just posted, not yet confirmed by its own live
+  // comment-added echo - that echo's clientId is deleted from here the
+  // moment it arrives, which is what tells onCommentAdded() "already
+  // shown, optimistically, by addComment() itself" rather than "append
+  // it" (true for someone else's comment, and for this account's own
+  // from a different tab, which never added anything to this set).
+  private pendingCommentClientIds = new Set<string>();
   private noteCreateWaiters = new Map<string, PendingId>();
   private projectCreateWaiters = new Map<string, PendingId>();
   private focusSessionWaiter: PendingId | null = null;
@@ -1355,6 +1362,8 @@ class ServerStore {
     // the index this push lands on is stable even if someone else's
     // comment is appended after it while the request is in flight.
     const myIndex = p.tasks.find((t) => t.id === taskId)?.cm.length ?? 0;
+    const clientId = makeClientId();
+    this.pendingCommentClientIds.add(clientId);
     void this.withRollback(
       (d) => {
         const proj = d.projects.find((pr) => pr.key === projectKey);
@@ -1365,9 +1374,10 @@ class ServerStore {
       },
       async () => {
         const cuid = await this.awaitTaskCuid(projectKey, taskId);
-        await taskAPI.addComment(cuid, trimmed);
+        await taskAPI.addComment(cuid, trimmed, clientId);
       },
       (d) => {
+        this.pendingCommentClientIds.delete(clientId);
         const task = d.projects.find((pr) => pr.key === projectKey)?.tasks.find((t) => t.id === taskId);
         if (task?.cm[myIndex]?.[1] === trimmed) task.cm.splice(myIndex, 1);
       }
@@ -2181,10 +2191,14 @@ class ServerStore {
     const key = this.keyForProjectId(loc.projectId);
     const projectIndex = this.state.projects.findIndex((p) => p.key === key);
     if (projectIndex < 0) return;
-    // addComment() already pushed my own comment onto task.cm optimistically,
-    // before even sending the request - this live echo of it coming back is
-    // not a second comment to add, just confirmation the first one landed.
-    if (this.personKeyFor(comment.author) === 'DU') return;
+    // addComment() already pushed my own comment onto task.cm
+    // optimistically, in THIS tab, before even sending the request - a
+    // clientId match means this echo is confirming exactly that one. Its
+    // absence means someone else's comment, or this account's own from a
+    // different tab - either way, never shown here yet, so it still has
+    // to be appended below (never skipped just because comment.author is
+    // me - that's also true of my other tab's own comments).
+    if (comment.clientId && this.pendingCommentClientIds.delete(comment.clientId)) return;
     this.update((d) => {
       const proj = d.projects[projectIndex];
       const task = proj.tasks.find((t) => t.id === loc.number);

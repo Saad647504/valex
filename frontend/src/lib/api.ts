@@ -278,9 +278,9 @@ export const taskAPI = {
 
   getComments: (taskId: string) => apiRequest(`/api/tasks/${taskId}/comments`),
 
-  addComment: (taskId: string, content: string) => apiRequest(`/api/tasks/${taskId}/comments`, {
+  addComment: (taskId: string, content: string, clientId?: string) => apiRequest(`/api/tasks/${taskId}/comments`, {
     method: 'POST',
-    body: JSON.stringify({ content }),
+    body: JSON.stringify({ content, clientId }),
   }),
 
   getChecklist: (taskId: string) => apiRequest(`/api/tasks/${taskId}/checklist`),

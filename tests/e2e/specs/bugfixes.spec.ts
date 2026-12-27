@@ -1771,3 +1771,431 @@ test.describe('F5: a task whose number changes right under its own open panel st
     }
   });
 });
+
+const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
+
+async function serverProjectOf(account: TestAccount, projectId: string) {
+  const res = await fetch(`${BACKEND_URL}/api/projects/${projectId}`, { headers: { Authorization: `Bearer ${account.token}` } });
+  const { project } = await res.json();
+  return project as { columns: Array<{ id: string; tasks: any[] }> };
+}
+
+function serverTaskByTitle(project: { columns: Array<{ tasks: any[] }> }, title: string) {
+  return project.columns.flatMap((c) => c.tasks).find((t: any) => t.title === title);
+}
+
+test.describe('G1: two people creating at the same moment never cross-contaminate each other\u2019s task', () => {
+  test("Ben's task appears for both while Anna's own create is still waiting, and changing each one afterward (priority, title) lands on the right task", async ({
+    browser,
+  }) => {
+    const projectName = `G1a Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('G1A'));
+    const token = await inviteByEmail(anna, project.id, ben.email, 'MEMBER');
+    await acceptInviteByToken(ben, token);
+
+    const ownerCtx = await contextSignedInAs(browser, anna, BASE_URL);
+    const colleagueCtx = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const ownerPage = await ownerCtx.newPage();
+      const colleaguePage = await colleagueCtx.newPage();
+      await ownerPage.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1200));
+        await route.continue();
+      });
+      await ownerPage.goto(`/app/board/${project.key}`);
+      await colleaguePage.goto(`/app/board/${project.key}`);
+      await expect(ownerPage.locator('#board')).toBeVisible();
+      await expect(colleaguePage.locator('#board')).toBeVisible();
+
+      const annaTitle = `Anna task ${Date.now()}`;
+      const benTitle = `Other task ${Date.now()}`;
+
+      const annaCreateResponse = ownerPage.waitForResponse(
+        (res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST'
+      );
+      await ownerPage.getByRole('button', { name: 'Add a task to To do' }).click();
+      await ownerPage.getByLabel('New task in To do').fill(annaTitle);
+      // Fire Anna's create and wait only until it's actually on the wire
+      // (the route above is what delays the *response*, not the
+      // request) - that's the moment Ben's own create below has to land
+      // in, for Anna's create to still be "waiting" when Ben's
+      // task-created event reaches her.
+      await Promise.all([
+        ownerPage.waitForRequest((req) => req.url().endsWith('/api/tasks') && req.method() === 'POST'),
+        ownerPage.getByLabel('New task in To do').press('Enter'),
+      ]);
+
+      const [benRes] = await Promise.all([
+        colleaguePage.waitForResponse((res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST'),
+        (async () => {
+          await colleaguePage.getByRole('button', { name: 'Add a task to To do' }).click();
+          await colleaguePage.getByLabel('New task in To do').fill(benTitle);
+          await colleaguePage.getByLabel('New task in To do').press('Enter');
+        })(),
+      ]);
+      expect(benRes.status()).toBe(201);
+
+      const annaRes = await annaCreateResponse;
+      expect(annaRes.status()).toBe(201);
+
+      // Both people end up seeing both tasks - not just their own, and
+      // not one silently standing in for the other.
+      await expect(ownerPage.locator('#board').getByText(annaTitle)).toBeVisible();
+      await expect(ownerPage.locator('#board').getByText(benTitle)).toBeVisible({ timeout: 15000 });
+      await expect(colleaguePage.locator('#board').getByText(annaTitle)).toBeVisible({ timeout: 15000 });
+      await expect(colleaguePage.locator('#board').getByText(benTitle)).toBeVisible();
+
+      // Anna changes Ben's task's priority...
+      await ownerPage.locator('article.card').filter({ hasText: benTitle }).click();
+      await expect(ownerPage.locator('#task')).toBeVisible();
+      await ownerPage.locator('#tp').selectOption('Urgent');
+      await ownerPage.locator('#task').getByRole('button', { name: 'Close task' }).click();
+
+      // ...and renames her own.
+      const renamedAnnaTitle = `${annaTitle} renamed`;
+      await ownerPage.locator('article.card').filter({ hasText: annaTitle }).click();
+      await expect(ownerPage.locator('#task')).toBeVisible();
+      const titleInput = ownerPage.locator('#task .tt');
+      await titleInput.fill(renamedAnnaTitle);
+      await titleInput.blur();
+      await ownerPage.waitForTimeout(500);
+
+      const serverProject = await serverProjectOf(anna, project.id);
+      const benTask = serverTaskByTitle(serverProject, benTitle);
+      const annaTask = serverTaskByTitle(serverProject, renamedAnnaTitle);
+      expect(benTask).toBeTruthy();
+      expect(annaTask).toBeTruthy();
+      expect(benTask.priority).toBe('URGENT');
+      expect(annaTask.priority).toBe('MEDIUM');
+      // Confirms the title change above actually hit Anna's own task,
+      // not Ben's - his is still under its original title entirely.
+      expect(serverTaskByTitle(serverProject, benTitle).title).toBe(benTitle);
+    } finally {
+      await ownerCtx.close();
+      await colleagueCtx.close();
+    }
+  });
+
+  test("Anna's task appears for both while Ben's own create is still waiting, and a move/delete afterward lands on the right task", async ({
+    browser,
+  }) => {
+    const projectName = `G1b Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('G1B'));
+    const token = await inviteByEmail(anna, project.id, ben.email, 'MEMBER');
+    await acceptInviteByToken(ben, token);
+
+    const ownerCtx = await contextSignedInAs(browser, anna, BASE_URL);
+    const colleagueCtx = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const ownerPage = await ownerCtx.newPage();
+      const colleaguePage = await colleagueCtx.newPage();
+      // This time it's Ben's own create that's slow.
+      await colleaguePage.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1200));
+        await route.continue();
+      });
+      await ownerPage.goto(`/app/board/${project.key}`);
+      await colleaguePage.goto(`/app/board/${project.key}`);
+      await expect(ownerPage.locator('#board')).toBeVisible();
+      await expect(colleaguePage.locator('#board')).toBeVisible();
+
+      const benTitle = `Ben task ${Date.now()}`;
+      const annaTitle = `Anna task ${Date.now()}`;
+
+      const benCreateResponse = colleaguePage.waitForResponse(
+        (res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST'
+      );
+      await colleaguePage.getByRole('button', { name: 'Add a task to To do' }).click();
+      await colleaguePage.getByLabel('New task in To do').fill(benTitle);
+      await Promise.all([
+        colleaguePage.waitForRequest((req) => req.url().endsWith('/api/tasks') && req.method() === 'POST'),
+        colleaguePage.getByLabel('New task in To do').press('Enter'),
+      ]);
+
+      const [annaRes] = await Promise.all([
+        ownerPage.waitForResponse((res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST'),
+        (async () => {
+          await ownerPage.getByRole('button', { name: 'Add a task to To do' }).click();
+          await ownerPage.getByLabel('New task in To do').fill(annaTitle);
+          await ownerPage.getByLabel('New task in To do').press('Enter');
+        })(),
+      ]);
+      expect(annaRes.status()).toBe(201);
+      const benRes = await benCreateResponse;
+      expect(benRes.status()).toBe(201);
+
+      await expect(ownerPage.locator('#board').getByText(annaTitle)).toBeVisible();
+      await expect(ownerPage.locator('#board').getByText(benTitle)).toBeVisible({ timeout: 15000 });
+      await expect(colleaguePage.locator('#board').getByText(annaTitle)).toBeVisible({ timeout: 15000 });
+      await expect(colleaguePage.locator('#board').getByText(benTitle)).toBeVisible();
+
+      // Ben moves Anna's task to "In progress" (focus + arrow key, same
+      // as the viewer-rollback test above).
+      const annaCard = colleaguePage.locator('article.card').filter({ hasText: annaTitle });
+      await annaCard.focus();
+      await colleaguePage.keyboard.press('ArrowRight');
+      await expect(colleaguePage.locator('.sheet[data-c="1"]').filter({ hasText: annaTitle })).toBeVisible();
+
+      // Anna deletes Ben's task.
+      await ownerPage.locator('article.card').filter({ hasText: benTitle }).click();
+      await expect(ownerPage.locator('#task')).toBeVisible();
+      await ownerPage.getByRole('button', { name: 'Delete task' }).click();
+      await ownerPage.getByRole('button', { name: 'Delete', exact: true }).click();
+      await ownerPage.waitForTimeout(500);
+
+      const serverProject = await serverProjectOf(anna, project.id);
+      const annaTask = serverTaskByTitle(serverProject, annaTitle);
+      const benTask = serverTaskByTitle(serverProject, benTitle);
+      expect(annaTask).toBeTruthy();
+      // "In progress" is whichever column id Anna's task now sits in -
+      // must differ from its original "To do" column.
+      const toDoColumnId = [...project.columns].sort((a: any, b: any) => a.position - b.position)[0].id;
+      expect(annaTask.columnId).not.toBe(toDoColumnId);
+      expect(benTask).toBeFalsy();
+    } finally {
+      await ownerCtx.close();
+      await colleagueCtx.close();
+    }
+  });
+});
+
+test.describe('G2: two creates in a row by the same person, whose answers arrive in the opposite order', () => {
+  test('the slower-to-answer first task and the faster-to-answer second one each keep their own identity', async ({ browser }) => {
+    const projectName = `G2 Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('G2'));
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      let callIndex = 0;
+      await page.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') {
+          callIndex += 1;
+          // The first call answers slow, the second answers fast - its
+          // response reaches the client first, out of order.
+          await new Promise((r) => setTimeout(r, callIndex === 1 ? 1200 : 100));
+        }
+        await route.continue();
+      });
+      await page.goto(`/app/board/${project.key}`);
+      await expect(page.locator('#board')).toBeVisible();
+
+      const titleA = `Race A ${Date.now()}`;
+      const titleB = `Race B ${Date.now()}`;
+
+      const responseA = page.waitForResponse((res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(titleA);
+      await page.getByLabel('New task in To do').press('Enter');
+
+      const responseB = page.waitForResponse((res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST');
+      await page.getByRole('button', { name: 'Add a task to To do' }).click();
+      await page.getByLabel('New task in To do').fill(titleB);
+      await page.getByLabel('New task in To do').press('Enter');
+
+      const resB = await responseB;
+      expect(resB.status()).toBe(201);
+      const resA = await responseA;
+      expect(resA.status()).toBe(201);
+
+      await expect(page.locator('#board').getByText(titleA)).toBeVisible();
+      await expect(page.locator('#board').getByText(titleB)).toBeVisible();
+
+      // Give each one its own, distinct marker, through its own panel -
+      // if either resolved under the other's real id, this would land on
+      // the wrong one.
+      await page.locator('article.card').filter({ hasText: titleA }).click();
+      await expect(page.locator('#task')).toBeVisible();
+      const descA = page.locator('#task').getByPlaceholder('Add a description');
+      await descA.fill('desc for A');
+      await descA.blur();
+      await page.locator('#task').getByRole('button', { name: 'Close task' }).click();
+
+      await page.locator('article.card').filter({ hasText: titleB }).click();
+      await expect(page.locator('#task')).toBeVisible();
+      const descB = page.locator('#task').getByPlaceholder('Add a description');
+      await descB.fill('desc for B');
+      await descB.blur();
+      await page.waitForTimeout(500);
+
+      const serverProject = await serverProjectOf(anna, project.id);
+      const taskA = serverTaskByTitle(serverProject, titleA);
+      const taskB = serverTaskByTitle(serverProject, titleB);
+      expect(taskA).toBeTruthy();
+      expect(taskB).toBeTruthy();
+      expect(taskA.id).not.toBe(taskB.id);
+      expect(taskA.description).toBe('desc for A');
+      expect(taskB.description).toBe('desc for B');
+    } finally {
+      await ctx.close();
+    }
+  });
+});
+
+test.describe('G3: two people adding checklist steps to the same task at the same moment never cross-contaminate', () => {
+  test("Ben's step appears for both while Anna's own add is still waiting, and ticking each one afterward ticks the right one", async ({
+    browser,
+  }) => {
+    const projectName = `G3 Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('G3'));
+    const token = await inviteByEmail(anna, project.id, ben.email, 'MEMBER');
+    await acceptInviteByToken(ben, token);
+
+    const column = [...project.columns].sort((a: any, b: any) => a.position - b.position)[0];
+    const taskTitle = `G3 shared task ${Date.now()}`;
+    const taskRes = await fetch(`${BACKEND_URL}/api/tasks`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anna.token}` },
+      body: JSON.stringify({ title: taskTitle, projectId: project.id, columnId: column.id }),
+    });
+    const { task } = await taskRes.json();
+
+    const ownerCtx = await contextSignedInAs(browser, anna, BASE_URL);
+    const colleagueCtx = await contextSignedInAs(browser, ben, BASE_URL);
+    try {
+      const ownerPage = await ownerCtx.newPage();
+      const colleaguePage = await colleagueCtx.newPage();
+      await ownerPage.goto(`/app/board/${project.key}`);
+      await colleaguePage.goto(`/app/board/${project.key}`);
+      await ownerPage.locator('article.card').filter({ hasText: taskTitle }).click();
+      await colleaguePage.locator('article.card').filter({ hasText: taskTitle }).click();
+      await expect(ownerPage.locator('#task')).toBeVisible();
+      await expect(colleaguePage.locator('#task')).toBeVisible();
+
+      await ownerPage.route('**/api/tasks/*/checklist', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1200));
+        await route.continue();
+      });
+
+      const annaStep = `Anna step ${Date.now()}`;
+      const benStep = `Ben step ${Date.now()}`;
+
+      const annaAddResponse = ownerPage.waitForResponse(
+        (res) => /\/api\/tasks\/[^/]+\/checklist$/.test(res.url()) && res.request().method() === 'POST'
+      );
+      await ownerPage.getByLabel('Add a step').fill(annaStep);
+      await Promise.all([
+        ownerPage.waitForRequest((req) => /\/api\/tasks\/[^/]+\/checklist$/.test(req.url()) && req.method() === 'POST'),
+        ownerPage.getByLabel('Add a step').press('Enter'),
+      ]);
+
+      const [benRes] = await Promise.all([
+        colleaguePage.waitForResponse((res) => /\/api\/tasks\/[^/]+\/checklist$/.test(res.url()) && res.request().method() === 'POST'),
+        (async () => {
+          await colleaguePage.getByLabel('Add a step').fill(benStep);
+          await colleaguePage.getByLabel('Add a step').press('Enter');
+        })(),
+      ]);
+      expect(benRes.status()).toBe(201);
+      const annaRes = await annaAddResponse;
+      expect(annaRes.status()).toBe(201);
+
+      await expect(ownerPage.locator('#task .cks').getByText(annaStep)).toBeVisible();
+      await expect(ownerPage.locator('#task .cks').getByText(benStep)).toBeVisible({ timeout: 15000 });
+      await expect(colleaguePage.locator('#task .cks').getByText(annaStep)).toBeVisible({ timeout: 15000 });
+      await expect(colleaguePage.locator('#task .cks').getByText(benStep)).toBeVisible();
+
+      // Anna ticks Ben's step...
+      await ownerPage.locator('#task .cks button').filter({ hasText: benStep }).click();
+      await ownerPage.waitForTimeout(500);
+      let checklistRes = await fetch(`${BACKEND_URL}/api/tasks/${task.id}/checklist`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      let { items } = await checklistRes.json();
+      expect(items.find((i: any) => i.text === benStep).completed).toBe(true);
+      expect(items.find((i: any) => i.text === annaStep).completed).toBe(false);
+
+      // ...and Ben ticks Anna's - both end up ticked, each by the other
+      // person, and neither toggle ever touched the wrong row.
+      await colleaguePage.locator('#task .cks button').filter({ hasText: annaStep }).click();
+      await colleaguePage.waitForTimeout(500);
+      checklistRes = await fetch(`${BACKEND_URL}/api/tasks/${task.id}/checklist`, {
+        headers: { Authorization: `Bearer ${anna.token}` },
+      });
+      items = (await checklistRes.json()).items;
+      expect(items.find((i: any) => i.text === annaStep).completed).toBe(true);
+      expect(items.find((i: any) => i.text === benStep).completed).toBe(true);
+    } finally {
+      await ownerCtx.close();
+      await colleagueCtx.close();
+    }
+  });
+});
+
+test.describe('G4: the same person in two tabs sees their own task, step and comment live in the other', () => {
+  test('a task, a checklist step, and a comment added in one tab all show up in the other without a reload', async ({ browser }) => {
+    const projectName = `G4 Project ${Date.now()}`;
+    const project = await createProject(anna, projectName, uniqueKey('G4'));
+
+    const tabACtx = await contextSignedInAs(browser, anna, BASE_URL);
+    const tabBCtx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const tabA = await tabACtx.newPage();
+      const tabB = await tabBCtx.newPage();
+      await tabA.goto(`/app/board/${project.key}`);
+      await tabB.goto(`/app/board/${project.key}`);
+      await expect(tabA.locator('#board')).toBeVisible();
+      await expect(tabB.locator('#board')).toBeVisible();
+
+      // Task: created in tab A, right as its own create is still
+      // waiting, must show up live in tab B - never silently swallowed
+      // because tab B never asked for it.
+      await tabA.route('**/api/tasks', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1200));
+        await route.continue();
+      });
+      const title = `Two-tab task ${Date.now()}`;
+      const [createRes] = await Promise.all([
+        tabA.waitForResponse((res) => res.url().endsWith('/api/tasks') && res.request().method() === 'POST'),
+        (async () => {
+          await tabA.getByRole('button', { name: 'Add a task to To do' }).click();
+          await tabA.getByLabel('New task in To do').fill(title);
+          await tabA.getByLabel('New task in To do').press('Enter');
+        })(),
+      ]);
+      expect(createRes.status()).toBe(201);
+      await expect(tabA.locator('#board').getByText(title)).toBeVisible();
+      await expect(tabB.locator('#board').getByText(title)).toBeVisible({ timeout: 15000 });
+
+      // Both tabs open the same task from here on.
+      await tabA.locator('article.card').filter({ hasText: title }).click();
+      await tabB.locator('article.card').filter({ hasText: title }).click();
+      await expect(tabA.locator('#task')).toBeVisible();
+      await expect(tabB.locator('#task')).toBeVisible();
+
+      // Step: added in tab A, right as its own add is still waiting,
+      // must show up live in tab B too.
+      await tabA.route('**/api/tasks/*/checklist', async (route) => {
+        if (route.request().method() === 'POST') await new Promise((r) => setTimeout(r, 1200));
+        await route.continue();
+      });
+      const step = `Two-tab step ${Date.now()}`;
+      const [stepRes] = await Promise.all([
+        tabA.waitForResponse((res) => /\/api\/tasks\/[^/]+\/checklist$/.test(res.url()) && res.request().method() === 'POST'),
+        (async () => {
+          await tabA.getByLabel('Add a step').fill(step);
+          await tabA.getByLabel('Add a step').press('Enter');
+        })(),
+      ]);
+      expect(stepRes.status()).toBe(201);
+      await expect(tabA.locator('#task .cks').getByText(step)).toBeVisible();
+      await expect(tabB.locator('#task .cks').getByText(step)).toBeVisible({ timeout: 15000 });
+
+      // Comment: written in tab A, must show up live in tab B - this is
+      // the one a same-tab-only "it's from me, already shown" check
+      // would otherwise swallow, since tab B never showed it to begin
+      // with.
+      const comment = `Two-tab comment ${Date.now()}`;
+      await tabA.getByLabel('Write a comment').fill(comment);
+      const [commentRes] = await Promise.all([
+        tabA.waitForResponse((res) => /\/api\/tasks\/[^/]+\/comments$/.test(res.url()) && res.request().method() === 'POST'),
+        tabA.getByRole('button', { name: 'Send' }).click(),
+      ]);
+      expect(commentRes.status()).toBe(201);
+      await expect(tabA.locator('#task .cm').getByText(comment)).toBeVisible();
+      await expect(tabB.locator('#task .cm').getByText(comment)).toBeVisible({ timeout: 15000 });
+    } finally {
+      await tabACtx.close();
+      await tabBCtx.close();
+    }
+  });
+});

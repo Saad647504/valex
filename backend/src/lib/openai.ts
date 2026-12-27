@@ -6,6 +6,15 @@ export class AiUnavailableError extends Error {
   }
 }
 
+/**
+ * The one deliberate non-"unavailable" outcome below (a 4xx that isn't one
+ * of the specific codes callOpenAI already treats as unavailable) - kept
+ * distinct from AiUnavailableError so the catch-all around the whole
+ * request/response below can tell "we decided this on purpose" apart from
+ * "something just failed" without re-wrapping it.
+ */
+class OpenAiRequestFailedError extends Error {}
+
 interface ChatMessage {
   role: 'system' | 'user';
   content: string;
@@ -32,9 +41,14 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), AI_REQUEST_TIMEOUT_MS);
 
-  let response: Response;
+  // One try/catch around the whole request *and* reading its answer -
+  // the 20s timeout above has to cover both (a response whose headers
+  // arrive but whose body stalls is still "not answering"), and any
+  // failure here other than the one deliberate throw below (a network
+  // error, the abort firing, a response that doesn't even parse as
+  // JSON) means the same thing: the AI just isn't usable right now.
   try {
-    response = await fetch(`${baseUrl}/chat/completions`, {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -46,34 +60,35 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
       }),
       signal: controller.signal,
     });
+
+    if (!response.ok) {
+      const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; type?: string } };
+      const code = body.error?.code;
+      const type = body.error?.type;
+      // BUILD.md point 23: "when OpenAI answers with a 500... every failure
+      // must give [the exact message]" - any 5xx is OpenAI's own side
+      // breaking, same as being unreachable at all. A plain 4xx that isn't
+      // one of the specific codes below is left as a generic error instead
+      // - more likely our own request being malformed than "unavailable",
+      // and worth actually surfacing rather than quietly hiding forever.
+      const unavailable =
+        response.status >= 500 ||
+        [401, 404, 429].includes(response.status) ||
+        ['insufficient_quota', 'model_not_found', 'invalid_api_key', 'credit_balance_exhausted'].includes(code ?? '') ||
+        type === 'insufficient_quota';
+      if (unavailable) throw new AiUnavailableError();
+      throw new OpenAiRequestFailedError('OpenAI API request failed');
+    }
+
+    const data = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
+    return data.choices?.[0]?.message?.content ?? '';
   } catch (err) {
-    if (err instanceof Error && err.name === 'AbortError') throw new AiUnavailableError();
-    throw err;
+    if (err instanceof AiUnavailableError) throw err;
+    if (err instanceof OpenAiRequestFailedError) throw new Error(err.message);
+    throw new AiUnavailableError();
   } finally {
     clearTimeout(timeout);
   }
-
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; type?: string } };
-    const code = body.error?.code;
-    const type = body.error?.type;
-    // BUILD.md point 23: "when OpenAI answers with a 500... every failure
-    // must give [the exact message]" - any 5xx is OpenAI's own side
-    // breaking, same as being unreachable at all. A plain 4xx that isn't
-    // one of the specific codes below is left as a generic error instead
-    // - more likely our own request being malformed than "unavailable",
-    // and worth actually surfacing rather than quietly hiding forever.
-    const unavailable =
-      response.status >= 500 ||
-      [401, 404, 429].includes(response.status) ||
-      ['insufficient_quota', 'model_not_found', 'invalid_api_key', 'credit_balance_exhausted'].includes(code ?? '') ||
-      type === 'insufficient_quota';
-    if (unavailable) throw new AiUnavailableError();
-    throw new Error('OpenAI API request failed');
-  }
-
-  const data = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-  return data.choices?.[0]?.message?.content ?? '';
 }
 
 /**

@@ -149,7 +149,13 @@ test.describe('A3: editing a note sends its color and sharing status, not just t
       await expect(shareCheckbox).toBeChecked();
       await shareCheckbox.uncheck();
       await dialog.getByRole('button', { name: 'Paper color 4' }).click();
-      await dialog.getByRole('button', { name: 'Save' }).click();
+      // Wait for the PATCH itself to resolve, not just the dialog closing -
+      // checking the server before it has actually saved is a race, not a
+      // real failure of the app.
+      await Promise.all([
+        page.waitForResponse((res) => /\/api\/notes\/[^/]+$/.test(res.url()) && res.request().method() === 'PATCH'),
+        dialog.getByRole('button', { name: 'Save' }).click(),
+      ]);
 
       // The dialog closes and re-renders the wall from fresh state (not
       // just a local optimistic flag) - confirm straight from the server

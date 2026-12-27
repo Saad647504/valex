@@ -92,7 +92,7 @@ export default function BoardView({
     // have no projects yet", just a blank page with nothing to press.
     if (state.loadStatus === 'failed') {
       return (
-        <section className="page" id="board" hidden={hidden}>
+        <section className="page" id="p-board" hidden={hidden}>
           <div className="empty-state">
             <p>Couldn&rsquo;t load your board.</p>
             <button className="yb" type="button" onClick={() => store.retryLoad()}>
@@ -104,7 +104,7 @@ export default function BoardView({
     }
     if (state.loadStatus === 'loading') {
       return (
-        <section className="page" id="board" hidden={hidden}>
+        <section className="page" id="p-board" hidden={hidden}>
           {slow && (
             <div className="empty-state">
               <p role="status">Waking up the server. This can take up to a minute.</p>
@@ -114,7 +114,7 @@ export default function BoardView({
       );
     }
     return (
-      <section className="page" id="board" hidden={hidden}>
+      <section className="page" id="p-board" hidden={hidden}>
         <div className="empty-state">
           <h1>Name your first project.</h1>
           <button className="yb" type="button" onClick={() => firstProjectFormRef.current?.open(null, 'Name your first project.')}>

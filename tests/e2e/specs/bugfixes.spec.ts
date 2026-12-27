@@ -1124,3 +1124,18 @@ test.describe('E2/E3: Settings shows the signed-in person, and asks for a passwo
     }
   });
 });
+
+test.describe('E4: pages other than the board never show the board\u2019s own empty/failed message', () => {
+  test('Settings renders immediately for a brand-new account, with no "Name your first project." bleeding through', async ({ browser }) => {
+    const pat9 = await registerAccount('pat9');
+    const ctx = await contextSignedInAs(browser, pat9, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/settings');
+      await expect(page.getByRole('heading', { name: 'Your profile' })).toBeVisible({ timeout: 10000 });
+      await expect(page.getByRole('heading', { name: 'Name your first project.' })).toBeHidden();
+    } finally {
+      await ctx.close();
+    }
+  });
+});

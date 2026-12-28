@@ -1,6 +1,9 @@
 {
-  "name": "frontend",
-  "version": "0.1.0",
+  "name": "valex-frontend",
+  "version": "1.0.0",
+  "description": "Frontend for Valex, a real-time Kanban board with GitHub commit linking",
+  "author": "Saad Bachaoui <sbach081@uottawa.ca>",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "next dev",

@@ -1,7 +1,7 @@
 {
   "name": "valex-backend",
   "version": "1.0.0",
-  "description": "Backend API for Valex - Professional task management system",
+  "description": "Backend API for Valex, a real-time Kanban board with GitHub commit linking",
   "main": "dist/server.js",
   "engines": {
     "node": ">=22.0.0"
@@ -30,7 +30,7 @@
     "express",
     "prisma"
   ],
-  "author": "Your Name <your.email@example.com>",
+  "author": "Saad Bachaoui <sbach081@uottawa.ca>",
   "license": "MIT",
   "dependencies": {
     "@prisma/client": "^6.14.0",

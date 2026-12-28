@@ -281,7 +281,15 @@ test.describe('AI', () => {
     const ctx = await contextSignedInAs(browser, personA, BASE_URL);
     try {
       const page = await ctx.newPage();
-      await page.goto('/app/ai');
+      // AiView resolves the active project's real server id from the same
+      // GET /api/projects the rest of the app chrome loads on mount - on a
+      // slow run that can still be in flight when the click below fires,
+      // and the chat falls through to the no-account demo path instead
+      // (silently, since both paths render a chat log either way).
+      await Promise.all([
+        page.waitForResponse((res) => res.url().endsWith('/api/projects') && res.request().method() === 'GET'),
+        page.goto('/app/ai'),
+      ]);
       await page.getByLabel('Ask the assistant').fill('What should I do first?');
       await page.getByRole('button', { name: 'Ask', exact: true }).click();
       await expect(page.getByText("The AI can't answer right now. Try again.")).toBeVisible({ timeout: 10000 });

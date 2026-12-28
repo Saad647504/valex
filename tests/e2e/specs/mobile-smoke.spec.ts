@@ -180,3 +180,20 @@ test('notes: a new note is saved and shows on the wall', async ({ browser }) => 
     await ctx.close();
   }
 });
+
+test('notes: Cancel closes the note dialog without saving, on a phone with no Escape key', async ({ browser }) => {
+  const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+  try {
+    const page = await ctx.newPage();
+    await page.goto('/app/notes');
+    const title = `Phone cancel ${Date.now()}`;
+    await page.getByRole('button', { name: 'New note' }).click();
+    const dialog = page.locator('dialog#nd');
+    await dialog.getByPlaceholder('Title').fill(title);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#wall').getByText(title)).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});

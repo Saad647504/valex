@@ -203,6 +203,9 @@ function NoteForm({
         <button className="btn" style={{ background: '#33260a', color: '#fff6e0' }}>
           Save
         </button>
+        <button className="ln" type="button" onClick={onClose}>
+          Cancel
+        </button>
         <button className="ln mk2" type="button" hidden={!note} onClick={() => note && onMakeTask(note)}>
           Make it a task
         </button>

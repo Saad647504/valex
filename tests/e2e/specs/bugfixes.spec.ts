@@ -809,6 +809,28 @@ test.describe('C: live updates', () => {
     }
   });
 
+  test('a note dialog\'s Cancel button closes it without saving', async ({ browser }) => {
+    // The note dialog has no close button of its own but Save, "Make it
+    // a task" and Delete - Escape is a real browser's own way out, but
+    // not one a phone offers, and not one WebKit honors reliably under
+    // automation (see the fix this test guards). Cancel is the one way
+    // out that doesn't depend on either.
+    const ctx = await contextSignedInAs(browser, anna, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      await page.goto('/app/notes');
+      const title = `Cancel check ${Date.now()}`;
+      await page.getByRole('button', { name: 'New note' }).click();
+      const dialog = page.locator('dialog#nd');
+      await dialog.getByPlaceholder('Title').fill(title);
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.locator('#wall').getByText(title)).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+
   test('C17: a wifi blip the socket itself survives still ends with "Connected", not stuck on "Reconnecting…"', async ({ browser }) => {
     const ctx = await contextSignedInAs(browser, anna, BASE_URL);
     try {

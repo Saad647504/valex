@@ -17,6 +17,7 @@ import TeamView from './views/teamview';
 import SettingsView from './views/settingsview';
 import NotFoundView from './views/notfoundview';
 import InviteView from './views/inviteview';
+import GithubCallbackView from './views/githubcallbackview';
 
 /**
  * Every app page is always mounted, hidden with the plain [hidden] attribute,
@@ -64,6 +65,10 @@ function AppBody() {
         <LoginDialog ref={loginRef} />
       </>
     );
+  }
+
+  if (route.view === 'github-callback') {
+    return <GithubCallbackView />;
   }
 
   return (

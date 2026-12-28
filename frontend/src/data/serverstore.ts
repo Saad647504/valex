@@ -2329,18 +2329,9 @@ class ServerStore {
     this.update((d) => this.applyGithubStatus(d.projects[projectIndex], status));
   }
 
-  private githubRedirectUri(projectKey: string): string {
-    return `${window.location.origin}/app/board/${encodeURIComponent(projectKey)}`;
-  }
-
   async startGithubConnect(projectKey: string): Promise<{ authorizeUrl: string }> {
     const serverId = await this.awaitProjectServerId(projectKey);
-    return githubAPI.connectStart(serverId, this.githubRedirectUri(projectKey));
-  }
-
-  async finishGithubConnectCallback(projectKey: string, code: string, state: string) {
-    const serverId = await this.awaitProjectServerId(projectKey);
-    return githubAPI.connectCallback(serverId, code, state, this.githubRedirectUri(projectKey));
+    return githubAPI.connectStart(serverId);
   }
 
   async pickGithubRepo(projectKey: string, pickToken: string, repositoryId: number): Promise<void> {

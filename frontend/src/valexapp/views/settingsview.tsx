@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore, type Profile, type Settings } from '@/data';
 import { useAuth } from '@/data/auth';
 import { getServerStore } from '@/data/serverstore';
+import { peekPendingGithubCallback, takePendingGithubCallback } from '@/data/githubCallbackBus';
 import { setAuthToken, userAPI, githubAPI } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
@@ -267,8 +268,7 @@ function GithubLinkSection({
     setBusy(true);
     setError('');
     try {
-      const redirectUri = `${window.location.origin}/app/settings`;
-      const { authorizeUrl } = await githubAPI.linkAccountStart(redirectUri);
+      const { authorizeUrl } = await githubAPI.linkAccountStart();
       window.location.href = authorizeUrl;
     } catch (err) {
       setError(errorMessage(err));
@@ -482,39 +482,41 @@ export default function SettingsView({ hidden }: { hidden?: boolean }) {
   const [tab, setTab] = useState<Tab>('Profile');
   const confirmRef = useRef<ConfirmDialogHandle>(null);
   const { status } = useAuth();
-  const { navigate } = useAppRouter();
   const [githubLink, setGithubLink] = useState<{ linked: boolean; githubLogin?: string } | null>(null);
 
   useEffect(() => {
     if (!hidden) document.title = 'Settings – Valex';
   }, [hidden]);
 
+  // GitHub's one fixed callback page (/app/github) already resolved the
+  // code/state server-side and navigated here - this picks up its result
+  // from the handoff bus, if it's actually meant for the account link
+  // rather than a project connect (BUILD.md Phase 4 review point 1).
+  // `peek` first, since BoardView's own effect is reading the same bus
+  // and a result meant for it has to be left alone here. A freshly
+  // linked result is applied directly instead of falling through to the
+  // GET below, which raced it: both fire from the same [status] effect
+  // on the same mount, and a GET sent moments before the OAuth round
+  // trip finished could resolve after this one and clobber it with the
+  // stale "not linked yet" status.
   useEffect(() => {
     if (status !== 'authenticated') return;
+    const pending = peekPendingGithubCallback();
+    if (pending?.kind === 'account') {
+      takePendingGithubCallback();
+      setTab('Account');
+      if (pending.result.status === 'linked') {
+        setGithubLink({ linked: true, githubLogin: pending.result.githubLogin });
+        say(`Linked to @${pending.result.githubLogin}`);
+        return;
+      }
+      say(pending.result.message);
+    } else if (pending?.kind === 'cancelled' && pending.projectKey === null) {
+      takePendingGithubCallback();
+      setTab('Account');
+      say('You cancelled linking your GitHub account.');
+    }
     githubAPI.getAccountLink().then(setGithubLink).catch(() => {});
-  }, [status]);
-
-  // GitHub sends the browser straight back here with ?code=&state= after
-  // "Link your GitHub account" (BUILD.md Phase 4 point 4) - this page is
-  // the registered redirect_uri for that flow, so this is the only place
-  // that exchange happens, and it happens exactly once per code.
-  useEffect(() => {
-    if (status !== 'authenticated') return;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    const state = params.get('state');
-    if (!code || !state) return;
-    navigate('/app/settings', { replace: true });
-    setTab('Account');
-    const redirectUri = `${window.location.origin}/app/settings`;
-    githubAPI
-      .linkAccountCallback(code, state, redirectUri)
-      .then((result) => {
-        setGithubLink({ linked: true, githubLogin: result.githubLogin });
-        say(`Linked to @${result.githubLogin}`);
-      })
-      .catch((err) => say(errorMessage(err)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status]);
 
   return (

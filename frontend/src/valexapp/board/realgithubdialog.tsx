@@ -12,10 +12,10 @@ export interface RealGithubDialogHandle {
   openWithConnectResult(result: ConnectResult): void;
 }
 
-type ConnectOption = { installationId: number; repositoryId: number; repositoryFullName: string };
+type ConnectOption = { installationId: number; repositoryId: number; repositoryFullName: string; installSettingsUrl: string };
 export type ConnectResult =
   | { status: 'needs-install'; installUrl: string }
-  | { status: 'no-repositories' }
+  | { status: 'no-repositories'; installSettingsUrl?: string }
   | { status: 'pick'; pickToken: string; options: ConnectOption[] }
   | { status: 'error'; message: string };
 
@@ -42,6 +42,7 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
     const [options, setOptions] = useState<ConnectOption[]>([]);
     const [pickToken, setPickToken] = useState('');
     const [installUrl, setInstallUrl] = useState('');
+    const [grantAccessUrl, setGrantAccessUrl] = useState('');
     const [errorMessage, setErrorMessage] = useState('');
     const [busy, setBusy] = useState(false);
 
@@ -56,6 +57,7 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
           setInstallUrl(result.installUrl);
           setStep('needs-install');
         } else if (result.status === 'no-repositories') {
+          setGrantAccessUrl(result.installSettingsUrl ?? '');
           setStep('no-repos');
         } else if (result.status === 'pick') {
           setOptions(result.options);
@@ -139,7 +141,7 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
                 <GitIcon />
                 Install on GitHub
               </a>
-              <button className="lk" type="button" disabled={busy} onClick={() => void startConnect()}>
+              <button className="lk k2" type="button" disabled={busy} onClick={() => void startConnect()}>
                 I installed it - continue
               </button>
               <button className="lk k2" type="button" onClick={close}>
@@ -152,8 +154,15 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
           <form className="ghf" onSubmit={(e) => e.preventDefault()}>
             <h2>No repositories available</h2>
             <p>The app is installed, but it isn&rsquo;t granted access to any repository yet. Open the installation&rsquo;s settings on GitHub and give it access to at least one, then try again.</p>
+            {grantAccessUrl && (
+              <p className="what">
+                <a href={grantAccessUrl} target="_blank" rel="noreferrer">
+                  Don&rsquo;t see it? Give the app access on GitHub
+                </a>
+              </p>
+            )}
             <div className="f">
-              <button className="lk" type="button" disabled={busy} onClick={() => void startConnect()}>
+              <button className="lk k2" type="button" disabled={busy} onClick={() => void startConnect()}>
                 Try again
               </button>
               <button className="lk k2" type="button" onClick={close}>
@@ -174,6 +183,13 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
                 </button>
               ))}
             </div>
+            {options[0] && (
+              <p className="what">
+                <a href={options[0].installSettingsUrl} target="_blank" rel="noreferrer">
+                  Don&rsquo;t see it? Give the app access on GitHub
+                </a>
+              </p>
+            )}
             <div className="f">
               <button className="lk k2" type="button" onClick={close}>
                 Cancel
@@ -228,7 +244,7 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
             <h2>GitHub</h2>
             <p>{errorMessage || 'Something went wrong talking to GitHub.'}</p>
             <div className="f">
-              <button className="lk" type="button" onClick={() => setStep(project.repo ? 'connected' : 'intro')}>
+              <button className="lk k2" type="button" onClick={() => setStep(project.repo ? 'connected' : 'intro')}>
                 Back
               </button>
               <button className="lk k2" type="button" onClick={close}>

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useDemoState, useDemoStore } from '@/data';
 import { hasRealSession } from '@/data/auth';
-import { getServerStore } from '@/data/serverstore';
+import { peekPendingGithubCallback, takePendingGithubCallback } from '@/data/githubCallbackBus';
 import { SLOW_REQUEST_EVENT, type SlowRequestDetail } from '@/lib/api';
 import { useAppRouter } from '../router/useapprouter';
 import Card from '../board/card';
@@ -59,27 +59,24 @@ export default function BoardView({
   const realGithubRef = useRef<RealGithubDialogHandle>(null);
   const realSession = hasRealSession();
 
-  // GitHub sends the browser straight back here with ?code=&state= once
-  // someone authorizes the connect flow - this page is the registered
-  // redirect_uri (BUILD.md Phase 4 point 4), so this is the only place
-  // that exchange happens, and it happens exactly once per code.
+  // GitHub's one fixed callback page (/app/github) already resolved the
+  // code/state server-side and navigated here - this just picks up its
+  // result from the handoff bus, if it's actually meant for this
+  // project (BUILD.md Phase 4 review point 1). `peek`, not `take`,
+  // first: SettingsView's own effect is reading the same bus, and
+  // whichever of the two the result doesn't match has to leave it alone
+  // for the other rather than consuming it blind.
   useEffect(() => {
     if (!realSession || !project) return;
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    const state = params.get('state');
-    if (!code || !state) return;
-    const projectKey = project.key;
-    navigate(`/app/board/${projectKey}`, { replace: true });
-    void getServerStore()
-      .finishGithubConnectCallback(projectKey, code, state)
-      .then((result) => realGithubRef.current?.openWithConnectResult(result))
-      .catch((err) => realGithubRef.current?.openWithConnectResult({ status: 'error', message: (err as Error)?.message || 'That GitHub sign-in could not be confirmed.' }));
-    // Depends on `project` (not just []), because the very first render can
-    // still be loading it - but navigate() above strips code/state from the
-    // URL immediately, so every render after the real one sees nothing to
-    // exchange and returns early, instead of resubmitting a one-time code.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    const pending = peekPendingGithubCallback();
+    if (!pending) return;
+    if (pending.kind === 'project' && pending.projectKey === project.key) {
+      takePendingGithubCallback();
+      realGithubRef.current?.openWithConnectResult(pending.result);
+    } else if (pending.kind === 'cancelled' && pending.projectKey === project.key) {
+      takePendingGithubCallback();
+      realGithubRef.current?.openWithConnectResult({ status: 'error', message: 'You cancelled connecting GitHub.' });
+    }
   }, [project, realSession]);
 
   const openTaskId = taskId != null ? Number(taskId) : null;

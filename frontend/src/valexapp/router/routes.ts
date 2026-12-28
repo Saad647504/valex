@@ -9,6 +9,7 @@ export type ViewId =
   | 'team'
   | 'settings'
   | 'invite'
+  | 'github-callback'
   | 'not-found';
 
 export interface ResolvedRoute {
@@ -68,6 +69,14 @@ export function resolveRoute(pathname: string, search: string): ResolvedRoute | 
   const inviteMatch = clean.match(/^\/invite\/([^/]+)$/);
   if (inviteMatch) {
     return { view: 'invite', inviteToken: decodeURIComponent(inviteMatch[1]), path: withSearch(clean, search) };
+  }
+
+  // The one fixed GitHub OAuth callback address (BUILD.md Phase 4
+  // review point 1) - every flow (connect a project, link an account)
+  // lands here, with no query of its own beyond what GitHub itself
+  // appended (?code=&state=, or ?error=&state=).
+  if (clean === '/app/github') {
+    return { view: 'github-callback', path: withSearch(clean, search) };
   }
 
   if (clean === '/app/notes') {

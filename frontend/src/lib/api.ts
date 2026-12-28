@@ -466,34 +466,41 @@ export const notesAPI = {
 };
 
 // GitHub APIs
+export type GithubConnectOutcome =
+  | { status: 'needs-install'; installUrl: string }
+  | { status: 'no-repositories'; installSettingsUrl?: string }
+  | { status: 'pick'; pickToken: string; options: Array<{ installationId: number; repositoryId: number; repositoryFullName: string; installSettingsUrl: string }> }
+  | { status: 'error'; message: string };
+
+export type GithubCallbackResult =
+  | { kind: 'account'; result: { status: 'linked'; githubLogin: string } | { status: 'error'; message: string } }
+  | { kind: 'project'; projectKey: string; result: GithubConnectOutcome }
+  | { kind: 'cancelled'; projectKey: string | null };
+
 export const githubAPI = {
+  // Pre-existing, unrelated to Phase 4's own GithubConnection status -
+  // still used by the older GithubBadge dashboard widget, left as-is.
   getStatus: () => apiRequest('/api/github/status'),
 
   getConfig: (): Promise<{ enabled: boolean }> => apiRequest('/api/github/config'),
 
   getAccountLink: (): Promise<{ linked: boolean; githubLogin?: string }> => apiRequest('/api/github/account/link'),
 
-  linkAccountStart: (redirectUri: string): Promise<{ authorizeUrl: string }> =>
-    apiRequest('/api/github/account/link/start', { method: 'POST', body: JSON.stringify({ redirectUri }) }),
-
-  linkAccountCallback: (code: string, state: string, redirectUri: string): Promise<{ githubLogin: string }> =>
-    apiRequest('/api/github/account/link/callback', { method: 'POST', body: JSON.stringify({ code, state, redirectUri }) }),
+  // No redirectUri here, or in connectStart below - the server builds
+  // the one fixed callback address itself (BUILD.md Phase 4 review
+  // point 1), it never takes one from the browser.
+  linkAccountStart: (): Promise<{ authorizeUrl: string }> => apiRequest('/api/github/account/link/start', { method: 'POST', body: JSON.stringify({}) }),
 
   unlinkAccount: () => apiRequest('/api/github/account/link', { method: 'DELETE' }),
 
-  connectStart: (projectId: string, redirectUri: string): Promise<{ authorizeUrl: string }> =>
-    apiRequest(`/api/github/projects/${projectId}/connect/start`, { method: 'POST', body: JSON.stringify({ redirectUri }) }),
+  connectStart: (projectId: string): Promise<{ authorizeUrl: string }> =>
+    apiRequest(`/api/github/projects/${projectId}/connect/start`, { method: 'POST', body: JSON.stringify({}) }),
 
-  connectCallback: (
-    projectId: string,
-    code: string,
-    state: string,
-    redirectUri: string
-  ): Promise<
-    | { status: 'needs-install'; installUrl: string }
-    | { status: 'no-repositories' }
-    | { status: 'pick'; pickToken: string; options: Array<{ installationId: number; repositoryId: number; repositoryFullName: string }> }
-  > => apiRequest(`/api/github/projects/${projectId}/connect/callback`, { method: 'POST', body: JSON.stringify({ code, state, redirectUri }) }),
+  // The one shared landing spot for both flows - which of the two a
+  // given `code`/`state` (or `error`) belongs to is decided server-side
+  // from the state itself, never from the URL this was reached at.
+  callback: (params: { code: string; state: string } | { error: string; state?: string }): Promise<GithubCallbackResult> =>
+    apiRequest('/api/github/callback', { method: 'POST', body: JSON.stringify(params) }),
 
   connectFinish: (projectId: string, pickToken: string, repositoryId: number) =>
     apiRequest(`/api/github/projects/${projectId}/connect/finish`, { method: 'POST', body: JSON.stringify({ pickToken, repositoryId }) }),

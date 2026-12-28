@@ -5,6 +5,8 @@ import type { ReactNode } from 'react';
 import { useDemoState, useDemoStore, type Project, type Task } from '@/data';
 import { useAuth } from '@/data/auth';
 import { aiAPI } from '@/lib/api';
+import { dueOffsetDays } from '../board/dateformat';
+import Waiting, { Cup } from '../chrome/waiting';
 import NoProjectState from './noprojectstate';
 
 const TRIES = ['What should I do first?', 'Check the team workload', 'Give me task ideas', 'Improve this project'];
@@ -14,11 +16,9 @@ const AI_UNAVAILABLE = "The AI can't answer right now. Try again.";
 function plural(n: number, w: string): string {
   return `${n} ${w}${n === 1 ? '' : 's'}`;
 }
+// Counts calendar days here, not UTC, so a task due today is never "past the due date".
 function isPast(due: string | null): boolean {
-  if (!due) return false;
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  return new Date(due) < today;
+  return !!due && dueOffsetDays(due) < 0;
 }
 function load(project: Project): [string, Task[]][] {
   return project.who.map((w) => [w, project.tasks.filter((k) => k.w === w && k.c < 2)]);
@@ -63,20 +63,35 @@ function IdeasList({ ideas, project, onAdd }: { ideas: string[]; project: Projec
   );
 }
 
+/** Plain text in, readable lines out. "- " and "1. " lines become list rows, and the words come in one after the other. */
+function Answer({ text }: { text: string }) {
+  let n = 0;
+  const words = (line: string) =>
+    line.split(/(\s+)/).map((w, i) => (w.trim() ? <span key={i} style={{ animationDelay: `${Math.min(n++ * 22, 1500)}ms` }}>{w}</span> : w));
+  return (
+    <div className="cq-text">
+      {text.split('\n').map((line, i) => {
+        const item = /^\s*(-|\u2022|\d+[.)])\s+(.*)$/.exec(line);
+        if (item) return <p key={i} className="cq-li"><i>{/\d/.test(item[1]) ? item[1] : ''}</i><b>{words(item[2])}</b></p>;
+        return line.trim() ? <p key={i}>{words(line)}</p> : null;
+      })}
+    </div>
+  );
+}
+
 export default function AiView({ hidden }: { hidden?: boolean }) {
   const state = useDemoState();
   const store = useDemoStore();
   const { status } = useAuth();
   const project = state.projects[state.activeProjectIndex];
   const [tab, setTab] = useState<'Chat' | 'Insights' | 'Suggestions'>('Chat');
-  const [log, setLog] = useState<{ q: string; a: ReactNode }[]>([]);
+  const [log, setLog] = useState<{ q: string; a: string | null }[]>([]);
   const [input, setInput] = useState('');
   const [asking, setAsking] = useState(false);
   const [suggestions, setSuggestions] = useState<string[] | null>(null);
   const [suggestError, setSuggestError] = useState('');
   const [suggesting, setSuggesting] = useState(false);
   const talkRef = useRef<HTMLDivElement>(null);
-  const justAsked = useRef(false);
 
   function addTask(title: string) {
     store.createTask(state.activeProjectIndex, 0, title);
@@ -98,7 +113,8 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
   async function ask(q: string) {
     setTab('Chat');
     setAsking(true);
-    justAsked.current = true;
+    setLog((prev) => [...prev, { q, a: null }]);
+    const answer = (a: string) => setLog((prev) => [...prev.slice(0, -1), { q, a }]);
     try {
       if (status === 'authenticated') {
         // A signed-in person is never sent through the no-account demo
@@ -109,7 +125,7 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
         // itself (ai.routes.ts) - this just shows what it said. The
         // board updates live the same way any other task creation does.
         const { message } = await aiAPI.chatInProject(q, projectId);
-        setLog((prev) => [...prev, { q, a: message }]);
+        answer(message);
       } else {
         // The demo has no server-side project to write to at all - this
         // is the only path left where the client itself still has to
@@ -125,10 +141,10 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
           const created = store.createTask(state.activeProjectIndex, 0, parsed.title);
           a = [parsed.reply, created ? `Added "${created.t}" to the board.` : `Couldn't add "${parsed.title}".`].filter(Boolean).join(' ');
         }
-        setLog((prev) => [...prev, { q, a }]);
+        answer(a);
       }
     } catch (err) {
-      setLog((prev) => [...prev, { q, a: errorMessage(err) }]);
+      answer(errorMessage(err));
     } finally {
       setAsking(false);
     }
@@ -157,12 +173,9 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
   }
 
   useEffect(() => {
-    if (!justAsked.current) return;
-    justAsked.current = false;
     const t = talkRef.current;
-    const qs = t?.querySelectorAll('q');
-    const lastQ = qs?.[qs.length - 1] as HTMLElement | undefined;
-    if (t && lastQ) t.scrollTo({ top: lastQ.offsetTop - t.offsetTop - 6, behavior: 'smooth' });
+    const last = t?.querySelector<HTMLElement>('.cq:last-child');
+    if (t && last) t.scrollTo({ top: last.offsetTop - t.offsetTop - 8, behavior: 'smooth' });
   }, [log]);
 
   // Every app page mounts unconditionally (see shell.tsx) - a brand new
@@ -182,13 +195,14 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
     const d = project.tasks.filter((k) => k.c === 2).length;
     const l = [...load(project)].sort((a, b) => b[1].length - a[1].length)[0];
     const late = project.tasks.filter((k) => k.c < 2 && isPast(k.due)).length;
+    const open = project.tasks.filter((k) => k.c < 2).length;
     return (
       <>
         <q>
           {d} of {plural(project.tasks.length, 'task')} {project.tasks.length === 1 ? 'is' : 'are'} done.
         </q>
         <div className="ans">
-          {!l[1].length ? 'Nothing is open right now.' : `${l[0] === 'DU' ? 'You have' : `${state.people[l[0]]?.name} has`} the most open work, with ${plural(l[1].length, 'task')}.`}{' '}
+          {!open ? 'Nothing is open right now.' : !l?.[1].length ? `${plural(open, 'open task')}, and nobody is on ${open === 1 ? 'it' : 'them'} yet.` : `${l[0] === 'DU' ? 'You have' : `${state.people[l[0]]?.name} has`} the most open work, with ${plural(l[1].length, 'task')}.`}{' '}
           {late ? `${plural(late, 'task')} past the due date.` : 'Nothing is late.'}
         </div>
       </>
@@ -197,7 +211,7 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
 
   const view: Record<'Chat' | 'Insights' | 'Suggestions', ReactNode> = {
     Chat:
-      log.length === 0 && !asking ? (
+      log.length === 0 ? (
         <>
           <q>What are you working on today?</q>
           <div className="ans">Ask about your tasks, your team or what to do next.</div>
@@ -205,16 +219,18 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
       ) : (
         <>
           {log.map((entry, i) => (
-            <div key={i}>
-              <q>{entry.q}</q>
-              <div className="ans">{entry.a}</div>
+            <div className="cq" key={i}>
+              <p className="cq-me">{entry.q}</p>
+              {entry.a === null ? (
+                <Waiting>Looking at your board</Waiting>
+              ) : (
+                <div className="cq-ai">
+                  <Cup />
+                  <Answer text={entry.a} />
+                </div>
+              )}
             </div>
           ))}
-          {asking && (
-            <div>
-              <div className="ans">Thinking…</div>
-            </div>
-          )}
         </>
       ),
     Insights: insights,

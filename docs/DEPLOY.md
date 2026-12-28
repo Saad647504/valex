@@ -15,7 +15,7 @@ Do these in order - each step needs something from the one before it.
 1. Create a free account at neon.tech, create a new project (any region/name).
 2. On the project dashboard, find the **connection string**. Neon shows two variants - make sure you copy the **direct connection** one, *not* the "pooled"/"pgbouncer" one. The direct one's hostname does **not** have `-pooler` in it. We don't need connection pooling: the backend is one long-running process holding a single Prisma client, not a pool of serverless functions.
 3. It looks like: `postgresql://<user>:<password>@<host>.neon.tech/<dbname>?sslmode=require`
-4. **Don't paste this into chat with me.** Put it in `backend/.env` locally as `DATABASE_URL="<the connection string>"`, tell me it's there, and I'll run `npx prisma migrate deploy` against it from here to create all the tables. I won't need to see the actual value.
+4. Put it in `backend/.env` locally as `DATABASE_URL="<the connection string>"`, then run `npx prisma migrate deploy` from `backend/` against it to create all the tables.
 5. Keep this connection string somewhere safe (a password manager) - you'll paste it into Render's dashboard in step 2.
 
 ## 2. Render (backend)

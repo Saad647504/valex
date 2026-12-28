@@ -20,7 +20,7 @@ Valex is a Kanban board for small teams: columns, cards, comments, checklists, a
 
 Every task has two identifiers: a long random id (used internally, never shown) and a short per-project number like `PROJ-42` (the one people actually see and reference in commits).
 
-The random id needs no coordination at all between two people creating a task at the same instant - it's generated independently for each row, and two of them colliding is practically impossible. The short number is the hard part: it has to be sequential and gap-free *per project*, so handing it out with "read the current highest number, then save highest + 1" has an obvious race - two concurrent requests can both read the same highest number and both save the same next one. Valex hands it out instead with one atomic SQL statement (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`) that the database itself serializes, so two people creating a task in the same project at the same moment can never receive the same number.
+The random id needs no coordination at all between two people creating a task at the same instant - it's generated independently for each row, and two of them colliding is practically impossible. The short number is the hard part: it has to go out in order, and never be used twice, *per project*, so handing it out with "read the current highest number, then save highest + 1" has an obvious race - two concurrent requests can both read the same highest number and both save the same next one. Valex hands it out instead with one atomic SQL statement (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`) that the database itself serializes, so two people creating a task in the same project at the same moment can never receive the same number.
 
 ## Running it locally
 

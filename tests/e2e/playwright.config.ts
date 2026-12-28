@@ -21,8 +21,25 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'desktop',
+      name: 'chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+      testIgnore: /mobile-smoke\.spec\.ts/,
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 } },
+      testIgnore: /mobile-smoke\.spec\.ts/,
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } },
+      testIgnore: /mobile-smoke\.spec\.ts/,
+    },
+    // Only the main flows, at phone size - every other spec stays desktop-only.
+    {
+      name: 'phone',
+      use: { ...devices['Pixel 5'] },
+      testMatch: /mobile-smoke\.spec\.ts/,
     },
   ],
 });

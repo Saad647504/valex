@@ -40,8 +40,10 @@ export default function FocusView({ hidden }: { hidden?: boolean }) {
   const list = task && !(focusProject === project && mine.some((m) => m.id === task.id)) ? [task, ...mine] : mine;
   const soFar = task ? (task.ft || 0) + state.focus.seconds / 60 : 0;
   const estimateMinutes = task ? mins(task.e) : 1;
-  const minutes = Math.floor(state.focus.seconds / 60);
-  const seconds = state.focus.seconds % 60;
+  // No task, no time: a session whose task is gone must not keep counting on screen.
+  const spent = task ? state.focus.seconds : 0;
+  const minutes = Math.floor(spent / 60);
+  const seconds = spent % 60;
 
   function keepProgress(): number {
     if (!task || state.focus.seconds < 30) return 0;
@@ -81,9 +83,9 @@ export default function FocusView({ hidden }: { hidden?: boolean }) {
         </div>
         <div className="f">
           <button className="btn" disabled={!task} onClick={() => store.toggleFocusRunning()}>
-            {state.focus.running ? 'Pause' : state.focus.seconds ? 'Resume' : 'Start'}
+            {task && state.focus.running ? 'Pause' : spent ? 'Resume' : 'Start'}
           </button>
-          <button className="ln" hidden={!state.focus.seconds && !state.focus.running} onClick={finish}>
+          <button className="ln" hidden={!task || (!state.focus.seconds && !state.focus.running)} onClick={finish}>
             Finish
           </button>
         </div>

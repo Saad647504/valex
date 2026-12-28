@@ -31,7 +31,9 @@ export default function AppChrome({
   const project = state.projects[state.activeProjectIndex];
   const unread = state.notifications.filter((n) => n.unread).length;
   const taskOpen = view === 'board' && !!route.taskId;
-  const quiet = view === 'focus' && state.focus.running;
+  // The menu steps back during a session, but never when the session's task is gone: that would leave no way out.
+  const focusTaskExists = state.projects.some((p) => p.key === state.focus.projectKey && p.tasks.some((t) => t.id === state.focus.taskId));
+  const quiet = view === 'focus' && state.focus.running && focusTaskExists;
   const wrapRef = useRef<HTMLDivElement>(null);
   const initialViewRef = useRef<ViewId>(route.view);
   const searchRef = useRef<SearchDialogHandle>(null);

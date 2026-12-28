@@ -53,7 +53,7 @@ const SearchDialog = forwardRef<SearchDialogHandle>(function SearchDialog(_props
       setQuery('');
       setSelected(0);
       dialogRef.current?.showModal();
-      requestAnimationFrame(() => inputRef.current?.select());
+      inputRef.current?.focus();
     },
   }));
 

@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useDemoState, useDemoStore, NOTE_COLORS, type Note } from '@/data';
 import { useAppRouter } from '../router/useapprouter';
+import Waiting from '../chrome/waiting';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
 import { say } from '../board/toast';
 
@@ -79,7 +80,8 @@ export default function NotesView({ hidden, noteId }: { hidden?: boolean; noteId
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
-          <button className="btn" onClick={() => setEditing(null)}>
+          {/* Not while loading: the finished load replaces the list, and a note made before it would vanish from the wall. */}
+          <button className="btn" disabled={state.loadStatus === 'loading'} onClick={() => setEditing(null)}>
             New note
           </button>
         </div>
@@ -92,7 +94,9 @@ export default function NotesView({ hidden, noteId }: { hidden?: boolean; noteId
               Try again
             </button>
           </div>
-        ) : state.loadStatus === 'loading' ? null : list.length ? (
+        ) : state.loadStatus === 'loading' ? (
+          <Waiting>Getting your notes</Waiting>
+        ) : list.length ? (
           list.map((n) => (
             <button
               key={n.id}

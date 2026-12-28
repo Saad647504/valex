@@ -145,13 +145,37 @@ export default function BoardView({
       );
     }
     if (state.loadStatus === 'loading') {
+      // The same three pads as the real board, so nothing jumps when the tasks arrive.
       return (
-        <section className="page" id="p-board" hidden={hidden}>
-          {slow && (
-            <div className="empty-state">
-              <p role="status">Waking up the server. This can take up to a minute.</p>
+        <section className={`page${state.activityRailOpen ? '' : ' norail'}`} id="p-board" hidden={hidden} aria-busy="true">
+          <header>
+            <div>
+              <h1 id="pn" role="status">
+                {slow ? 'Waking up the server' : 'Opening your board'}
+              </h1>
             </div>
-          )}
+            <p className="slow">{slow && 'This can take up to a minute.'}</p>
+          </header>
+          <div id="bd" aria-hidden="true">
+            <div id="board">
+              {COLUMN_NAMES.map((name, column) => (
+                <section className={`sheet${column === 2 ? ' done' : ''}`} key={name}>
+                  <h2>
+                    <em>{name}</em>
+                  </h2>
+                  <div className="list">
+                    {[0, 1, 2].slice(column === 1 ? 1 : 0).map((n) => (
+                      <div className="card ghost" key={n}>
+                        <i />
+                        <i />
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+            {state.activityRailOpen && <aside id="rail" />}
+          </div>
         </section>
       );
     }

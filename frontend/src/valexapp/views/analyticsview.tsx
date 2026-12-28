@@ -64,6 +64,7 @@ export default function AnalyticsView({ hidden }: { hidden?: boolean }) {
   const longest = (() => {
     const a = state.focusHistory.slice(14 - range);
     const m = Math.max(...a);
+    if (!m) return 'No focus time yet. Start the timer on a task and your days show up here.';
     const i = a.lastIndexOf(m);
     const x = new Date();
     x.setDate(x.getDate() - range + 1 + i);

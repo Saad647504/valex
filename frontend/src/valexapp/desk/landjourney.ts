@@ -367,7 +367,7 @@ export function createLandJourney(root: HTMLElement, handlers: LandJourneyHandle
       card: off(card, S1),
       stk: off(stk, flat ? S2 : PIN),
       pad: { x: pr.left + pr.width / 2, y: pr.top - hr.top + b + pr.height / 2, w: pr.width * 0.78, h: pr.height * 0.78 },
-      vr: vr ? off(vr, S3) : null,
+      vr: vr && vr.offsetHeight ? off(vr, S3) : null,
     };
     if (geo.vr) {
       Object.assign(mini3.style, {
@@ -485,6 +485,8 @@ export function createLandJourney(root: HTMLElement, handlers: LandJourneyHandle
       }
       if (p2 !== last[2] || (p2 > 0 && p2 < 1)) {
         D2.style.opacity = String(clamp(p2 * 0.75) * 0.75);
+        // The note itself leaves the page. Without this, one copy stayed behind while another flew off.
+        stk.style.visibility = p2 > 0 && G.vr ? 'hidden' : '';
         if (p2 > 0 && p2 < 1 && G.vr) {
           fly(mini3, at(G.stk, y2), at(G.vr, y3), p2, -9.1, 16, G.p ? 10 : 40);
           mini3.style.opacity = String(Math.min(clamp(p2 * 30), 1 - clamp((p2 - 0.9) / 0.1)));
@@ -534,6 +536,9 @@ export function createLandJourney(root: HTMLElement, handlers: LandJourneyHandle
     });
   };
   listen(home, 'scroll', trip, { passive: true });
+  // A lazy picture has no height until it arrives, and a flight measured before that has nowhere to land.
+  root.addEventListener('load', again, true);
+  cleanups.push(() => root.removeEventListener('load', again, true));
   const ros = [home, S1, S2].map((e) => {
     const ro = new ResizeObserver(again);
     ro.observe(e);

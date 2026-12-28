@@ -1,5 +1,6 @@
 'use client';
 
+import { flushSync } from 'react-dom';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useAuth } from '@/data/auth';
 import { getDemoStore } from '@/data/store';
@@ -57,12 +58,17 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
 
   useImperativeHandle(ref, () => ({
     open(up, reason) {
-      setSignup(up);
-      setError('');
-      setBusy(false);
-      setDemoToMigrate(null);
-      setSessionReason(reason || '');
+      // Draw the right card (log in or sign up) before it opens, so its first field is there to focus.
+      flushSync(() => {
+        setSignup(up);
+        setError('');
+        setBusy(false);
+        setDemoToMigrate(null);
+        setSessionReason(reason || '');
+      });
       dialogRef.current?.showModal();
+      // Start in the first field, not on the close button. Not on phones, where it would pop the keyboard open.
+      if (!window.matchMedia('(pointer: coarse)').matches) dialogRef.current?.querySelector('input')?.focus();
     },
   }));
 
@@ -204,7 +210,7 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
           {busy ? (signup ? 'Creating account…' : 'Logging in…') : signup ? 'Create account' : 'Log in'}
         </button>
         <p className="or">
-          Just looking? <button type="button" className="lk k2 dm" onClick={goToApp}>Try the demo</button>
+          Just looking? <button type="button" className="lk k2" onClick={goToApp}>Try the demo</button>
         </p>
         <p className="or">
           {signup ? 'Already have an account?' : 'New here?'}{' '}

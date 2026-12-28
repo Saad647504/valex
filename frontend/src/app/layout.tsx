@@ -10,6 +10,7 @@ export const metadata: Metadata = {
   description: 'Drag-and-drop task boards that sync instantly across your team, with a focus timer and quick notes built in.',
   icons: {
     icon: ['/favicon.svg', '/favicon.ico'],
+    apple: '/apple-icon.png',
   },
   openGraph: {
     title: 'Valex – Real-time project boards for small teams',

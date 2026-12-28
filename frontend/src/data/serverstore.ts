@@ -310,7 +310,7 @@ const EMPTY_STATE: DemoState = {
   focus: { projectKey: null, taskId: null, seconds: 0, running: false },
   focusHistory: new Array(14).fill(0),
   finishedHistory: new Array(14).fill(0),
-  settings: { deskTheme: 'A', reducedMotion: false },
+  settings: { deskTheme: 'B', reducedMotion: false },
   boardFilter: 'all',
   activityRailOpen: true,
   signedIn: true,
@@ -566,7 +566,7 @@ class ServerStore {
         focus,
         focusHistory,
         finishedHistory,
-        settings: { deskTheme: (me.chosenDesk as 'A' | 'B' | 'C') || 'A', reducedMotion: !!me.reducedMotion },
+        settings: { deskTheme: (me.chosenDesk as 'A' | 'B' | 'C') || 'B', reducedMotion: !!me.reducedMotion },
         boardFilter: 'all',
         activityRailOpen: true,
         signedIn: true,
@@ -851,13 +851,16 @@ class ServerStore {
   }
 
   private columnIdFor(serverProjectId: string, column: Column): string | undefined {
-    return this.columnIdsByProjectId.get(serverProjectId)?.[column];
+    const ids = this.columnIdsByProjectId.get(serverProjectId) ?? [];
+    return column === 2 ? ids[ids.length - 1] : ids[column];
   }
 
   private columnIndexFor(serverProjectId: string, columnId: string): Column {
     const ids = this.columnIdsByProjectId.get(serverProjectId) ?? [];
     const idx = ids.indexOf(columnId);
-    return (idx >= 0 ? idx : 0) as Column;
+    // The board shows three columns. If a project ever has more, the extra ones count as "In progress".
+    if (idx <= 0) return 0;
+    return idx === ids.length - 1 ? 2 : 1;
   }
 
   private async mapProject(p: ServerProject, people: DemoState['people'], displayKey: string): Promise<Project> {

@@ -65,7 +65,9 @@ export default function Card({
       aria-label={`${task.t}, ${['To do', 'In progress', 'Done'][task.c]}, ${task.w === 'DU' ? me.first + ' ' + me.last : people[task.w]?.name ?? task.w}. Enter to open, left and right arrows to move`}
     >
       <small className="m">
-        <span className="tag">{taskLabel(projectKey, task.id)}</span>
+        <span className="tag" title={taskLabel(projectKey, task.id)}>
+          <bdi>{taskLabel(projectKey, task.id)}</bdi>
+        </span>
         <span className={`p ${task.p}`}>{task.p}</span>
         <span className={`bx${task.c === 2 ? ' y' : ''}`}>
           <CheckIcon />

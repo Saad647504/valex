@@ -244,9 +244,9 @@ export default function DeskView() {
               <time>18:42</time>
               <u />
             </div>
-            <i className="dm" />
           </div>
         </div>
+        <i className="dm" />
       </section>
       <section id="s3">
         <h2>Behind the move.</h2>
@@ -340,7 +340,9 @@ export default function DeskView() {
           <a href="https://github.com/Saad647504/valex" target="_blank" rel="noopener">
             Source code
           </a>
-          <button data-login="">Log in</button>
+          <button data-login="" hidden={state.signedIn}>
+            Log in
+          </button>
         </footer>
       </section>
     </div>

@@ -313,7 +313,7 @@ test.describe('B7: a slow or failed board load says so, and failure offers a ret
         await route.continue();
       });
       await page.goto('/app/board');
-      await expect(page.getByText('Waking up the server. This can take up to a minute.')).toBeVisible({ timeout: 10000 });
+      await expect(page.locator('#p-board').getByText('This can take up to a minute.')).toBeVisible({ timeout: 10000 });
       await page.locator('button.pj').click();
       await expect(page.locator('.pop.pm span', { hasText: projectName })).toBeVisible({ timeout: 10000 });
       await page.keyboard.press('Escape');

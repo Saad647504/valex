@@ -26,3 +26,21 @@ services:
         sync: false
       - key: CORS_ORIGIN
         sync: false
+      # All optional - the GitHub connection (docs/DEPLOY.md step 5) needs a
+      # GitHub App that doesn't exist yet at first deploy. Leave blank for
+      # now; the app works the same without them, a project just won't
+      # offer connecting to GitHub until these are set.
+      - key: GITHUB_APP_ID
+        sync: false
+      - key: GITHUB_APP_PRIVATE_KEY
+        sync: false
+      - key: GITHUB_APP_CLIENT_ID
+        sync: false
+      - key: GITHUB_APP_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: FRONTEND_ORIGIN
+        sync: false

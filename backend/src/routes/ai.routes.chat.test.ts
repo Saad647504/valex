@@ -187,6 +187,29 @@ describe('ai chat: the server checks the AI\'s own answer before writing anythin
     expect(rows).toHaveLength(0);
   });
 
+  it('a Markdown-laden answer: shown as plain text, with the ADD_TASK marker still intact when present', async () => {
+    const owner = await makeUser('markdown');
+    const project = await makeProjectWithColumn(owner.user.id, 'AIC9');
+
+    const res = await withStandIn(() =>
+      request(app)
+        .post('/api/ai/chat')
+        .set('Authorization', `Bearer ${owner.token}`)
+        .send({ message: 'STANDIN:MARKDOWN', projectId: project.id })
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.body.message).not.toMatch(/\*\*|__|`|^#|\n#/);
+    expect(res.body.message).toContain('Heading');
+    expect(res.body.message).toContain('Fix mobile navigation');
+    expect(res.body.message).toContain('run it');
+    // Still a real line break, not collapsed into one run-on sentence.
+    expect(res.body.message).toContain('\n');
+
+    const rows = await prisma.task.findMany({ where: { projectId: project.id } });
+    expect(rows).toHaveLength(0);
+  });
+
   it('OpenAI itself answering with a 500: the exact failure message, not a crash or a made-up answer', async () => {
     const owner = await makeUser('serverError');
     const project = await makeProjectWithColumn(owner.user.id, 'AIC7');

@@ -682,11 +682,6 @@ test.describe('C: live updates', () => {
   });
 
   test('C16: a refused comment, note edit/pin, note delete, cancelled invite, profile save or project delete undoes, with a toast saying why', async ({ browser }) => {
-    // Six real round trips and four full page navigations in one test -
-    // comfortably inside the default 60s locally, but tight enough on a
-    // loaded CI runner under webkit specifically that it timed out there
-    // with no step actually stuck.
-    test.setTimeout(120_000);
     // A dedicated one-off account, not the shared pool - this test changes
     // its own profile and deletes its own project, which would otherwise
     // corrupt every other spec that reuses anna/ben.
@@ -745,6 +740,12 @@ test.describe('C: live updates', () => {
       await expect(noteDialog.getByPlaceholder('Title')).toHaveValue(noteTitle);
       await expect(noteDialog.getByLabel('Keep at the top')).not.toBeChecked();
       await page.keyboard.press('Escape');
+      // A native <dialog> closes on Escape asynchronously, and WebKit in
+      // particular doesn't finish before the next line otherwise - the
+      // still-open dialog then intercepts every click meant for the page
+      // underneath it, forever (no actionability timeout ever fires,
+      // since it keeps retrying the click, not waiting on the dialog).
+      await expect(noteDialog).toBeHidden();
 
       // -- note delete --
       await page.unroute('**/api/notes/*');

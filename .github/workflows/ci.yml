@@ -112,7 +112,10 @@ jobs:
 
   e2e:
     needs: build-and-check
-    runs-on: ubuntu-latest
+    # Pinned, not ubuntu-latest: WebKit's own apt dependency list doesn't
+    # support whatever Ubuntu release -latest currently points at - seen
+    # failing to resolve libicu74/libxml2/libvpx9/libx264-164 on it.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -245,12 +248,14 @@ jobs:
         working-directory: tests/e2e
         run: npm ci
 
-      # The 'phone' project emulates a Chromium-based device (Pixel 5) -
-      # only the chromium browser binary is needed for it, same as the
-      # 'chromium' project itself.
+      # chromium is always needed, regardless of which project this leg
+      # tests: global-setup.ts's own sanity check (that the built frontend
+      # really targets this run's backend) launches chromium directly. The
+      # 'phone' project emulates a Chromium-based device (Pixel 5), so it
+      # needs no separate binary beyond that.
       - name: E2E install browser
         working-directory: tests/e2e
-        run: npx playwright install --with-deps ${{ matrix.browser == 'phone' && 'chromium' || matrix.browser }}
+        run: npx playwright install --with-deps chromium ${{ matrix.browser != 'chromium' && matrix.browser != 'phone' && matrix.browser || '' }}
 
       - name: E2E tests
         working-directory: tests/e2e

@@ -1,409 +1,67 @@
-<div align="center">
+# Valex
 
-# 🚀 VALEX
-### *Where Productivity Meets Pure Innovation* ⚡
+Valex is a Kanban board for small teams: columns, cards, comments, checklists, and a focus timer, all updating live as people work. It also links GitHub commits to tasks, so pushing "fixes PROJ-42" finishes that task automatically.
 
-![Typing SVG](https://readme-typing-svg.herokuapp.com?font=Fira+Code&weight=600&size=28&duration=3000&pause=1000&color=6366F1&center=true&vCenter=true&multiline=true&width=800&height=120&lines=Next-Generation+AI-Powered;Task+Management+Platform;🤖+Real-time+%7C+🎨+3D+Interface+%7C+⚡+WebGL)
+**Live:** https://valex-delta.vercel.app
 
----
+![The board, with a few tasks across three columns](docs/board-screenshot.png)
 
-<div align="center">
-  <img src="https://img.shields.io/badge/🔥_STATUS-LIVE_&_CRUSHING_IT-00ff41?style=for-the-badge&labelColor=000000" alt="Status"/>
-  <img src="https://img.shields.io/badge/🎯_BUILT_BY-COMPUTER_ENG_STUDENT-ff6b6b?style=for-the-badge&labelColor=000000" alt="Builder"/>
-  <img src="https://img.shields.io/badge/⚡_PERFORMANCE-98/100_LIGHTHOUSE-4ecdc4?style=for-the-badge&labelColor=000000" alt="Performance"/>
-</div>
+## How it works
 
-<br/>
+**Live updates.** Every board is a Socket.IO room. A move, a new task, a comment - anyone else looking at that board sees it immediately, no refresh.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white&labelColor=007ACC)](https://www.typescriptlang.org/)
-[![Next.js](https://img.shields.io/badge/Next.js_14-000000?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React_18-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://reactjs.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-43853D?style=for-the-badge&logo=node.js&logoColor=white)](https://nodejs.org/)
-[![WebGL](https://img.shields.io/badge/WebGL-990000?style=for-the-badge&logo=webgl&logoColor=white)](https://www.khronos.org/webgl/)
-[![Socket.io](https://img.shields.io/badge/Socket.io-010101?style=for-the-badge&logo=socket.io&logoColor=white)](https://socket.io/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
-[![Prisma](https://img.shields.io/badge/Prisma-3982CE?style=for-the-badge&logo=Prisma&logoColor=white)](https://prisma.io/)
+**The order of cards.** When you drop a card between two others, it doesn't get a new integer position (which would mean renumbering every card below it). Instead it gets a float roughly halfway between its new neighbours' own positions. Two people moving cards into the same column at the same time take a database lock scoped to that column first, so they can't both read the same neighbours and compute the same midpoint. If a gap between two cards has been split so many times it's too small to split again, that column's positions are renumbered back out to evenly spaced integers.
 
-<br/>
+**The GitHub connection.** A project owner installs a GitHub App on a repository and picks it from the ones the app can see. From then on, every commit and pull request GitHub sends a webhook for is checked for a task reference like "PROJ-42" in its message; if the commit reached the repository's default branch, that task is marked done.
 
-### 🎮 **[LIVE DEMO](https://valex-delta.vercel.app)** • 📱 **[MOBILE OPTIMIZED](https://valex-delta.vercel.app)** • 🚀 **[FULL-STACK WEB APP](https://valex-delta.vercel.app)**
+**The demo, without an account.** "Try demo" loads a board with sample people and sample tasks, entirely in the browser - no account, no server round trip for the data itself. Signing up afterward offers to bring your demo projects along into the new, real account.
 
-</div>
+## A hard problem: two people, the same moment
 
----
+Every task has two identifiers: a long random id (used internally, never shown) and a short per-project number like `PROJ-42` (the one people actually see and reference in commits).
 
-## 🔥 **WHAT MAKES THIS SPECIAL**
+The random id needs no coordination at all between two people creating a task at the same instant - it's generated independently for each row, and two of them colliding is practically impossible. The short number is the hard part: it has to be sequential and gap-free *per project*, so handing it out with "read the current highest number, then save highest + 1" has an obvious race - two concurrent requests can both read the same highest number and both save the same next one. Valex hands it out instead with one atomic SQL statement (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`) that the database itself serializes, so two people creating a task in the same project at the same moment can never receive the same number.
 
-<table>
-<tr>
-<td width="50%" valign="top">
+## Running it locally
 
-### 🤖 **AI That Actually Works**
-```javascript
-// Real AI task assignment
-const assignment = await ai.assignTask({
-  task: "Fix payment integration",
-  team: developers,
-  criteria: ["skills", "workload", "success_rate"]
-});
+You'll need Node 22+, Docker (for a local Postgres), and nothing else.
 
-// Result: 96% accuracy 🎯
-console.log(`Assigned to ${assignment.developer}`);
-// → "Alex Rodriguez (confidence: 96%)"
-```
+```sh
+docker compose up -d db
 
-</td>
-<td width="50%" valign="top">
+cd backend
+cp .env.local-dev.example .env.local-dev
+npm install
+npm run db:migrate:dev
+FRONTEND_ORIGIN=http://localhost:3000 npm run dev   # :5001
 
-### ⚡ **Real-Time Everything**
-```typescript
-// Live collaboration magic
-socket.on('taskUpdate', (data) => {
-  // See teammates work in real-time
-  updateUI(data);
-  showCursor(data.user, data.position);
-});
-
-// <50ms latency worldwide 🌍
-```
-
-</td>
-</tr>
-</table>
-
----
-
-<div align="center">
-
-## 🎨 **VISUAL SHOWCASE**
-
-🎮 **[Try the Live Demo](https://valex-delta.vercel.app)** to see the cyberpunk dashboard with real WebGL particles and 60fps animations!
-
-*Screenshots and demo GIFs coming soon - the live app speaks for itself* 🚀
-
-</div>
-
----
-
-## 🚀 **FEATURES THAT BLOW MINDS**
-
-<details>
-<summary>🤖 <b>AI-Powered Task Management</b> (Click to expand)</summary>
-
-<br/>
-
-- **Smart Assignment Algorithm**: ML analyzes 15+ factors to assign tasks
-- **Predictive Analytics**: Forecasts completion with 96% accuracy  
-- **Context-Aware Suggestions**: "Hey, this task is similar to one you crushed last week"
-- **Auto-categorization**: Tags and organizes tasks intelligently
-
-```python
-# The actual AI logic (simplified)
-def assign_task(task, team):
-    scores = {}
-    for dev in team:
-        score = (
-            skill_match(dev.skills, task.requirements) * 0.4 +
-            workload_factor(dev.current_tasks) * 0.3 +
-            success_rate(dev.history, task.type) * 0.3
-        )
-        scores[dev.id] = score
-    
-    return max(scores.items(), key=lambda x: x[1])
-```
-
-</details>
-
-<details>
-<summary>🎨 <b>Cyberpunk 3D Interface</b> (Click to expand)</summary>
-
-<br/>
-
-- **WebGL Particle Systems**: 60fps on mobile, GPU-accelerated
-- **Interactive 3D Task Cards**: Rotate, flip, and morph on interaction
-- **Neon Glow Effects**: Dynamic lighting that responds to user actions
-- **Smooth Physics**: Drag & drop with realistic momentum
-
-```glsl
-// Fragment shader for neon glow effect
-varying vec2 vUv;
-uniform float time;
-
-void main() {
-    vec2 center = vec2(0.5, 0.5);
-    float dist = distance(vUv, center);
-    
-    float glow = 1.0 - smoothstep(0.0, 0.7, dist);
-    vec3 color = vec3(0.4, 0.8, 1.0) * glow;
-    
-    gl_FragColor = vec4(color, glow);
-}
-```
-
-</details>
-
-<details>
-<summary>⚡ <b>Real-Time Collaboration</b> (Click to expand)</summary>
-
-<br/>
-
-- **Live Cursors**: See exactly where teammates are working
-- **Instant Sync**: Changes appear in <50ms globally
-- **Conflict Resolution**: Smart merging when multiple people edit
-- **Presence Indicators**: Know who's online and what they're doing
-
-```javascript
-// Real-time magic
-const socket = io('ws://localhost:5001');
-
-socket.on('cursor_move', ({ user, x, y }) => {
-    updateCursor(user, { x, y });
-    showTooltip(`${user.name} is here`);
-});
-
-// Smooth cursor following
-gsap.to(`.cursor-${user.id}`, {
-    x: x, y: y,
-    duration: 0.1,
-    ease: "none"
-});
-```
-
-</details>
-
-<details>
-<summary>🎯 <b>Focus Mode Revolution</b> (Click to expand)</summary>
-
-<br/>
-
-- **Smart Pomodoro**: AI adjusts timer based on task complexity
-- **Ambient Soundscapes**: Generated focus music
-- **Productivity Scoring**: Gamified metrics with streaks
-- **Distraction Blocking**: Website blocking during focus sessions
-
-</details>
-
----
-
-<div align="center">
-
-## 📊 **PERFORMANCE THAT SPEAKS**
-
-<table>
-<tr>
-<td align="center">
-<img src="https://img.shields.io/badge/⚡_Lighthouse-98/100-00ff41?style=for-the-badge&labelColor=000000"/>
-<br/><b>Lightning Fast</b>
-</td>
-<td align="center">
-<img src="https://img.shields.io/badge/📦_Bundle-127KB-4ecdc4?style=for-the-badge&labelColor=000000"/>
-<br/><b>Optimized Size</b>
-</td>
-<td align="center">
-<img src="https://img.shields.io/badge/🎮_WebGL-60FPS-ff6b6b?style=for-the-badge&labelColor=000000"/>
-<br/><b>Smooth Graphics</b>
-</td>
-<td align="center">
-<img src="https://img.shields.io/badge/🌍_Latency-<50ms-feca57?style=for-the-badge&labelColor=000000"/>
-<br/><b>Global Speed</b>
-</td>
-</tr>
-</table>
-
-</div>
-
----
-
-## 🛠 **THE TECH STACK THAT IMPRESSES**
-
-<div align="center">
-
-```mermaid
-graph TD
-    A[🎨 Frontend] --> B[Next.js 14 + TypeScript]
-    A --> C[Tailwind + Framer Motion]
-    A --> D[WebGL + Three.js]
-    
-    E[⚡ Backend] --> F[Node.js + Express]
-    E --> G[PostgreSQL + Prisma]
-    E --> H[Redis + Socket.io]
-    
-    I[🤖 AI/ML] --> J[OpenAI GPT-4]
-    I --> K[Custom ML Models]
-    I --> L[Predictive Analytics]
-    
-    M[🚀 DevOps] --> N[Docker + Kubernetes]
-    M --> O[GitHub Actions CI/CD]
-    M --> P[Vercel Deployment]
-```
-
-</div>
-
----
-
-<div align="center">
-
-## 🚀 **GET STARTED IN 60 SECONDS**
-
-</div>
-
-```bash
-# 🎯 Clone this beast
-git clone https://github.com/Saad647504/valex.git
-cd valex
-
-# 🚀 Frontend (Terminal 1)
+# in a second terminal
 cd frontend
 npm install
-npm run dev
-
-# ⚡ Backend (Terminal 2)  
-cd backend
-npm install
-npm run dev
-
-# 🌐 Visit http://localhost:3000
-# 🎉 Mind = Blown
+NEXT_PUBLIC_API_BASE=http://localhost:5001 NEXT_PUBLIC_WS_URL=http://localhost:5001 npm run dev   # :3000
 ```
 
-<details>
-<summary>⚙️ <b>Environment Setup</b> (Click for details)</summary>
+Open http://localhost:3000. The GitHub connection and the AI assistant need their own API keys (see `backend/.env.local-dev.example`) and are skipped without them - everything else works.
 
-<br/>
+### Tests
 
-Create these files:
-
-**Backend `.env`:**
-```env
-DATABASE_URL="postgresql://localhost:5432/valex"
-JWT_SECRET="your-secret-key"
-REDIS_URL="redis://localhost:6379"
-OPENAI_API_KEY="sk-your-openai-key"
+```sh
+cd backend && npm test        # unit/integration, against the same local Postgres
+cd tests/e2e && npm test       # browser tests - see tests/e2e/README.md for the extra setup they need
 ```
 
-**Frontend `.env.local`:**
-```env
-NEXT_PUBLIC_API_URL="http://localhost:5001"
-NEXT_PUBLIC_SOCKET_URL="http://localhost:5001"
-```
+## Honest limits
 
-</details>
+The backend is a free Render instance - it sleeps after inactivity and can take up to a minute to wake back up on the next request. There's no email service: invites and notifications are all in-app, nothing is sent to anyone's inbox.
 
----
+## History
 
-## 🔥 **FEATURES IN ACTION**
+First built in summer 2025; rebuilt in December 2026.
 
-<div align="center">
+## License
 
-### 🎮 **Experience It Live**
-**[🚀 Open Valex](https://valex-delta.vercel.app)** and see:
-- Drag & drop kanban boards with physics
-- AI-powered task assignment in action  
-- Real-time collaboration with live cursors
-- Cyberpunk 3D interface with WebGL effects
+MIT, see [LICENSE](LICENSE). Font credits in [FONTS.md](FONTS.md).
 
-*Demo videos and GIFs coming soon - but why watch when you can play with it live?*
+## Contact
 
-</div>
-
----
-
-<div align="center">
-
-## 🏆 **WHY THIS PROJECT HITS DIFFERENT**
-
-</div>
-
-<table>
-<tr>
-<td width="33%" align="center">
-
-### 🎯 **Real Problem Solving**
-Built this because existing tools suck for developer teams. Actually solves productivity issues I face daily.
-
-</td>
-<td width="33%" align="center">
-
-### ⚡ **Cutting-Edge Tech**
-Not just another CRUD app. WebGL, AI, real-time sync - the works. Shows I can handle complex systems.
-
-</td>
-<td width="33%" align="center">
-
-### 🚀 **Performance Obsessed**
-Sub-second load times, 60fps animations, <50ms latency. Every millisecond matters.
-
-</td>
-</tr>
-</table>
-
----
-
-<div align="center">
-
-## 📈 **PROJECT STATS**
-
-<img src="https://github-readme-stats.vercel.app/api?username=Saad647504&show_icons=true&theme=radical&hide_border=true&bg_color=0d1117&title_color=6366f1&icon_color=4ade80&text_color=ffffff" alt="GitHub Stats" width="400"/>
-
-<br/>
-
-```
-📊 Project Scale:
-├── 🗂️  50+ React Components
-├── 🔧  25+ Custom Hooks  
-├── 🎨  15+ WebGL Shaders
-├── ⚡  10+ Real-time Features
-├── 🤖  5+ AI Integrations
-└── 🎯  Production Ready
-```
-
-</div>
-
----
-
-<div align="center">
-
-## 🎬 **SHOWCASE**
-
-### 🎥 **Demo Videos**
-*Coming soon - recording the best features now*
-
-### 📱 **Try It Live**
-[🌟 **Valex Web App**](https://valex-delta.vercel.app) • [⚡ **GitHub Repo**](https://github.com/Saad647504/valex) • [💼 **My Portfolio**](https://saad647504.github.io/my-portfolio/)
-
-</div>
-
----
-
-<div align="center">
-
-## 🤝 **LET'S CONNECT**
-
-<a href="https://linkedin.com/in/saad-bachaoui">
-  <img src="https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn"/>
-</a>
-<a href="https://saad647504.github.io/my-portfolio/">
-  <img src="https://img.shields.io/badge/Portfolio-FF5722?style=for-the-badge&logo=todoist&logoColor=white" alt="Portfolio"/>
-</a>
-<a href="mailto:sbach081@uottawa.ca">
-  <img src="https://img.shields.io/badge/Email-D14836?style=for-the-badge&logo=gmail&logoColor=white" alt="Email"/>
-</a>
-
-<br/><br/>
-
-![Typing SVG](https://readme-typing-svg.herokuapp.com?font=Fira+Code&size=20&duration=3000&pause=1000&color=6366F1&center=true&vCenter=true&width=600&lines=University+of+Ottawa+Computer+Engineering;Co-op+Student+•+Winter+2026;Building+the+Future+of+Productivity)
-
-### 🌟 **If this impressed you, smash that star button!** ⭐
-
-</div>
-
----
-
-<div align="center">
-
-*"Code is poetry, and this is my symphony."* 🎵
-
-**Built with 💜 and lots of ☕**  
-*© 2026 Saad Bachaoui - University of Ottawa*
-
-</div>
+sbach081@uottawa.ca

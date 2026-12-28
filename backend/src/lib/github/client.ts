@@ -220,7 +220,7 @@ export async function listInstallationRepositoriesForUser(
 function toCommitRef(raw: {
   sha: string;
   html_url: string;
-  commit: { message: string; author: { name: string; email: string; date: string } };
+  commit: { message: string; author: { name: string; email: string; date: string }; committer: { date: string } | null };
   author: { id: number; login: string } | null;
 }): GithubCommitRef {
   return {
@@ -231,7 +231,11 @@ function toCommitRef(raw: {
     authorLogin: raw.author?.login ?? null,
     authorGithubId: raw.author?.id ?? null,
     url: raw.html_url,
-    committedAt: raw.commit.author?.date ?? new Date().toISOString(),
+    // The committer date, not the author's - "git commit --amend" and a
+    // rebase both keep the original author date untouched, so a commit
+    // amended after the fact to mention a task would otherwise look
+    // older than it actually is.
+    committedAt: raw.commit.committer?.date ?? raw.commit.author?.date ?? new Date().toISOString(),
   };
 }
 

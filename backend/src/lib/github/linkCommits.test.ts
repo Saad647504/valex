@@ -212,6 +212,25 @@ describe('recordCommitsAndFinishTasks', () => {
     expect(await prisma.githubCommit.findUnique({ where: { projectId_sha: { projectId: project.id, sha: 'sha-old-1' } } })).toBeNull();
   });
 
+  it('still matches a task created up to 5 minutes after the commit\'s own date - clock drift between computers, not a real ordering problem', async () => {
+    const owner = await makeUser('skew-owner');
+    const project = await makeProject(owner.id, 'FT11B');
+    const todo = project.columns.find((c) => c.name === 'To Do')!;
+    const task = await makeTask(project.id, todo.id, owner.id, 1, 'Created a moment after the commit, on paper');
+
+    const threeMinutesBeforeTask = new Date(task.createdAt.getTime() - 3 * 60 * 1000).toISOString();
+    await prisma.$transaction((tx) =>
+      recordCommitsAndFinishTasks(tx, {
+        projectId: project.id,
+        projectKey: 'FT11B',
+        reachedDefaultBranch: true,
+        commits: [commit({ sha: 'sha-skew-1', message: 'fixes FT11B-1', committedAt: threeMinutesBeforeTask })],
+      })
+    );
+
+    expect((await prisma.task.findUniqueOrThrow({ where: { id: task.id } })).status).toBe('DONE');
+  });
+
   it('returns the finished-task event for the caller to emit after its own transaction commits, and recordedAnything only when something actually changed', async () => {
     const owner = await makeUser('result-owner');
     const project = await makeProject(owner.id, 'FT12');

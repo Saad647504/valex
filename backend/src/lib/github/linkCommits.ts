@@ -59,13 +59,17 @@ export async function recordCommitsAndFinishTasks(tx: Prisma.TransactionClient, 
     if (refs.length === 0) continue; // Nothing to link - this commit mentions no task at all, so it's never stored.
 
     const commitDate = new Date(commit.committedAt);
+    // Allows 5 minutes either way for clock drift between the
+    // committer's machine and this server - the commit's own date
+    // comes from whichever clock made it, not ours.
+    const commitDateWithSkew = new Date(commitDate.getTime() + 5 * 60 * 1000);
     const tasks = await tx.task.findMany({
-      // createdAt <= commitDate: a task created after this commit was
-      // made can never be the one its author meant (review point 2) -
+      // createdAt <= commitDate (plus skew): a task created well after
+      // this commit was made can never be the one its author meant -
       // task numbers are never reused, so if that number existed back
       // then it would already be in range; one created later is a
       // coincidence, not a match.
-      where: { projectId, number: { in: refs.map((r) => r.taskNumber) }, createdAt: { lte: commitDate } },
+      where: { projectId, number: { in: refs.map((r) => r.taskNumber) }, createdAt: { lte: commitDateWithSkew } },
     });
     const taskByNumber = new Map(tasks.map((t) => [t.number, t]));
     const matchedRefs = refs.filter((r) => taskByNumber.has(r.taskNumber));

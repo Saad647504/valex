@@ -135,6 +135,25 @@ describe('getRepoDefaultBranch / listCommitsSince / getCommit / listPullRequestC
     expect(commit).toMatchObject({ sha: 'sha1', message: 'fixes FT-1', authorLogin: 'anna-gh' });
   });
 
+  it('uses the committer date, not the author date - an amended or rebased commit keeps its original author date', async () => {
+    standIn.world.repos['anna-org/valex-demo'] = { defaultBranch: 'main' };
+    standIn.world.commitsByRepo['anna-org/valex-demo'] = [
+      {
+        sha: 'sha-amended',
+        message: 'fixes FT-1',
+        authorName: 'Anna',
+        authorEmail: 'anna@example.com',
+        authorLogin: 'anna-gh',
+        authorGithubId: 501,
+        date: '2026-01-01T00:00:00Z',
+        committerDate: '2026-12-26T00:00:00Z',
+        url: 'https://github.com/x/1',
+      },
+    ];
+    const commit = await getCommit(githubEnv(), 'ghs_token', 'anna-org', 'valex-demo', 'sha-amended');
+    expect(commit.committedAt).toBe('2026-12-26T00:00:00Z');
+  });
+
   it('lists a pull request\'s own commits, independent of what the repo-wide commits list has', async () => {
     standIn.world.pullCommits['anna-org/valex-demo/7'] = [
       { sha: 'original-sha', message: 'fixes FT-3', authorName: 'Ben', authorEmail: 'ben@example.com', authorLogin: 'ben-gh', authorGithubId: 502, date: '2026-12-26T00:00:00Z', url: 'https://github.com/x/3' },

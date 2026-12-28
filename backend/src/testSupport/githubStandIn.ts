@@ -66,7 +66,10 @@ export interface RawCommit {
   authorEmail: string;
   authorLogin: string | null;
   authorGithubId: number | null;
+  /** The author date - unamended, matches the committer date. */
   date: string;
+  /** Defaults to `date` - set this separately to simulate an amended/rebased commit, where the two genuinely differ. */
+  committerDate?: string;
   url: string;
 }
 
@@ -116,7 +119,7 @@ function toApiShape(c: RawCommit) {
   return {
     sha: c.sha,
     html_url: c.url,
-    commit: { message: c.message, author: { name: c.authorName, email: c.authorEmail, date: c.date } },
+    commit: { message: c.message, author: { name: c.authorName, email: c.authorEmail, date: c.date }, committer: { date: c.committerDate ?? c.date } },
     author: c.authorLogin ? { id: c.authorGithubId, login: c.authorLogin } : null,
   };
 }

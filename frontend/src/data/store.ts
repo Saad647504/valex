@@ -128,6 +128,11 @@ class DemoStore {
     return undefined;
   }
 
+  /** Same as getRealProjectId - never arrives, since there's nothing to wait for. */
+  async awaitRealProjectId(_key: string): Promise<string> {
+    throw new Error('The demo has no real backend project.');
+  }
+
   /** The demo has no temporary/real id split - every id is already final. */
   getRealNoteId(id: string): string {
     return id;

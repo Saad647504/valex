@@ -785,6 +785,21 @@ class ServerStore {
     return this.projectIdByKey.get(key);
   }
 
+  /**
+   * Same id as getRealProjectId, but waits for it instead of returning
+   * undefined when it isn't known *yet* - either the initial loadAll()
+   * fetch is still in flight (a signed-in person can ask before it
+   * resolves), or the project itself is still mid-creation. AI chat and
+   * suggestions use this so a real account is never silently treated as
+   * the no-account demo just because of that timing.
+   */
+  async awaitRealProjectId(key: string): Promise<string> {
+    const known = this.projectIdByKey.get(key);
+    if (known) return known;
+    await this.ensureLoaded();
+    return this.projectIdByKey.get(key) ?? this.awaitProjectServerId(key);
+  }
+
   // ---- id / person mapping ----
   private registerTask(projectId: string, number: number, cuid: string) {
     this.taskLocation.set(cuid, { projectId, number });

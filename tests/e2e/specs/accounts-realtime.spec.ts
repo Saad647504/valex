@@ -281,16 +281,33 @@ test.describe('AI', () => {
     const ctx = await contextSignedInAs(browser, personA, BASE_URL);
     try {
       const page = await ctx.newPage();
-      // AiView resolves the active project's real server id from the same
-      // GET /api/projects the rest of the app chrome loads on mount - on a
-      // slow run that can still be in flight when the click below fires,
-      // and the chat falls through to the no-account demo path instead
-      // (silently, since both paths render a chat log either way).
-      await Promise.all([
-        page.waitForResponse((res) => res.url().endsWith('/api/projects') && res.request().method() === 'GET'),
-        page.goto('/app/ai'),
-      ]);
+      await page.goto('/app/ai');
       await page.getByLabel('Ask the assistant').fill('What should I do first?');
+      await page.getByRole('button', { name: 'Ask', exact: true }).click();
+      await expect(page.getByText("The AI can't answer right now. Try again.")).toBeVisible({ timeout: 10000 });
+    } finally {
+      await ctx.close();
+    }
+  });
+
+  test('asking before the project list has even loaded still asks for real, never the no-account demo', async ({ browser }) => {
+    const ctx = await contextSignedInAs(browser, personA, BASE_URL);
+    try {
+      const page = await ctx.newPage();
+      // AiView resolves the active project's real server id off the same
+      // GET /api/projects every page loads on mount - delaying it here
+      // reproduces a signed-in person asking before that's resolved. The
+      // whole page (not just the real id) is gated on this same request -
+      // there's no "Ask" to click at all until it resolves - so the delay
+      // is bounded, not held forever: long enough that a real click would
+      // lose the race without the fix, short enough the page still comes
+      // up inside this test's own timeout.
+      await page.route('**/api/projects', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        await route.continue();
+      });
+      await page.goto('/app/ai');
+      await page.getByLabel('Ask the assistant').fill('What should I do first?', { timeout: 15000 });
       await page.getByRole('button', { name: 'Ask', exact: true }).click();
       await expect(page.getByText("The AI can't answer right now. Try again.")).toBeVisible({ timeout: 10000 });
     } finally {

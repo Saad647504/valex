@@ -100,11 +100,15 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
     setAsking(true);
     justAsked.current = true;
     try {
-      if (status === 'authenticated' && realProjectId) {
+      if (status === 'authenticated') {
+        // A signed-in person is never sent through the no-account demo
+        // path below just because the real project id hasn't arrived
+        // yet - wait for it instead (asking stays true meanwhile).
+        const projectId = realProjectId ?? (await store.awaitRealProjectId(project.key));
         // The server already checked the AI's answer and wrote the task
         // itself (ai.routes.ts) - this just shows what it said. The
         // board updates live the same way any other task creation does.
-        const { message } = await aiAPI.chatInProject(q, realProjectId);
+        const { message } = await aiAPI.chatInProject(q, projectId);
         setLog((prev) => [...prev, { q, a: message }]);
       } else {
         // The demo has no server-side project to write to at all - this
@@ -131,14 +135,18 @@ export default function AiView({ hidden }: { hidden?: boolean }) {
   }
 
   async function loadSuggestions() {
-    if (status !== 'authenticated' || !realProjectId) {
+    if (status !== 'authenticated') {
       setSuggestions(DEMO_IDEAS);
       return;
     }
     setSuggesting(true);
     setSuggestError('');
     try {
-      const { suggestions } = await aiAPI.suggestTasksForProject(realProjectId);
+      // Same reasoning as ask() above - a signed-in person's own project
+      // id is worth waiting for, never swapped for the demo ideas list
+      // just because it hasn't loaded yet.
+      const projectId = realProjectId ?? (await store.awaitRealProjectId(project.key));
+      const { suggestions } = await aiAPI.suggestTasksForProject(projectId);
       setSuggestions(suggestions);
     } catch (err) {
       setSuggestError(errorMessage(err));

@@ -115,19 +115,20 @@ jobs:
         working-directory: frontend
         run: npm run lint -- --no-inline-config --max-warnings=0 || true
 
-      # github-live.spec.ts proves a GitHub webhook moves a task live for
-      # two browsers without ever calling the real GitHub - this tiny
-      # stand-in (support/github-standin-server.js) answers the backend's
-      # own installation-token and commit-refetch calls during that one
-      # webhook, seeded over HTTP by the spec itself (see
+      # github-live.spec.ts and github-oauth.spec.ts prove a GitHub webhook
+      # moves a task live for two browsers, and that the OAuth round trip
+      # (connect a project, link an account, cancel) works end to end,
+      # without ever calling the real GitHub - this boots the same stand-in
+      # (backend/src/testSupport/githubStandIn.ts) every vitest suite uses,
+      # as its own process, seeded over HTTP by the specs themselves (see
       # tests/e2e/README.md). Started before the backend so GITHUB_API_BASE_URL
-      # below has somewhere to reach.
+      # and GITHUB_OAUTH_BASE_URL below have somewhere to reach.
       - name: Start GitHub stand-in (for e2e)
         working-directory: tests/e2e
         run: |
           nohup node support/github-standin-server.js > /tmp/github-standin.log 2>&1 &
           for i in $(seq 1 10); do
-            curl -sf -X POST -H "Content-Type: application/json" -d '{}' http://127.0.0.1:5556/__seed__ > /dev/null && exit 0
+            curl -sf -X POST -H "Content-Type: application/json" -d '{}' http://127.0.0.1:5556/__control__/merge > /dev/null && exit 0
             sleep 1
           done
           echo "GitHub stand-in never came up:"; cat /tmp/github-standin.log; exit 1
@@ -175,6 +176,7 @@ jobs:
           GITHUB_WEBHOOK_SECRET: ci-only-github-webhook-secret-not-used-anywhere-real-00000
           GITHUB_APP_SLUG: valex-ci-test
           GITHUB_API_BASE_URL: http://127.0.0.1:5556
+          GITHUB_OAUTH_BASE_URL: http://127.0.0.1:5556
         run: |
           nohup npm start > /tmp/backend.log 2>&1 &
           for i in $(seq 1 30); do

@@ -108,6 +108,10 @@ function paginate<T>(req: { headers: { host?: string } }, url: URL, items: T[]):
   return { page: slice, linkHeader: `<http://${req.headers.host}${next.pathname}${next.search}>; rel="next"` };
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 function toApiShape(c: RawCommit) {
   return {
     sha: c.sha,
@@ -123,7 +127,14 @@ export interface GithubStandIn {
   close: () => Promise<void>;
 }
 
-export async function startGithubStandIn(): Promise<GithubStandIn> {
+/**
+ * `port` lets a stand-alone process (tests/e2e's own control script,
+ * which runs in a separate process from the Playwright test driving a
+ * real browser against it) bind a fixed, predictable address instead
+ * of the usual ephemeral one every vitest suite uses - 0 still means
+ * "pick any free port", same as before.
+ */
+export async function startGithubStandIn(port = 0): Promise<GithubStandIn> {
   const world = freshGithubStandInWorld();
 
   const server: Server = createServer((req, res) => {
@@ -155,6 +166,27 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
         res.writeHead(302, { Location: location });
         res.end();
       };
+
+      // A remote-control hatch, only ever useful when this stand-in is
+      // running as its own separate process (tests/e2e's own control
+      // script) rather than in-process inside a vitest run, which just
+      // mutates `world` directly and never needs this: one level deep,
+      // an object value is merged key-by-key into the existing one
+      // (so setting `users` twice adds to it instead of replacing it),
+      // anything else (a string, an array, a whole new object shape)
+      // replaces the field outright. "__" never collides with a real
+      // GitHub path.
+      if (method === 'POST' && url.pathname === '/__control__/merge') {
+        const patch = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as Record<string, unknown>;
+        const mutableWorld = world as unknown as Record<string, unknown>;
+        for (const [key, value] of Object.entries(patch)) {
+          const existing = mutableWorld[key];
+          const bothPlainObjects = isPlainObject(value) && isPlainObject(existing);
+          if (bothPlainObjects) Object.assign(existing as object, value);
+          else mutableWorld[key] = value;
+        }
+        return json(200, { ok: true });
+      }
 
       // POST /app/installations/:id/access_tokens
       const installMatch = /^\/app\/installations\/([^/]+)\/access_tokens$/.exec(url.pathname);
@@ -304,7 +336,7 @@ export async function startGithubStandIn(): Promise<GithubStandIn> {
     });
   });
 
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
   const address = server.address();
   if (!address || typeof address === 'string') throw new Error('GitHub stand-in failed to bind a port.');
 

@@ -682,6 +682,11 @@ test.describe('C: live updates', () => {
   });
 
   test('C16: a refused comment, note edit/pin, note delete, cancelled invite, profile save or project delete undoes, with a toast saying why', async ({ browser }) => {
+    // Six real round trips and four full page navigations in one test -
+    // comfortably inside the default 60s locally, but tight enough on a
+    // loaded CI runner under webkit specifically that it timed out there
+    // with no step actually stuck.
+    test.setTimeout(120_000);
     // A dedicated one-off account, not the shared pool - this test changes
     // its own profile and deletes its own project, which would otherwise
     // corrupt every other spec that reuses anna/ben.

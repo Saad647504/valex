@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useDemoState, useDemoStore } from '@/data';
 import { useAppRouter } from '../router/useapprouter';
 import { dueOffsetDays, shortDate } from '../board/dateformat';
+import Waiting from '../chrome/waiting';
 import ConfirmDialog, { type ConfirmDialogHandle } from '../board/confirmdialog';
 import { say } from '../board/toast';
 import ProjectForm, { type ProjectFormHandle } from './projectform';
@@ -45,12 +46,20 @@ export default function ProjectsView({ hidden }: { hidden?: boolean }) {
           <h1>Projects</h1>
         </div>
         <div className="r">
-          <button className="yb" onClick={() => formRef.current?.open(null)}>
+          <button className="yb" disabled={state.loadStatus === 'loading'} onClick={() => formRef.current?.open(null)}>
             New project
           </button>
         </div>
       </header>
       <div className="books">
+        {state.loadStatus === 'loading' && (
+          <div className="pr-wait">
+            <Waiting>Getting your projects</Waiting>
+          </div>
+        )}
+        {state.loadStatus !== 'loading' && !state.projects.length && (
+          <p className="none">{state.loadStatus === 'failed' ? 'Couldn\u2019t load your projects. Reload the page to try again.' : 'No projects yet.'}</p>
+        )}
         {state.projects.map((p, i) => {
           const done = p.tasks.filter((k) => k.c === 2).length;
           const total = p.tasks.length;

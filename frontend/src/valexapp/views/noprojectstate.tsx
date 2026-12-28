@@ -1,6 +1,7 @@
 'use client';
 
 import { useDemoState, useDemoStore } from '@/data';
+import Waiting from '../chrome/waiting';
 import { useAppRouter } from '../router/useapprouter';
 
 /**
@@ -28,7 +29,11 @@ export default function NoProjectState({ pageId, hidden }: { pageId: string; hid
     );
   }
   if (state.loadStatus === 'loading') {
-    return <section className="page" id={pageId} hidden={hidden} />;
+    return (
+      <section className="page" id={pageId} hidden={hidden}>
+        <Waiting>Getting your projects</Waiting>
+      </section>
+    );
   }
   return (
     <section className="page" id={pageId} hidden={hidden}>

@@ -15,7 +15,7 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: BASE_URL,
-    trace: 'off',
+    trace: 'retain-on-failure',
     screenshot: 'off',
     video: 'off',
   },

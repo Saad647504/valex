@@ -270,3 +270,11 @@ jobs:
           echo "--- backend.log ---"; cat /tmp/backend.log || true
           echo "--- frontend.log ---"; cat /tmp/frontend.log || true
           echo "--- github-standin.log ---"; cat /tmp/github-standin.log || true
+
+      - name: Upload traces on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces-${{ matrix.browser }}
+          path: tests/e2e/test-results
+          retention-days: 3

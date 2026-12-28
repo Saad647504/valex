@@ -47,27 +47,28 @@ function ProfileTab() {
   // loadStatus at all (always undefined, same as "done loading"). status
   // from useAuth() is what actually knows which store is live right now.
   const loaded = status === 'authenticated' ? state.loadStatus === 'loaded' : status !== 'loading';
-  const syncedRef = useRef(false);
+  // Which store the form was filled from. Signing in swaps the store while this page is already mounted, so the form has to fill again then.
+  const syncedRef = useRef<typeof store | null>(null);
   const [color, setColor] = useState(state.me.color);
-  const [first, setFirst] = useState(state.me.first);
-  const [last, setLast] = useState(state.me.last);
-  const [username, setUsername] = useState(state.me.username);
-  const [email, setEmail] = useState(state.me.email);
+  const [first, setFirst] = useState(loaded ? state.me.first : '');
+  const [last, setLast] = useState(loaded ? state.me.last : '');
+  const [username, setUsername] = useState(loaded ? state.me.username : '');
+  const [email, setEmail] = useState(loaded ? state.me.email : '');
   const [currentPassword, setCurrentPassword] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (syncedRef.current || !loaded) return;
-    syncedRef.current = true;
+    if (!loaded || syncedRef.current === store) return;
+    syncedRef.current = store;
     setColor(state.me.color);
     setFirst(state.me.first);
     setLast(state.me.last);
     setUsername(state.me.username);
     setEmail(state.me.email);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loaded]);
+  }, [loaded, store]);
 
-  const emailChanged = email.trim().toLowerCase() !== state.me.email.toLowerCase();
+  const emailChanged = loaded && email.trim().toLowerCase() !== state.me.email.toLowerCase();
 
   async function submit() {
     const f = first.trim() || state.me.first;

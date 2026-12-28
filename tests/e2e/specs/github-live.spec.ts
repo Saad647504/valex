@@ -84,18 +84,25 @@ test.describe('GitHub: a commit finishing a task moves it live for everyone watc
       await expect(pageBen.locator('section[data-c="2"] article.card').filter({ hasText: title })).toHaveCount(0);
 
       const commitSha = `e2e${Date.now().toString(16)}`;
-      await fetch(`${STANDIN_URL}/__seed__`, {
+      const commitMessage = `fixes ${projectKey}-${taskNumber}, ready to ship`;
+      await fetch(`${STANDIN_URL}/__control__/merge`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          installationToken: `ghs_e2e-${installationId}`,
-          commit: {
-            sha: commitSha,
-            message: `fixes ${projectKey}-${taskNumber}, ready to ship`,
-            authorName: 'E2E Committer',
-            authorEmail: 'e2e-committer@example.com',
-            url: `https://example.com/${repositoryFullName}/commit/${commitSha}`,
-            date: new Date().toISOString(),
+          installationTokens: { [installationId]: `ghs_e2e-${installationId}` },
+          commitsByRepo: {
+            [repositoryFullName]: [
+              {
+                sha: commitSha,
+                message: commitMessage,
+                authorName: 'E2E Committer',
+                authorEmail: 'e2e-committer@example.com',
+                authorLogin: null,
+                authorGithubId: null,
+                url: `https://example.com/${repositoryFullName}/commit/${commitSha}`,
+                date: new Date().toISOString(),
+              },
+            ],
           },
         }),
       });
@@ -104,7 +111,7 @@ test.describe('GitHub: a commit finishing a task moves it live for everyone watc
         ref: 'refs/heads/main',
         forced: false,
         repository: { id: repositoryId, default_branch: 'main' },
-        commits: [{ id: commitSha }],
+        commits: [{ id: commitSha, message: commitMessage }],
       };
       const body = JSON.stringify(pushPayload);
       const webhookRes = await fetch(`${BACKEND_URL}/api/github/webhook`, {
@@ -117,7 +124,11 @@ test.describe('GitHub: a commit finishing a task moves it live for everyone watc
         },
         body,
       });
-      expect(webhookRes.status).toBe(200);
+      // Answers right away, before the commit is even re-fetched - the
+      // work itself happens afterward (BUILD.md Phase 4 review point
+      // 3); the UI assertions below already poll with their own
+      // timeout, which is what actually waits for it to finish.
+      expect(webhookRes.status).toBe(202);
 
       // Live, on both screens, without either page reloading - the same
       // task-moved socket event a human-driven drag already produces.

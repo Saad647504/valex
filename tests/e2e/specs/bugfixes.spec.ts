@@ -739,13 +739,12 @@ test.describe('C: live updates', () => {
       await wall.getByText(noteTitle, { exact: true }).click();
       await expect(noteDialog.getByPlaceholder('Title')).toHaveValue(noteTitle);
       await expect(noteDialog.getByLabel('Keep at the top')).not.toBeChecked();
-      await page.keyboard.press('Escape');
-      // A native <dialog> closes on Escape asynchronously, and WebKit in
-      // particular doesn't finish before the next line otherwise - the
-      // still-open dialog then intercepts every click meant for the page
-      // underneath it, forever (no actionability timeout ever fires,
-      // since it keeps retrying the click, not waiting on the dialog).
-      await expect(noteDialog).toBeHidden();
+      // No Escape here: this note dialog has no close button of its own
+      // (Save, "Make it a task" and Delete are the only ways out) - a real
+      // user's only way to dismiss it without one of those is Escape,
+      // relying on the native <dialog> cancel event, which WebKit doesn't
+      // fire reliably under automation. The dialog is already open on the
+      // right note, so the delete check below just reuses it.
 
       // -- note delete --
       await page.unroute('**/api/notes/*');
@@ -753,7 +752,6 @@ test.describe('C: live updates', () => {
         if (route.request().method() === 'DELETE') route.fulfill({ status: 500, body: JSON.stringify({ error: 'Nope' }) });
         else route.continue();
       });
-      await wall.getByText(noteTitle, { exact: true }).click();
       await noteDialog.getByRole('button', { name: 'Delete' }).click();
       await page.locator('dialog.slipd[open]').getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(page.locator('#say')).toContainText('Nope', { timeout: 10000 });

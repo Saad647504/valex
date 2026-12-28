@@ -65,6 +65,10 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
       const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; type?: string } };
       const code = body.error?.code;
       const type = body.error?.type;
+      // The key, the question and the answer never belong in a log -
+      // only enough to see *why* OpenAI said no (e.g. no credit left),
+      // which the status/code/type alone already say.
+      console.error(`OpenAI request failed: status=${response.status} code=${code ?? 'none'} type=${type ?? 'none'}`);
       // Any 5xx is OpenAI's own side breaking, same as being unreachable
       // at all. A plain 4xx that isn't one of the specific codes below is
       // left as a generic error instead - more likely our own request
@@ -88,6 +92,22 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
   } finally {
     clearTimeout(timeout);
   }
+}
+
+/**
+ * The system prompt already asks the model for plain text, but this
+ * strips the markers anyway in case it slips one in - "**", "__",
+ * backticks and "#" headings are removed outright (never turned into
+ * HTML - nothing here is ever rendered as markup), leaving their plain
+ * content behind. Line breaks and "- "/"1. " list markers are left
+ * alone; they already read fine without any rendering.
+ */
+export function stripMarkdown(text: string): string {
+  return text
+    .replace(/\*\*/g, '')
+    .replace(/__/g, '')
+    .replace(/`+/g, '')
+    .replace(/^[ \t]{0,3}#{1,6}[ \t]*/gm, '');
 }
 
 /**

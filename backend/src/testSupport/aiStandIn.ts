@@ -6,7 +6,7 @@ import http, { createServer, type Server } from 'http';
  * tell the difference - but the reply is controlled by this process,
  * not a real (billed, non-deterministic) network call.
  *
- * Which of the four modes a request gets is read out of the last user
+ * Which of the modes a request gets is read out of the last user
  * message's own content, prefixed with "STANDIN:" - the test asking the
  * question already controls that text, so no separate control channel
  * is needed. Anything with no recognized prefix gets a plain, harmless
@@ -55,6 +55,12 @@ export async function startAiStandIn(): Promise<AiStandIn> {
       if (lastUserMessage.includes('STANDIN:USELESS')) {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(reply("I'm not sure what you mean - could you tell me more?"));
+        return;
+      }
+
+      if (lastUserMessage.includes('STANDIN:MARKDOWN')) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(reply('# Heading\n**Fix mobile navigation**\nUse `npm test` and __run it__ first.\n- one\n- two'));
         return;
       }
 

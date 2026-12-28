@@ -1,6 +1,8 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const BASE_URL = process.env.BASE_URL || 'https://valex-delta.vercel.app';
+// Local by default - this suite must never run against the live site or
+// its live database unless BASE_URL/BACKEND_URL are explicitly overridden.
+const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 
 export default defineConfig({
   testDir: './specs',
@@ -13,20 +15,31 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: BASE_URL,
-    trace: 'off',
+    trace: 'retain-on-failure',
     screenshot: 'off',
     video: 'off',
   },
   projects: [
     {
-      name: 'desktop',
+      name: 'chromium',
       use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
-      testIgnore: /mobile\.spec\.ts/,
+      testIgnore: /mobile-smoke\.spec\.ts/,
     },
     {
-      name: 'mobile',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 390, height: 844 } },
-      testMatch: /mobile\.spec\.ts/,
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 } },
+      testIgnore: /mobile-smoke\.spec\.ts/,
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'], viewport: { width: 1440, height: 900 } },
+      testIgnore: /mobile-smoke\.spec\.ts/,
+    },
+    // Only the main flows, at phone size - every other spec stays desktop-only.
+    {
+      name: 'phone',
+      use: { ...devices['Pixel 5'] },
+      testMatch: /mobile-smoke\.spec\.ts/,
     },
   ],
 });

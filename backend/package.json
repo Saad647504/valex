@@ -1,21 +1,26 @@
 {
   "name": "valex-backend",
   "version": "1.0.0",
-  "description": "Backend API for Valex - Professional task management system",
-  "main": "src/ultra-minimal.js",
-    "scripts": {
-      "dev": "nodemon src/ultra-minimal.js",
-      "build": "echo 'No build needed for ultra-minimal.js'",
-      "start": "node src/ultra-minimal.js",
-      "typecheck": "tsc --noEmit",
-      "postinstall": "prisma generate",
-      "migrate:deploy": "prisma migrate deploy",
-      "db:migrate": "prisma migrate dev",
-      "db:generate": "prisma generate",
-      "db:studio": "prisma studio",
-      "db:seed": "ts-node src/scripts/seed.ts",
-      "db:reset": "prisma migrate reset"
-    },
+  "description": "Backend API for Valex, a real-time Kanban board with GitHub commit linking",
+  "main": "dist/server.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev": "dotenv -e .env.local-dev -- npm run assert-local-db && dotenv -e .env.local-dev -- nodemon --watch src --ext ts --exec \"ts-node -r tsconfig-paths/register src/server.ts\"",
+    "build": "tsc -p . && tsc-alias -p tsconfig.json",
+    "start": "node dist/server.js",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "prisma generate",
+    "migrate:deploy": "prisma migrate deploy",
+    "db:generate": "prisma generate",
+    "assert-local-db": "node scripts/assert-local-db.js",
+    "db:migrate:dev": "dotenv -e .env.local-dev -- npm run assert-local-db && dotenv -e .env.local-dev -- prisma migrate dev",
+    "db:studio:dev": "dotenv -e .env.local-dev -- npm run assert-local-db && dotenv -e .env.local-dev -- prisma studio",
+    "db:seed:dev": "dotenv -e .env.local-dev -- npm run assert-local-db && dotenv -e .env.local-dev -- ts-node src/scripts/seed.ts",
+    "db:reset:dev": "dotenv -e .env.local-dev -- npm run assert-local-db && dotenv -e .env.local-dev -- prisma migrate reset",
+    "test": "dotenv -e .env.local-dev -- npm run assert-local-db && dotenv -e .env.local-dev -- vitest run"
+  },
   "keywords": [
     "task-management",
     "kanban",
@@ -25,7 +30,7 @@
     "express",
     "prisma"
   ],
-  "author": "Your Name <your.email@example.com>",
+  "author": "Saad Bachaoui <sbach081@uottawa.ca>",
   "license": "MIT",
   "dependencies": {
     "@prisma/client": "^6.14.0",
@@ -34,16 +39,15 @@
     "cors": "^2.8.5",
     "dotenv": "^17.2.1",
     "express": "^5.1.0",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.1",
-    "multer": "^2.0.2",
-    "nodemailer": "^7.0.5",
     "openai": "^5.15.0",
-    "pg": "^8.16.3",
     "prisma": "^6.14.0",
     "socket.io": "^4.8.1",
-    "ts-node": "^10.9.2"
+    "ts-node": "^10.9.2",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -54,6 +58,14 @@
     "@types/jsonwebtoken": "^9.0.10",
     "@types/morgan": "^1.9.10",
     "@types/node": "^24.3.0",
-    "typescript": "^5.7.2"
+    "@types/supertest": "^7.2.1",
+    "dotenv-cli": "^11.1.0",
+    "nodemon": "^3.1.14",
+    "socket.io-client": "^4.8.4",
+    "supertest": "^7.3.2",
+    "tsc-alias": "^1.9.12",
+    "tsconfig-paths": "^4.2.0",
+    "typescript": "^5.7.2",
+    "vitest": "^4.1.12"
   }
 }

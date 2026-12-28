@@ -1,6 +1,9 @@
 {
-  "name": "frontend",
-  "version": "0.1.0",
+  "name": "valex-frontend",
+  "version": "1.0.0",
+  "description": "Frontend for Valex, a real-time Kanban board with GitHub commit linking",
+  "author": "Saad Bachaoui <sbach081@uottawa.ca>",
+  "license": "MIT",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -9,32 +12,11 @@
     "lint": "next lint"
   },
   "dependencies": {
-    "@dnd-kit/core": "^6.3.1",
-    "@dnd-kit/sortable": "^10.0.0",
-    "@dnd-kit/utilities": "^3.2.2",
-    "@headlessui/react": "^2.2.7",
-    "@heroicons/react": "^2.2.0",
-    "@radix-ui/react-dialog": "^1.3.3",
-    "@radix-ui/react-dropdown-menu": "^2.2.3",
-    "@radix-ui/react-separator": "^1.2.2",
-    "@radix-ui/react-slot": "^1.5.2",
-    "@radix-ui/react-tabs": "^1.2.3",
-    "@radix-ui/react-tooltip": "^1.4.3",
-    "axios": "^1.11.0",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "framer-motion": "^12.23.12",
     "lucide-react": "^0.540.0",
     "next": "14.2.32",
     "react": "^18",
     "react-dom": "^18",
-    "react-hot-toast": "^2.6.0",
-    "react-icons": "^5.7.0",
-    "recharts": "^3.1.2",
-    "sharp": "^0.35.6",
-    "socket.io-client": "^4.8.1",
-    "tailwind-merge": "^3.7.3",
-    "tailwindcss-animate": "^1.0.7"
+    "socket.io-client": "^4.8.1"
   },
   "devDependencies": {
     "@types/node": "^20",
@@ -42,8 +24,6 @@
     "@types/react-dom": "^18",
     "eslint": "^8",
     "eslint-config-next": "14.2.32",
-    "postcss": "^8",
-    "tailwindcss": "^3.4.1",
     "typescript": "^5"
   }
 }

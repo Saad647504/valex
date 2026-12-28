@@ -48,6 +48,26 @@ const dispatchSlowState = (detail: SlowRequestDetail) => {
   }
 };
 
+// A session that really ended - a 401 on a request that carried a
+// token, meaning the server itself rejected it
+// (expired, password changed elsewhere, account deleted), as opposed to
+// never having had one, or a login/register attempt's own "wrong
+// password" (handled locally by that form, not here). Dispatched once,
+// centrally, so every caller - not just the one that happened to notice -
+// reacts the same way: auth.tsx clears the stale token and shows the
+// login dialog with this reason, instead of quietly falling back to the
+// demo as if nothing happened.
+export const SESSION_ENDED_EVENT = 'api:session-ended';
+export interface SessionEndedDetail {
+  reason: string;
+}
+
+export interface ApiError extends Error {
+  status?: number;
+  code?: string;
+  body?: { error?: string; message?: string };
+}
+
 // Generic API request helper
 const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
   const token = getAuthToken();
@@ -83,17 +103,28 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     const response = await fetch(fullUrl, config);
 
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({ error: 'Network error' }));
-      const err: any = new Error(errorBody.error || `HTTP ${response.status}`);
+      const errorBody: { error?: string; message?: string } = await response.json().catch(() => ({ error: 'Network error' }));
+      if (response.status === 401 && token && !endpoint.startsWith('/api/auth/')) {
+        setAuthToken(null);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent<SessionEndedDetail>(SESSION_ENDED_EVENT, {
+              detail: { reason: errorBody.error || 'Your session ended. Please log in again.' },
+            })
+          );
+        }
+      }
+      const err = new Error(errorBody.error || `HTTP ${response.status}`) as ApiError;
       err.status = response.status;
       err.body = errorBody;
       throw err;
     }
 
     return await response.json();
-  } catch (fetchError: any) {
-    if (fetchError?.name === 'AbortError') {
-      const timeoutErr: any = new Error('The server is taking too long to respond. Please try again in a moment.');
+  } catch (fetchError: unknown) {
+    const err = fetchError as ApiError | null;
+    if (err?.name === 'AbortError') {
+      const timeoutErr = new Error('The server is taking too long to respond. Please try again in a moment.') as ApiError;
       timeoutErr.code = 'TIMEOUT';
       // eslint-disable-next-line no-console
       console.error('API: Request timed out:', fullUrl);
@@ -104,7 +135,7 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     // fetchError.body.error to the user, so logging it as a console error
     // would misreport normal user-input rejection as a bug. Only genuine
     // faults (network failure, no status at all, or a 5xx) get logged.
-    if (typeof fetchError?.status !== 'number' || fetchError.status >= 500) {
+    if (typeof err?.status !== 'number' || err.status >= 500) {
       // eslint-disable-next-line no-console
       console.error('API: Fetch failed:', fetchError);
     }
@@ -147,7 +178,7 @@ export const authAPI = {
     firstName: string;
     lastName: string;
     email: string;
-    username: string;
+    username?: string;
     password: string;
   }) => apiRequest('/api/auth/register', {
     method: 'POST',
@@ -196,6 +227,8 @@ export const projectAPI = {
       method: 'PUT',
       body: JSON.stringify(projectData),
     }),
+
+  getActivity: (projectId: string) => apiRequest(`/api/projects/${projectId}/activity`),
 };
 
 // Task APIs
@@ -208,13 +241,26 @@ export const taskAPI = {
     assigneeId?: string;
     priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
     estimatedMinutes?: number;
+    dueDate?: string | null;
     useAI?: boolean;
+    // Round-tripped by the server (never stored) in both the HTTP
+    // response and the live task-created event, so whichever of those
+    // two a creating tab sees first can match the other to this exact
+    // create - see serverstore.ts's createTask()/settleCreatedTask().
+    clientId?: string;
   }) => apiRequest('/api/tasks', {
     method: 'POST',
     body: JSON.stringify(taskData),
   }),
 
-  updateTask: (taskId: string, taskData: any) => apiRequest(`/api/tasks/${taskId}`, {
+  updateTask: (taskId: string, taskData: {
+    title?: string;
+    description?: string;
+    assigneeId?: string | null;
+    priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+    estimatedMinutes?: number | null;
+    dueDate?: string | null;
+  }) => apiRequest(`/api/tasks/${taskId}`, {
     method: 'PATCH',
     body: JSON.stringify(taskData),
   }),
@@ -234,27 +280,68 @@ export const taskAPI = {
   deleteTask: (taskId: string) => apiRequest(`/api/tasks/${taskId}`, {
     method: 'DELETE',
   }),
+
+  // Matches the real move route's shape ({columnId, afterTaskId}) - added
+  // alongside the older moveTask above rather than changing it, since that
+  // one's still called from the pre-redesign (now unreachable) UI.
+  moveTaskTo: (taskId: string, moveData: { columnId: string; afterTaskId: string | null | undefined }) =>
+    apiRequest(`/api/tasks/${taskId}/move`, {
+      method: 'PATCH',
+      body: JSON.stringify(moveData),
+    }),
+
+  getComments: (taskId: string) => apiRequest(`/api/tasks/${taskId}/comments`),
+
+  addComment: (taskId: string, content: string, clientId?: string) => apiRequest(`/api/tasks/${taskId}/comments`, {
+    method: 'POST',
+    body: JSON.stringify({ content, clientId }),
+  }),
+
+  getChecklist: (taskId: string) => apiRequest(`/api/tasks/${taskId}/checklist`),
+
+  addChecklistItem: (taskId: string, text: string, clientId?: string) => apiRequest(`/api/tasks/${taskId}/checklist`, {
+    method: 'POST',
+    body: JSON.stringify({ text, clientId }),
+  }),
+
+  setChecklistItemDone: (taskId: string, itemId: string, completed: boolean) =>
+    apiRequest(`/api/tasks/${taskId}/checklist/${itemId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ completed }),
+    }),
+
+  deleteChecklistItem: (taskId: string, itemId: string) => apiRequest(`/api/tasks/${taskId}/checklist/${itemId}`, {
+    method: 'DELETE',
+  }),
 };
 
 // Analytics APIs
 export const analyticsAPI = {
-  getProjectAnalytics: (projectKey: string) => 
+  getProjectAnalytics: (projectKey: string) =>
     apiRequest(`/api/analytics/project/key/${projectKey}`),
-    
+
   getPersonalAnalytics: (userId: string) =>
     apiRequest(`/api/analytics/user/${userId}`),
+
+  // The routes above are the pre-redesign shape, left as-is for the
+  // unreachable old UI. The real backend now serves these instead.
+  getMyWindow: (days: 7 | 14, timezone: string) =>
+    apiRequest(`/api/analytics/me?days=${days}&timezone=${encodeURIComponent(timezone)}`),
+
+  getProjectWindow: (projectId: string, days: 7 | 14, timezone: string) =>
+    apiRequest(`/api/analytics/project/${projectId}?days=${days}&timezone=${encodeURIComponent(timezone)}`),
 };
 
 // Search APIs
 export const searchAPI = {
-  search: (query: string, filters?: any) => apiRequest('/api/search', {
+  search: (query: string, filters?: Record<string, unknown>) => apiRequest('/api/search', {
     method: 'POST',
     body: JSON.stringify({ query, ...filters }),
   }),
 
   searchTasks: (body: {
     projectId: string;
-    filters?: any;
+    filters?: Record<string, unknown>;
     page?: number;
     limit?: number;
   }) => apiRequest('/api/search/tasks', {
@@ -265,7 +352,7 @@ export const searchAPI = {
 
 // AI APIs
 export const aiAPI = {
-  chat: (message: string, context?: any) => apiRequest('/api/ai/chat', {
+  chat: (message: string, context?: unknown) => apiRequest('/api/ai/chat', {
     method: 'POST',
     body: JSON.stringify({ message, context }),
   }),
@@ -281,6 +368,38 @@ export const aiAPI = {
   }),
 
   getInsights: () => apiRequest('/api/ai/insights'),
+
+  // Current route shapes, project-scoped - added alongside the above
+  // rather than changing it, since that's still called from the
+  // pre-redesign (now unreachable) UI.
+  chatInProject: (message: string, projectId: string) => apiRequest('/api/ai/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message, projectId }),
+  }),
+
+  suggestTasksForProject: (projectId: string, context?: string) => apiRequest('/api/ai/suggest-tasks', {
+    method: 'POST',
+    body: JSON.stringify({ projectId, context }),
+  }),
+
+  // No account for the demo - a plain fetch, not apiRequest, since there's
+  // never an auth token to attach and this must work with none.
+  demoChat: async (message: string, context: unknown) => {
+    const res = await fetch(`${API_BASE}/api/ai/demo/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, context }),
+    });
+    const body: { error?: string; message?: string } = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(body.message || body.error || `HTTP ${res.status}`) as ApiError;
+      err.status = res.status;
+      err.body = body;
+      throw err;
+    }
+    // The route always sends { message } on 200 - only the error path omits it.
+    return body as { message: string };
+  },
 };
 
 // Session APIs
@@ -307,7 +426,11 @@ export const sessionAPI = {
     method: 'POST',
   }),
 
-  getStats: (period?: '1d' | '7d' | '30d') => apiRequest('/api/sessions/stats', {
+  resumeSession: (sessionId: string) => apiRequest(`/api/sessions/${sessionId}/resume`, {
+    method: 'POST',
+  }),
+
+  getStats: () => apiRequest('/api/sessions/stats', {
     method: 'GET',
   }),
 
@@ -330,6 +453,7 @@ export const notesAPI = {
     color?: string;
     tags?: string[];
     projectId?: string;
+    isPrivate?: boolean;
   }) => apiRequest('/api/notes', {
     method: 'POST',
     body: JSON.stringify(noteData),
@@ -343,6 +467,7 @@ export const notesAPI = {
     projectId?: string;
     isPinned?: boolean;
     isStarred?: boolean;
+    isPrivate?: boolean;
   }) => apiRequest(`/api/notes/${noteId}`, {
     method: 'PATCH',
     body: JSON.stringify(noteData),
@@ -356,8 +481,48 @@ export const notesAPI = {
 };
 
 // GitHub APIs
+export type GithubConnectOutcome =
+  | { status: 'needs-install'; installUrl: string }
+  | { status: 'no-repositories'; installSettingsUrl?: string }
+  | { status: 'pick'; pickToken: string; options: Array<{ installationId: number; repositoryId: number; repositoryFullName: string; installSettingsUrl: string }> }
+  | { status: 'error'; message: string };
+
+export type GithubCallbackResult =
+  | { kind: 'account'; result: { status: 'linked'; githubLogin: string } | { status: 'error'; message: string } }
+  | { kind: 'project'; projectKey: string; result: GithubConnectOutcome }
+  | { kind: 'cancelled'; projectKey: string | null };
+
 export const githubAPI = {
+  // Pre-existing, unrelated to the newer GithubConnection status -
+  // still used by the older GithubBadge dashboard widget, left as-is.
   getStatus: () => apiRequest('/api/github/status'),
+
+  getConfig: (): Promise<{ enabled: boolean }> => apiRequest('/api/github/config'),
+
+  getAccountLink: (): Promise<{ linked: boolean; githubLogin?: string }> => apiRequest('/api/github/account/link'),
+
+  // No redirectUri here, or in connectStart below - the server builds
+  // the one fixed callback address itself, it never takes one from
+  // the browser.
+  linkAccountStart: (): Promise<{ authorizeUrl: string }> => apiRequest('/api/github/account/link/start', { method: 'POST', body: JSON.stringify({}) }),
+
+  unlinkAccount: () => apiRequest('/api/github/account/link', { method: 'DELETE' }),
+
+  connectStart: (projectId: string): Promise<{ authorizeUrl: string }> =>
+    apiRequest(`/api/github/projects/${projectId}/connect/start`, { method: 'POST', body: JSON.stringify({}) }),
+
+  // The one shared landing spot for both flows - which of the two a
+  // given `code`/`state` (or `error`) belongs to is decided server-side
+  // from the state itself, never from the URL this was reached at.
+  callback: (params: { code: string; state: string } | { error: string; state?: string }): Promise<GithubCallbackResult> =>
+    apiRequest('/api/github/callback', { method: 'POST', body: JSON.stringify(params) }),
+
+  connectFinish: (projectId: string, pickToken: string, repositoryId: number) =>
+    apiRequest(`/api/github/projects/${projectId}/connect/finish`, { method: 'POST', body: JSON.stringify({ pickToken, repositoryId }) }),
+
+  disconnect: (projectId: string) => apiRequest(`/api/github/projects/${projectId}/disconnect`, { method: 'POST' }),
+
+  getProjectStatus: (projectId: string) => apiRequest(`/api/github/projects/${projectId}/status`),
 };
 
 
@@ -375,6 +540,10 @@ export const userAPI = {
     username?: string;
     email?: string;
     avatar?: string;
+    avatarColor?: string;
+    chosenDesk?: string;
+    reducedMotion?: boolean;
+    currentPassword?: string;
   }) => apiRequest('/api/users/profile', {
     method: 'PUT',
     body: JSON.stringify(profileData),
@@ -394,6 +563,11 @@ export const userAPI = {
   }) => apiRequest(`/api/team/projects/${projectId}/invite-user`, {
     method: 'POST',
     body: JSON.stringify(userData),
+  }),
+
+  deleteAccount: (password: string) => apiRequest('/api/users/me', {
+    method: 'DELETE',
+    body: JSON.stringify({ password }),
   }),
 };
 
@@ -424,16 +598,39 @@ export const teamAPI = {
   // Get project members
   getMembers: (projectId: string) => apiRequest(`/api/team/projects/${projectId}/members`),
 
+  // Get a project's own pending invitations (admin/owner only)
+  getProjectInvitations: (projectId: string) => apiRequest(`/api/team/projects/${projectId}/invitations`),
+
   // Remove member from project
   removeMember: (projectId: string, memberId: string) => apiRequest(`/api/team/projects/${projectId}/members/${memberId}`, {
     method: 'DELETE',
   }),
+
+  // Leave a project you don't own
+  leaveProject: (projectId: string) => apiRequest(`/api/team/projects/${projectId}/leave`, {
+    method: 'POST',
+  }),
+
+  // Cancel a pending invitation by its own id
+  cancelInvitation: (projectId: string, invitationId: string) =>
+    apiRequest(`/api/team/projects/${projectId}/invitations/${invitationId}`, {
+      method: 'DELETE',
+    }),
 
   // Update member role
   updateMemberRole: (projectId: string, memberId: string, role: string) => apiRequest(`/api/team/projects/${projectId}/members/${memberId}/role`, {
     method: 'PATCH',
     body: JSON.stringify({ role }),
   }),
+
+  // Matches the real route's method (PUT, not PATCH) - added alongside
+  // updateMemberRole above rather than changing it, since that's still
+  // called from the pre-redesign (now unreachable) UI.
+  setMemberRole: (projectId: string, memberId: string, role: 'ADMIN' | 'MEMBER' | 'VIEWER') =>
+    apiRequest(`/api/team/projects/${projectId}/members/${memberId}/role`, {
+      method: 'PUT',
+      body: JSON.stringify({ role }),
+    }),
 
   // Get pending invitations for current user
   getPendingInvitations: () => apiRequest('/api/team/invitations/pending'),
@@ -458,6 +655,19 @@ export const teamAPI = {
 
   // Check if invitation can be sent
   canInvite: (projectId: string, email: string) => apiRequest(`/api/team/projects/${projectId}/can-invite/${encodeURIComponent(email)}`),
+
+  // The "Copy invite link" flow - looking up a link's preview needs no
+  // account yet, so this one bypasses apiRequest's Authorization header
+  // (harmless either way, but this can be called before any login).
+  getInvitationPreview: (token: string) => apiRequest(`/api/team/invitations/by-token/${token}`),
+
+  acceptInvitationByToken: (token: string) => apiRequest(`/api/team/invitations/by-token/${token}/accept`, {
+    method: 'POST',
+  }),
+
+  declineInvitationByToken: (token: string) => apiRequest(`/api/team/invitations/by-token/${token}/decline`, {
+    method: 'POST',
+  }),
 };
 
 export default {

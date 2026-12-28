@@ -3,4 +3,6 @@ test-results/
 playwright-report/
 storageState*.json
 .cleanup-ids.json
+.e2e-account-pool.json
+.e2e-fixture-user.json
 .env

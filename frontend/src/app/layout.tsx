@@ -1,21 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, Inter_Tight, Kalam } from "next/font/google";
-import "./globals.css";
-import { AuthProvider } from "@/contexts/authcontext";
-import { PerformanceProvider } from "@/contexts/performancecontext";
-import { ProjectProvider } from "@/contexts/projectcontext";
-import { TimerProvider } from "@/contexts/timercontext";
-import { NotificationProvider } from "@/contexts/notificationcontext";
-import WakingServerBanner from "@/components/shared/wakingserverbanner";
-import DemoBanner from "@/components/shared/demobanner";
-
-const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
-const interTight = Inter_Tight({ subsets: ["latin"], variable: "--font-inter-tight" });
-const kalam = Kalam({
-  subsets: ["latin"],
-  weight: ["300", "400", "700"],
-  variable: "--font-handwriting"
-});
+import Providers from "./providers";
 
 export const metadata: Metadata = {
   metadataBase: new URL('https://valex-delta.vercel.app'),
@@ -52,22 +36,8 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${interTight.variable} ${inter.className} ${kalam.variable} bg-bg text-ink`}>
-        <WakingServerBanner />
-        <PerformanceProvider>
-          <AuthProvider>
-            <ProjectProvider>
-              <TimerProvider>
-                <NotificationProvider>
-                  <div className="relative z-10">
-                    {children}
-                  </div>
-                  <DemoBanner />
-                </NotificationProvider>
-              </TimerProvider>
-            </ProjectProvider>
-          </AuthProvider>
-        </PerformanceProvider>
+      <body>
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

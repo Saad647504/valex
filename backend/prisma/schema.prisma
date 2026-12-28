@@ -20,6 +20,12 @@ model User {
   isDemo      Boolean  @default(false)
   aiRequestCount   Int      @default(0)
   aiRequestResetAt DateTime @default(now())
+  passwordChangedAt DateTime @default(now())
+  // Interface preferences carried over from the redesigned frontend's own
+  // settings, once a real account exists to save them to.
+  avatarColor      String?
+  chosenDesk       String?
+  reducedMotion    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -36,6 +42,10 @@ model User {
   receivedInvitations ProjectInvitation[] @relation("InvitationInvitee")
   colleagueRelations  ColleagueRelation[] @relation("ColleagueFrom")
   colleagueOf         ColleagueRelation[] @relation("ColleagueTo")
+  activities          Activity[]
+  githubConnections   GithubConnection[]
+  githubIdentity      GithubIdentity?
+  githubOAuthStates   GithubOAuthState[]
 
   @@map("users")
 }
@@ -44,7 +54,7 @@ model Project {
   id          String   @id @default(cuid())
   name        String
   description String?
-  key         String   @unique
+  key         String
   color       String   @default("#3B82F6")
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
@@ -58,7 +68,14 @@ model Project {
   focusSessions FocusSession[]
   notes       Note[]
   invitations ProjectInvitation[]
+  activities  Activity[]
+  githubConnection GithubConnection?
+  githubCommits    GithubCommit[]
+  githubOAuthStates GithubOAuthState[]
 
+  // A key only has to be unique for the owner who picked it - two different
+  // owners can both use "FT" for their own project.
+  @@unique([ownerId, key])
   @@map("projects")
 }
 
@@ -94,7 +111,13 @@ model Task {
   id              String     @id @default(cuid())
   title           String
   description     String?
-  key             String     @unique
+  // No stored display key ("FT-14") - a project's key can change after
+  // the task exists, and a copy baked in at creation time would then be
+  // wrong forever. The label is always `${project.key}-${number}`,
+  // computed fresh wherever a task is returned (lib/taskLabel.ts).
+  // number is assigned by nextTaskNumber() (lib/taskNumber.ts), never
+  // reused, and (projectId, number) is what uniqueness rests on.
+  number          Int
   status          TaskStatus @default(TODO)
   priority        Priority   @default(MEDIUM)
   position        Float
@@ -118,8 +141,186 @@ model Task {
   comments    Comment[]
   timeEntries TimeEntry[]
   focusSessions FocusSession[]
+  checklistItems ChecklistItem[]
+  githubCommits  GithubCommit[]
+  githubCommitTasks GithubCommitTask[]
 
+  @@unique([projectId, number])
   @@map("tasks")
+}
+
+model ChecklistItem {
+  id        String   @id @default(cuid())
+  text      String
+  completed Boolean  @default(false)
+  position  Float
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId    String
+
+  @@map("checklist_items")
+}
+
+/// One row per change worth showing in an activity feed, written in the
+/// same DB transaction as the change itself (see lib/activity.ts) so the
+/// feed can never disagree with what actually happened.
+model Activity {
+  id          String   @id @default(cuid())
+  type        String
+  description String
+  data        Json?
+  createdAt   DateTime @default(now())
+
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String
+  actor       User     @relation(fields: [actorId], references: [id])
+  actorId     String
+  taskId      String?
+
+  @@map("activities")
+}
+
+model GithubConnection {
+  id                 String   @id @default(cuid())
+  installationId      String
+  // GitHub's immutable numeric id for the repository - repositoryFullName
+  // is only a display cache, refreshed on each catch-up poll, so a
+  // rename on GitHub never breaks the connection (BUILD.md Phase 4
+  // point 1). Nullable only because connections made before this field
+  // existed have no value yet; a fresh connect always sets it.
+  repositoryId        Int?
+  repositoryFullName  String
+  // When the repository or installation last answered a catch-up poll
+  // or a webhook, successfully - shown to the board as "Checked just
+  // now" (point 7's honest states) and used to resume polling from the
+  // right place after a gap.
+  lastCheckedAt       DateTime?
+  // Set once GitHub has told us this installation/repository is no
+  // longer reachable (access removed, repository deleted) - point 7.
+  // Cleared automatically the next time a poll or webhook succeeds.
+  accessLost          Boolean  @default(false)
+  connectedAt         DateTime @default(now())
+
+  project     Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId   String  @unique
+  connectedBy User    @relation(fields: [connectedById], references: [id])
+  connectedById String
+
+  @@map("github_connections")
+}
+
+model GithubCommit {
+  id                 String   @id @default(cuid())
+  sha                String
+  message            String
+  authorName         String
+  authorGithubLogin  String?
+  url                String
+  committedAt        DateTime
+  createdAt          DateTime @default(now())
+
+  project   Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+  // Deprecated by GithubCommitTask below (one commit can name several
+  // tasks - BUILD.md Phase 4 point 1) - kept, and still set to the
+  // first linked task for backward compatibility, but no longer the
+  // source of truth for display. Never removed: "add things only,
+  // delete no data."
+  task      Task?   @relation(fields: [taskId], references: [id])
+  taskId    String?
+  tasks     GithubCommitTask[]
+
+  @@unique([projectId, sha])
+  @@map("github_commits")
+}
+
+/// Which tasks a commit names, and whether that link has already moved
+/// its task to Done - the only record of "did this already finish the
+/// task", so a re-delivered webhook or a later catch-up poll re-seeing
+/// the same commit can never finish the same task twice (point 3), even
+/// if a person has since dragged the task back out of Done.
+model GithubCommitTask {
+  id            String   @id @default(cuid())
+  finishedTask  Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  commit   GithubCommit @relation(fields: [commitId], references: [id], onDelete: Cascade)
+  commitId String
+  task     Task         @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  taskId   String
+
+  @@unique([commitId, taskId])
+  @@map("github_commit_tasks")
+}
+
+/// One row per X-GitHub-Delivery id ever accepted - a webhook retried
+/// after a slow-to-wake server answers, or genuinely redelivered by
+/// GitHub, hits this table's unique id and is a no-op the second time
+/// (point 3's "the same delivery twice... counts once"). Survives a
+/// restart, unlike an in-memory set - this free-tier server sleeps.
+model GithubWebhookDelivery {
+  id         String   @id
+  receivedAt DateTime @default(now())
+
+  @@map("github_webhook_deliveries")
+}
+
+/// A person's own link from their Valex account to their GitHub account,
+/// made once (Settings, or implicitly while connecting a project's repo)
+/// and independent of which project they're on. A commit's author is
+/// matched to a Valex account only through this table - never through
+/// the free-text name/email a commit carries, which anyone can forge
+/// (point 8).
+model GithubIdentity {
+  id            String   @id @default(cuid())
+  githubUserId  Int      @unique
+  githubLogin   String
+  linkedAt      DateTime @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId String @unique
+
+  @@map("github_identities")
+}
+
+/// One-time server-side state for a GitHub OAuth round trip - the
+/// `state` query parameter sent to GitHub (point 4: "random, stored as
+/// a hash, works once, lasts 10 minutes, and belongs to that person and
+/// that project"), and, once that leg comes back, the same row rotated
+/// into a second one-time token guarding the "pick a repository" step.
+/// `options` only exists once the callback has actually verified, with
+/// the person's own GitHub sign-in, which installations/repositories
+/// they may choose from - finishing a connection only ever looks a
+/// chosen repository up in here, never trusts one named directly in
+/// the request (point 5).
+model GithubOAuthState {
+  id         String    @id @default(cuid())
+  tokenHash  String    @unique
+  options    Json?
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
+  // Null for linking a personal GitHub identity (no project involved);
+  // set for a per-project repository connection.
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String?
+
+  @@map("github_oauth_states")
+}
+
+/// One counter row per project, used under a row lock to hand out the next
+/// task number - never two tasks in the same project racing for the same
+/// number, and a deleted task's number is never reused.
+model ProjectTaskCounter {
+  projectId String @id
+  lastValue Int    @default(0)
+
+  @@map("project_task_counters")
 }
 
 model Comment {
@@ -160,6 +361,13 @@ model FocusSession {
   status         SessionStatus    @default(ACTIVE)
   notes          String?
   startedAt      DateTime         @default(now())
+  // Clock-based pause tracking: pausedAt is set while PAUSED (null while
+  // running), pausedMs accumulates every pause's length so completing a
+  // session can compute real elapsed active time from timestamps alone -
+  // immune to a refresh, a sleeping computer, or a client-supplied
+  // actualDuration.
+  pausedAt       DateTime?
+  pausedMs       Int              @default(0)
   endedAt        DateTime?
   createdAt      DateTime         @default(now())
   updatedAt      DateTime         @updatedAt
@@ -171,6 +379,12 @@ model FocusSession {
   task           Task?            @relation(fields: [taskId], references: [id])
   taskId         String?
 
+  // "At most one ACTIVE/PAUSED row per user" is enforced by a partial
+  // unique index (focus_sessions_one_live_per_user, migration
+  // 20261226020000) - Prisma's schema DSL can't express a WHERE clause
+  // on @@unique, so it isn't declared here. A future `prisma migrate dev`
+  // diffing against this file alone could otherwise generate a migration
+  // that drops it - if one does, re-add it by hand.
   @@map("focus_sessions")
 }
 
@@ -182,6 +396,10 @@ model Note {
   tags        String[] @default([])
   isPinned    Boolean  @default(false)
   isStarred   Boolean  @default(false)
+  // A note filed under a project can be shared with that project's other
+  // members; defaulting true keeps every note written before this field
+  // existed exactly as private as it always was.
+  isPrivate   Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 

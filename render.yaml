@@ -4,10 +4,18 @@ services:
     runtime: node
     plan: free
     rootDir: backend
-    buildCommand: npm install && npx prisma generate
+    # NODE_ENV=production below applies to this install too, which makes
+    # npm skip devDependencies (typescript, tsc-alias, the @types
+    # packages) by default - --include=dev overrides that so the build
+    # step below actually has the tools it needs. Verified against a
+    # clean checkout with NODE_ENV=production set for install, build,
+    # and start (see the commit this comment shipped in).
+    buildCommand: npm install --include=dev && npx prisma generate && npm run build
     startCommand: npx prisma migrate deploy && npm start
     healthCheckPath: /health
     envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
       - key: NODE_ENV
         value: production
       - key: DATABASE_URL
@@ -17,4 +25,22 @@ services:
       - key: OPENAI_API_KEY
         sync: false
       - key: CORS_ORIGIN
+        sync: false
+      # All optional - the GitHub connection (docs/DEPLOY.md step 5) needs a
+      # GitHub App that doesn't exist yet at first deploy. Leave blank for
+      # now; the app works the same without them, a project just won't
+      # offer connecting to GitHub until these are set.
+      - key: GITHUB_APP_ID
+        sync: false
+      - key: GITHUB_APP_PRIVATE_KEY
+        sync: false
+      - key: GITHUB_APP_CLIENT_ID
+        sync: false
+      - key: GITHUB_APP_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_WEBHOOK_SECRET
+        sync: false
+      - key: GITHUB_APP_SLUG
+        sync: false
+      - key: FRONTEND_ORIGIN
         sync: false

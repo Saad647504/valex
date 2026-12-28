@@ -183,6 +183,23 @@ interface ServerUser {
   avatar?: string | null;
 }
 
+// The live socket echo of a comment/checklist item this tab itself just
+// created carries the clientId it was sent with, back; the embedded one in
+// a task's initial load payload never has one to echo.
+interface ServerComment {
+  id: string;
+  content: string;
+  author: ServerUser;
+  clientId?: string | null;
+}
+
+interface ServerChecklistItem {
+  id: string;
+  text: string;
+  completed: boolean;
+  clientId?: string | null;
+}
+
 interface ServerTask {
   id: string;
   number: number;
@@ -195,13 +212,63 @@ interface ServerTask {
   columnId: string;
   position: number;
   assignee: ServerUser | null;
-  comments?: { id: string; content: string; author: ServerUser }[];
-  checklistItems?: { id: string; text: string; completed: boolean }[];
+  comments?: ServerComment[];
+  checklistItems?: ServerChecklistItem[];
   focusSessions?: { actualDuration: number | null }[];
   // Only ever present on the task-created HTTP response/event for a task
   // this tab (or another tab of the same account) just created - see
   // makeClientId().
   clientId?: string;
+}
+
+interface ServerActivity {
+  taskId: string;
+  actor: ServerUser;
+  type: string;
+  description: string;
+  createdAt: string;
+}
+
+interface ServerInvitation {
+  id: string;
+  email: string;
+  role: string;
+}
+
+interface ServerNotificationData {
+  taskId?: string;
+  invitationId?: string;
+}
+
+interface ServerNotification {
+  id: string;
+  isRead: boolean;
+  message: string;
+  title: string;
+  createdAt: string;
+  type: string;
+  data?: ServerNotificationData | null;
+}
+
+interface ServerNote {
+  id: string;
+  title: string;
+  content?: string | null;
+  tags?: string[];
+  color: string;
+  isPrivate: boolean;
+  isPinned: boolean;
+  createdAt: string;
+}
+
+interface ServerSession {
+  id: string;
+  startedAt: string;
+  pausedMs?: number | null;
+  pausedAt?: string | null;
+  status?: string;
+  project?: { key: string } | null;
+  task?: { number: number } | null;
 }
 
 interface ServerColumn {
@@ -397,7 +464,7 @@ class ServerStore {
           try {
             const res = await fetchActivity(serverId);
             project.activity = res
-              .map((a: any) => {
+              .map((a: ServerActivity) => {
                 const loc = this.taskLocation.get(a.taskId);
                 if (!loc) return null;
                 this.ensurePerson(a.actor, people);
@@ -419,7 +486,7 @@ class ServerStore {
           if (!serverId || myRole !== 'Admin') return;
           try {
             const { invitations } = await teamAPI.getProjectInvitations(serverId);
-            project.invites = (invitations || []).map((inv: any) => [inv.email, ROLE_TO_DEMO[inv.role] ?? 'Member']);
+            project.invites = (invitations || []).map((inv: ServerInvitation) => [inv.email, ROLE_TO_DEMO[inv.role] ?? 'Member']);
             const ids = new Map<string, string>();
             for (const inv of invitations || []) ids.set(inv.email, inv.id);
             this.invitationIds.set(project.key, ids);
@@ -452,7 +519,7 @@ class ServerStore {
         );
       }
 
-      const notes: Note[] = (serverNotes as any[]).map((n) => ({
+      const notes: Note[] = (serverNotes as ServerNote[]).map((n) => ({
         id: n.id,
         t: n.title,
         b: n.content ?? '',
@@ -463,11 +530,11 @@ class ServerStore {
         createdAt: n.createdAt,
       }));
 
-      const notifications: Notification[] = (serverNotifications as any[]).map((n) => this.mapNotification(n));
+      const notifications: Notification[] = (serverNotifications as ServerNotification[]).map((n) => this.mapNotification(n));
 
       const daily = analytics?.daily ?? [];
-      const focusHistory = daily.length === 14 ? daily.map((d: any) => d.focusMinutes) : new Array(14).fill(0);
-      const finishedHistory = daily.length === 14 ? daily.map((d: any) => d.tasksFinished) : new Array(14).fill(0);
+      const focusHistory = daily.length === 14 ? daily.map((d: { focusMinutes: number }) => d.focusMinutes) : new Array(14).fill(0);
+      const finishedHistory = daily.length === 14 ? daily.map((d: { tasksFinished: number }) => d.tasksFinished) : new Array(14).fill(0);
 
       const session = active?.session ?? null;
       this.activeFocusSessionId = session?.id ?? null;
@@ -593,9 +660,9 @@ class ServerStore {
     socket.on('task-updated', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
     socket.on('task-moved', ({ task }: { task: ServerTask }) => this.onTaskUpserted(task));
     socket.on('task-deleted', ({ taskId }: { taskId: string }) => this.onTaskDeleted(taskId));
-    socket.on('comment-added', ({ taskId, comment }: { taskId: string; comment: any }) => this.onCommentAdded(taskId, comment));
-    socket.on('checklist-item-added', ({ taskId, item }: { taskId: string; item: any }) => this.onChecklistAdded(taskId, item));
-    socket.on('checklist-item-updated', ({ taskId, item }: { taskId: string; item: any }) => this.onChecklistUpdated(taskId, item));
+    socket.on('comment-added', ({ taskId, comment }: { taskId: string; comment: ServerComment }) => this.onCommentAdded(taskId, comment));
+    socket.on('checklist-item-added', ({ taskId, item }: { taskId: string; item: ServerChecklistItem }) => this.onChecklistAdded(taskId, item));
+    socket.on('checklist-item-updated', ({ taskId, item }: { taskId: string; item: ServerChecklistItem }) => this.onChecklistUpdated(taskId, item));
     socket.on('checklist-item-deleted', ({ taskId, itemId }: { taskId: string; itemId: string }) =>
       this.onChecklistDeleted(taskId, itemId)
     );
@@ -603,7 +670,7 @@ class ServerStore {
     socket.on('github-connection-updated', ({ projectId, ...status }: { projectId: string } & Parameters<ServerStore['applyGithubStatus']>[1]) =>
       this.onGithubStatusUpdated(projectId, status)
     );
-    socket.on('member-joined', ({ projectId, member }: { projectId: string; member: any }) =>
+    socket.on('member-joined', ({ projectId, member }: { projectId: string; member: { user: ServerUser; role: string } }) =>
       this.onMemberJoined(projectId, member)
     );
     socket.on('member-removed', ({ projectId, userId }: { projectId: string; userId: string }) =>
@@ -612,7 +679,7 @@ class ServerStore {
     socket.on('member-role-updated', ({ projectId, userId, role }: { projectId: string; userId: string; role: string }) =>
       this.onMemberRoleUpdated(projectId, userId, role)
     );
-    socket.on('notification-created', ({ notification }: { notification: any }) => this.onNotificationCreated(notification));
+    socket.on('notification-created', ({ notification }: { notification: ServerNotification }) => this.onNotificationCreated(notification));
     socket.on('removed-from-project', ({ projectId }: { projectId: string }) =>
       this.onProjectGoneForMe(projectId, 'You were removed from that project')
     );
@@ -855,7 +922,7 @@ class ServerStore {
     };
   }
 
-  private mapNotification(n: any): Notification {
+  private mapNotification(n: ServerNotification): Notification {
     const data = n.data || {};
     this.rawNotificationData.set(n.id, data);
     const loc = data.taskId ? this.taskLocation.get(data.taskId) : undefined;
@@ -914,11 +981,11 @@ class ServerStore {
     this.projectCreateWaiters.set(key, waiter);
     void projectAPI
       .createProject({ name, description: desc, key })
-      .then(({ project }: { project: any }) => {
+      .then(({ project }: { project: ServerProject }) => {
         this.projectIdByKey.set(project.key, project.id);
         this.columnIdsByProjectId.set(
           project.id,
-          [...project.columns].sort((a: any, b: any) => a.position - b.position).map((c: any) => c.id)
+          [...project.columns].sort((a, b) => a.position - b.position).map((c) => c.id)
         );
         this.projectCreateWaiters.delete(key);
         waiter.resolve(project.id);
@@ -1707,7 +1774,7 @@ class ServerStore {
       }
       try {
         const { session } = (await sessionAPI.startSession({ duration: 24 * 60 * 60, projectId: serverProjectId, taskId: cuid })) as {
-          session: any;
+          session: ServerSession;
         };
         this.activeFocusSessionId = session.id;
         this.focusSessionWaiter = null;
@@ -1944,7 +2011,7 @@ class ServerStore {
     if (dataInvitationId) void teamAPI.declineInvitation(dataInvitationId).catch((err) => say(apiErrorMessage(err)));
   }
 
-  private rawNotificationData = new Map<string, any>();
+  private rawNotificationData = new Map<string, ServerNotificationData>();
 
   private pendingInvitationIdFor(notificationId: string): string | undefined {
     return this.rawNotificationData.get(notificationId)?.invitationId;
@@ -2219,7 +2286,7 @@ class ServerStore {
     });
   }
 
-  private onCommentAdded(taskCuid: string, comment: any) {
+  private onCommentAdded(taskCuid: string, comment: ServerComment) {
     const loc = this.taskLocation.get(taskCuid);
     if (!loc) return;
     const key = this.keyForProjectId(loc.projectId);
@@ -2244,7 +2311,7 @@ class ServerStore {
     });
   }
 
-  private onChecklistAdded(taskCuid: string, item: any) {
+  private onChecklistAdded(taskCuid: string, item: ServerChecklistItem) {
     const loc = this.taskLocation.get(taskCuid);
     if (!loc) return;
     const key = this.keyForProjectId(loc.projectId);
@@ -2259,9 +2326,10 @@ class ServerStore {
     // clientId this tab never registered (or none at all), and must be
     // appended as a brand new step below instead of stealing this tab's
     // own pending slot.
-    const pending = item.clientId ? this.pendingChecklistCreatesByClientId.get(item.clientId) : undefined;
-    if (pending && ids[pending.index] === '') {
-      this.pendingChecklistCreatesByClientId.delete(item.clientId);
+    const clientId = item.clientId;
+    const pending = clientId ? this.pendingChecklistCreatesByClientId.get(clientId) : undefined;
+    if (clientId && pending && ids[pending.index] === '') {
+      this.pendingChecklistCreatesByClientId.delete(clientId);
       ids[pending.index] = item.id;
       this.checklistItemIds.set(taskCuid, ids);
       this.resolveChecklistItemWaiter(taskCuid, pending.index, item.id);
@@ -2275,7 +2343,7 @@ class ServerStore {
     });
   }
 
-  private onChecklistUpdated(taskCuid: string, item: any) {
+  private onChecklistUpdated(taskCuid: string, item: ServerChecklistItem) {
     const loc = this.taskLocation.get(taskCuid);
     if (!loc) return;
     const key = this.keyForProjectId(loc.projectId);
@@ -2431,14 +2499,14 @@ class ServerStore {
     return found;
   }
 
-  private onNotificationCreated(n: any) {
+  private onNotificationCreated(n: ServerNotification) {
     this.update((d) => {
       d.notifications.unshift(this.mapNotification(n));
     });
   }
 }
 
-async function fetchActivity(projectId: string): Promise<any[]> {
+async function fetchActivity(projectId: string): Promise<ServerActivity[]> {
   const { activities } = await projectAPI.getActivity(projectId);
   return activities || [];
 }
@@ -2478,7 +2546,7 @@ function NOTE_COLOR_HEX(index: number): string {
   return NOTE_PALETTE[index] ?? NOTE_PALETTE[0];
 }
 
-function elapsedSecondsFromSession(session: any): number {
+function elapsedSecondsFromSession(session: ServerSession): number {
   const startedAt = new Date(session.startedAt).getTime();
   const pausedMs = session.pausedMs || 0;
   const pausedSince = session.status === 'PAUSED' && session.pausedAt ? Date.now() - new Date(session.pausedAt).getTime() : 0;

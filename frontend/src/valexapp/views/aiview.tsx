@@ -11,14 +11,6 @@ const TRIES = ['What should I do first?', 'Check the team workload', 'Give me ta
 const DEMO_IDEAS = ['Write a test for broken messages', 'Test the site on slow phones', 'Check color contrast on every page'];
 const AI_UNAVAILABLE = "The AI can't answer right now. Try again.";
 
-function hm(minutes: number): string {
-  const h = Math.floor(minutes / 60);
-  const m = Math.round(minutes % 60);
-  return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ') || '0 min';
-}
-function mins(e: string): number {
-  return e.includes('h') ? parseFloat(e) * 60 : parseFloat(e);
-}
 function plural(n: number, w: string): string {
   return `${n} ${w}${n === 1 ? '' : 's'}`;
 }

@@ -62,6 +62,12 @@ export interface SessionEndedDetail {
   reason: string;
 }
 
+export interface ApiError extends Error {
+  status?: number;
+  code?: string;
+  body?: { error?: string; message?: string };
+}
+
 // Generic API request helper
 const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
   const token = getAuthToken();
@@ -97,7 +103,7 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     const response = await fetch(fullUrl, config);
 
     if (!response.ok) {
-      const errorBody = await response.json().catch(() => ({ error: 'Network error' }));
+      const errorBody: { error?: string; message?: string } = await response.json().catch(() => ({ error: 'Network error' }));
       if (response.status === 401 && token && !endpoint.startsWith('/api/auth/')) {
         setAuthToken(null);
         if (typeof window !== 'undefined') {
@@ -108,16 +114,17 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
           );
         }
       }
-      const err: any = new Error(errorBody.error || `HTTP ${response.status}`);
+      const err = new Error(errorBody.error || `HTTP ${response.status}`) as ApiError;
       err.status = response.status;
       err.body = errorBody;
       throw err;
     }
 
     return await response.json();
-  } catch (fetchError: any) {
-    if (fetchError?.name === 'AbortError') {
-      const timeoutErr: any = new Error('The server is taking too long to respond. Please try again in a moment.');
+  } catch (fetchError: unknown) {
+    const err = fetchError as ApiError | null;
+    if (err?.name === 'AbortError') {
+      const timeoutErr = new Error('The server is taking too long to respond. Please try again in a moment.') as ApiError;
       timeoutErr.code = 'TIMEOUT';
       // eslint-disable-next-line no-console
       console.error('API: Request timed out:', fullUrl);
@@ -128,7 +135,7 @@ const apiRequest = async (endpoint: string, options: RequestInit = {}) => {
     // fetchError.body.error to the user, so logging it as a console error
     // would misreport normal user-input rejection as a bug. Only genuine
     // faults (network failure, no status at all, or a 5xx) get logged.
-    if (typeof fetchError?.status !== 'number' || fetchError.status >= 500) {
+    if (typeof err?.status !== 'number' || err.status >= 500) {
       // eslint-disable-next-line no-console
       console.error('API: Fetch failed:', fetchError);
     }
@@ -246,7 +253,14 @@ export const taskAPI = {
     body: JSON.stringify(taskData),
   }),
 
-  updateTask: (taskId: string, taskData: any) => apiRequest(`/api/tasks/${taskId}`, {
+  updateTask: (taskId: string, taskData: {
+    title?: string;
+    description?: string;
+    assigneeId?: string | null;
+    priority?: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+    estimatedMinutes?: number | null;
+    dueDate?: string | null;
+  }) => apiRequest(`/api/tasks/${taskId}`, {
     method: 'PATCH',
     body: JSON.stringify(taskData),
   }),
@@ -320,14 +334,14 @@ export const analyticsAPI = {
 
 // Search APIs
 export const searchAPI = {
-  search: (query: string, filters?: any) => apiRequest('/api/search', {
+  search: (query: string, filters?: Record<string, unknown>) => apiRequest('/api/search', {
     method: 'POST',
     body: JSON.stringify({ query, ...filters }),
   }),
 
   searchTasks: (body: {
     projectId: string;
-    filters?: any;
+    filters?: Record<string, unknown>;
     page?: number;
     limit?: number;
   }) => apiRequest('/api/search/tasks', {
@@ -338,7 +352,7 @@ export const searchAPI = {
 
 // AI APIs
 export const aiAPI = {
-  chat: (message: string, context?: any) => apiRequest('/api/ai/chat', {
+  chat: (message: string, context?: unknown) => apiRequest('/api/ai/chat', {
     method: 'POST',
     body: JSON.stringify({ message, context }),
   }),
@@ -376,14 +390,15 @@ export const aiAPI = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message, context }),
     });
-    const body = await res.json().catch(() => ({}));
+    const body: { error?: string; message?: string } = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err: any = new Error(body.message || body.error || `HTTP ${res.status}`);
+      const err = new Error(body.message || body.error || `HTTP ${res.status}`) as ApiError;
       err.status = res.status;
       err.body = body;
       throw err;
     }
-    return body;
+    // The route always sends { message } on 200 - only the error path omits it.
+    return body as { message: string };
   },
 };
 
@@ -415,7 +430,7 @@ export const sessionAPI = {
     method: 'POST',
   }),
 
-  getStats: (period?: '1d' | '7d' | '30d') => apiRequest('/api/sessions/stats', {
+  getStats: () => apiRequest('/api/sessions/stats', {
     method: 'GET',
   }),
 

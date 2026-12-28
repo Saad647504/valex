@@ -42,7 +42,7 @@ export async function migrateDemoProjects(demoState: DemoState): Promise<{ migra
   for (const project of demoState.projects) {
     try {
       const { project: created } = await projectAPI.createProject({ name: project.name, description: project.desc, key: project.key });
-      const columnIds: string[] = [...created.columns].sort((a: any, b: any) => a.position - b.position).map((c: any) => c.id);
+      const columnIds: string[] = [...created.columns].sort((a, b) => a.position - b.position).map((c) => c.id);
       for (const task of project.tasks) {
         const columnId = columnIds[task.c];
         if (!columnId) continue;

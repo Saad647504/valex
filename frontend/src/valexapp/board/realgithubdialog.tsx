@@ -21,8 +21,7 @@ export type ConnectResult =
 
 type Step = 'intro' | 'connecting' | 'needs-install' | 'no-repos' | 'pick' | 'connected' | 'error';
 
-function timeAgo(iso: string | null | undefined): string {
-  if (!iso) return 'never';
+function timeAgo(iso: string): string {
   const ms = Date.now() - new Date(iso).getTime();
   if (ms < 60_000) return 'just now';
   if (ms < 3_600_000) return `${Math.floor(ms / 60_000)} min ago`;
@@ -156,7 +155,7 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
             <p>The app is installed, but it isn&rsquo;t granted access to any repository yet. Open the installation&rsquo;s settings on GitHub and give it access to at least one, then try again.</p>
             {grantAccessUrl && (
               <p className="what">
-                <a href={grantAccessUrl} target="_blank" rel="noreferrer">
+                <a className="lk k2" href={grantAccessUrl} target="_blank" rel="noreferrer">
                   Don&rsquo;t see it? Give the app access on GitHub
                 </a>
               </p>
@@ -185,7 +184,7 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
             </div>
             {options[0] && (
               <p className="what">
-                <a href={options[0].installSettingsUrl} target="_blank" rel="noreferrer">
+                <a className="lk k2" href={options[0].installSettingsUrl} target="_blank" rel="noreferrer">
                   Don&rsquo;t see it? Give the app access on GitHub
                 </a>
               </p>
@@ -209,7 +208,9 @@ const RealGithubDialog = forwardRef<RealGithubDialogHandle, { projectKey: string
               </p>
             )}
             {!project.githubAccessLost && (
-              <p className="what" aria-live="polite">Checked {timeAgo(project.githubCheckedAt)}.</p>
+              <p className="what" aria-live="polite">
+                {project.githubCheckedAt ? `Checked ${timeAgo(project.githubCheckedAt)}.` : 'Waiting for the first commit.'}
+              </p>
             )}
             {project.githubCommits && project.githubCommits.length > 0 && (
               <ul className="rl" aria-label="Recent commits">

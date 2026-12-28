@@ -252,13 +252,13 @@ const EMPTY_STATE: DemoState = {
 };
 
 /**
- * The server-backed implementation of the same interface DemoStore gives
- * valexapp's screens (BUILD.md Phase 3 point 1: "the screens don't change").
+ * The server-backed implementation of the same interface DemoStore
+ * gives valexapp's screens - the screens themselves never change.
  * Mutators apply locally first and fire the matching request in the
- * background, rolling back and toasting a reason if the server refuses
- * (point 4); a socket connection keeps every open project's tasks,
+ * background, rolling back and toasting a reason if the server
+ * refuses; a socket connection keeps every open project's tasks,
  * comments, checklists, people and notifications current without a
- * refresh (point 5).
+ * refresh.
  */
 class ServerStore {
   private state: DemoState = EMPTY_STATE;
@@ -348,10 +348,10 @@ class ServerStore {
   }
 
   private async loadAll(): Promise<void> {
-    // Reused for reconnect catch-up (BUILD.md point 5) and after accepting
-    // an invite by notification/link, not just the very first load - so
-    // whichever project was open stays open, rather than jumping back to
-    // the first one every time.
+    // Reused for reconnect catch-up and after accepting an invite by
+    // notification/link, not just the very first load - so whichever
+    // project was open stays open, rather than jumping back to the
+    // first one every time.
     const previousActiveKey = this.state.projects[this.state.activeProjectIndex]?.key;
     try {
       const me = await userAPI.getCurrentUser();
@@ -429,9 +429,9 @@ class ServerStore {
         })
       );
 
-      // GitHub: whether a GitHub App is configured on this server at all
-      // (Phase 4 point 11 - "Connect GitHub" is hidden for real accounts
-      // when it isn't), then each project's own connection status.
+      // GitHub: whether a GitHub App is configured on this server at
+      // all ("Connect GitHub" is hidden for real accounts when it
+      // isn't), then each project's own connection status.
       let githubEnabled = false;
       try {
         githubEnabled = (await githubAPI.getConfig()).enabled;
@@ -519,7 +519,7 @@ class ServerStore {
       // Unlike every other mutation's rollback, there's no earlier good
       // state to fall back to on the very first load - board/projects
       // screens read this to offer "Try again" instead of silently
-      // staying blank forever (BUILD.md's new point 7).
+      // staying blank forever.
       this.update((d) => {
         d.loadStatus = 'failed';
       });
@@ -551,9 +551,9 @@ class ServerStore {
     const socket = io(wsUrl || '', { auth: { token }, transports: ['websocket'] });
     this.socket = socket;
 
-    // BUILD.md point 5: reconnect catches up, and "Connected" is only
-    // ever shown once that's actually true - never a static badge that
-    // claims it regardless of the real socket state.
+    // Reconnect catches up, and "Connected" is only ever shown once
+    // that's actually true - never a static badge that claims it
+    // regardless of the real socket state.
     let wasDisconnected = false;
     const rejoin = () => {
       this.projectIdByKey.forEach((serverId) => socket.emit('join-project', serverId));
@@ -673,13 +673,12 @@ class ServerStore {
   /**
    * Applies `optimisticMutate` now; if `serverCall` then fails, applies
    * `undoMutate` to undo just that one change - never a full snapshot
-   * restore, which would also discard whatever anyone else's live updates
-   * changed in the meantime (BUILD.md's "undo only the one thing that was
-   * refused"). `undoMutate` runs against the state as it is *then*, not a
-   * stale copy from before the optimistic update - so it has to find
-   * whatever it's reverting by a stable key (a project's key, a task's
-   * id), never by an index or object reference that might not point at
-   * the same thing anymore.
+   * restore, which would also discard whatever anyone else's live
+   * updates changed in the meantime. `undoMutate` runs against the
+   * state as it is *then*, not a stale copy from before the optimistic
+   * update - so it has to find whatever it's reverting by a stable key
+   * (a project's key, a task's id), never by an index or object
+   * reference that might not point at the same thing anymore.
    */
   private async withRollback<T>(
     optimisticMutate: (d: DemoState) => void,
@@ -1616,7 +1615,7 @@ class ServerStore {
     );
   }
 
-  // ---- GitHub (Phase 4 - local-only stand-in for now, same as the demo) ----
+  // ---- GitHub ----
   connectRepo(projectIndex: number, repo: string) {
     this.update((d) => {
       const p = d.projects[projectIndex];

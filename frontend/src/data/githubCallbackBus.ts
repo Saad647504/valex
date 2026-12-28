@@ -3,8 +3,8 @@ import type { GithubCallbackResult } from '@/lib/api';
 /**
  * Hands a resolved GitHub callback off from the one fixed /app/github
  * page to whichever of BoardView or SettingsView the person actually
- * gets sent back to (BUILD.md Phase 4 review point 1) - a plain
- * in-memory slot, not React context or sessionStorage, since both
+ * gets sent back to - a plain in-memory slot, not React context or
+ * sessionStorage, since both
  * those views are already mounted (shell.tsx's "always mounted, hidden"
  * pattern) and the result only needs to survive the one navigate()
  * between the callback page and whichever view reads it.

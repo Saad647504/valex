@@ -96,13 +96,13 @@ async function loadAccessibleTask(taskId: string, userId: string) {
   return task;
 }
 
-/** Viewers may read a project's tasks but never edit/move/delete them - the "on the server" half of that BUILD.md rule. */
+/** Viewers may read a project's tasks but never edit/move/delete them. */
 async function requireTaskEditRole(userId: string, projectId: string): Promise<void> {
   const role = await getProjectRole(userId, projectId);
   if (!roleAtLeast(role, 'MEMBER')) throw new ForbiddenError('Viewers cannot edit tasks.');
 }
 
-/** Confirms a column actually belongs to the given project - the gap BUILD.md names explicitly. */
+/** Confirms a column actually belongs to the given project. */
 async function assertColumnInProject(columnId: string, projectId: string) {
   const column = await prisma.column.findFirst({ where: { id: columnId, projectId } });
   if (!column) throw new BadRequestError("That column doesn't belong to this task's project.");

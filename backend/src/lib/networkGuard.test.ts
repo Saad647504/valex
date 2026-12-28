@@ -19,10 +19,9 @@ describe('the test-wide network guard (src/testSetup.ts)', () => {
     // guard holds even when that accident doesn't.
     process.env.OPENAI_API_KEY = 'sk-this-would-be-a-real-looking-key';
     // callOpenAI now turns *any* failure into the one AI_UNAVAILABLE
-    // outcome (BUILD.md's own rule for a network error, same as this
-    // guard's own) - checked here by spying on the still-blocked fetch
-    // itself (confirming the guard, not a real request, is what failed)
-    // rather than on callOpenAI's wording, which is deliberately the same
+    // outcome - checked here by spying on the still-blocked fetch itself
+    // (confirming the guard, not a real request, is what failed) rather
+    // than on callOpenAI's wording, which is deliberately the same
     // either way now.
     const spy = vi.spyOn(globalThis, 'fetch');
     await expect(callOpenAI([{ role: 'user', content: 'hi' }])).rejects.toBeInstanceOf(AiUnavailableError);

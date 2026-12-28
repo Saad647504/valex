@@ -98,7 +98,7 @@ describe('createOAuthState / consumeOAuthState', () => {
     // Each attempt runs in its own transaction, started together - the
     // conditional UPDATE's own row lock, not application code, is what
     // must keep these from both reading "not yet consumed" and both
-    // succeeding (BUILD.md Phase 4 review point 5).
+    // succeeding.
     const attempt = () => prisma.$transaction((tx) => consumeOAuthState(tx, token, user.id, project.id));
     const [first, second] = await Promise.all([attempt(), attempt()]);
     const succeeded = [first, second].filter((r) => r !== null);

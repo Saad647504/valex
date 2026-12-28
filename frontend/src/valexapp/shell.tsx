@@ -43,9 +43,9 @@ function AppBody() {
     return () => document.removeEventListener('click', onClick);
   }, []);
 
-  // BUILD.md's new point 6: when a session really ends, go back to the
-  // desk and open this dialog with why - never leave whoever it was
-  // looking at the demo's projects as if they were still theirs.
+  // When a session really ends, go back to the desk and open this
+  // dialog with why - never leave whoever it was looking at the
+  // demo's projects as if they were still theirs.
   useEffect(() => {
     if (status !== 'session-ended') return;
     navigate('/');

@@ -6,7 +6,7 @@ import { signAppJwt } from './jwt';
  * now" - a 401/403 (access removed, token expired, wrong scopes) or a
  * 404 (installation, repository or PR gone) all collapse to this, so
  * routes can show the honest "access removed"/"renamed or deleted"
- * states (point 7) instead of a raw API error.
+ * states instead of a raw API error.
  */
 export class GithubApiError extends Error {
   readonly status: number;
@@ -14,8 +14,7 @@ export class GithubApiError extends Error {
    * A 429, or a 403 GitHub's own rate limiting produced (its headers
    * say zero requests remain, or it gave a Retry-After) - never the
    * same thing as access actually being removed, so a caller must
-   * never treat this the way it treats a real 401/403/404 (BUILD.md
-   * Phase 4 review point 5: must not show "Access lost").
+   * never treat this the way it treats a real 401/403/404.
    */
   readonly rateLimited: boolean;
   constructor(status: number, message: string, rateLimited = false) {
@@ -33,7 +32,7 @@ export interface GithubCommitRef {
   authorLogin: string | null;
   // GitHub's own stable numeric id for the author - matched against
   // GithubIdentity.githubUserId to attribute a commit to a Valex
-  // account (point 8). A login can be renamed; this can't.
+  // account. A login can be renamed; this can't.
   authorGithubId: number | null;
   url: string;
   committedAt: string;
@@ -71,8 +70,7 @@ async function githubFetchRaw(url: string, init: RequestInit & { token: string; 
     // Never includes the token or the response body verbatim in the
     // thrown message - both can carry a secret or another person's
     // data, and this message is only ever logged, never shown to a
-    // caller (point 10: never write tokens, keys or commit content to
-    // the logs).
+    // caller.
     throw new GithubApiError(response.status, `GitHub API ${url} answered ${response.status}`, isRateLimited(response));
   }
   return response;
@@ -98,7 +96,7 @@ function nextPageUrl(linkHeader: string | null): string | null {
  * Follows every `rel="next"` page GitHub offers, not just the first -
  * a repository with more than 100 installations, repositories or
  * commits in range is real, and stopping at page one would silently
- * miss the rest (BUILD.md Phase 4 review point 5).
+ * miss the rest.
  */
 async function githubFetchAllPages<Item>(
   baseUrl: string,
@@ -163,7 +161,7 @@ export interface GithubUserAccessToken {
   accessToken: string;
 }
 
-/** Exchanges a one-time `code` for a user access token - used once, immediately, then discarded (never stored; point 5). */
+/** Exchanges a one-time `code` for a user access token - used once, immediately, then discarded, never stored. */
 export async function exchangeOAuthCode(
   github: Pick<GithubEnv, 'oauthBaseUrl' | 'clientId' | 'clientSecret'>,
   code: string,
@@ -247,8 +245,8 @@ export async function getRepoDefaultBranch(github: Pick<GithubEnv, 'apiBaseUrl'>
 /**
  * Looked up by GitHub's own immutable numeric id, not by owner/repo
  * name - the only way to notice a rename rather than just losing the
- * connection to it (point 1/7: "repository renamed" is an honest state,
- * not a broken one).
+ * connection to it: "repository renamed" is an honest state, not a
+ * broken one.
  */
 export async function getRepoById(github: Pick<GithubEnv, 'apiBaseUrl'>, installationToken: string, repositoryId: number): Promise<{ fullName: string; defaultBranch: string }> {
   const body = (await githubFetch(github.apiBaseUrl, `/repositories/${repositoryId}`, { token: installationToken })) as { full_name: string; default_branch: string };

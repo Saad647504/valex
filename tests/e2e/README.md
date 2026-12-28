@@ -9,9 +9,9 @@ cd frontend && NEXT_PUBLIC_API_BASE=http://localhost:5001 NEXT_PUBLIC_WS_URL=htt
 ```
 
 `FRONTEND_ORIGIN` is what the backend builds its one fixed GitHub OAuth callback
-(`/app/github`) from (BUILD.md Phase 4 review point 1) - it must be exactly the frontend's
-own origin, or `specs/github-oauth.spec.ts` below will see every authorize attempt refused
-as a redirect_uri mismatch.
+(`/app/github`) from - it must be exactly the frontend's own origin, or
+`specs/github-oauth.spec.ts` below will see every authorize attempt refused as a
+redirect_uri mismatch.
 
 `frontend/.env.local` normally points `NEXT_PUBLIC_API_BASE`/`NEXT_PUBLIC_WS_URL` at the deployed
 backend (the usual way to develop the frontend locally without running a local DB) - without the

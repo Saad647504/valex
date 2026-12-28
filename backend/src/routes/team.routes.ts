@@ -335,8 +335,8 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       // inviter, is exactly the bug this route used to have. The response
       // below never differs based on account existence or echoes the
       // invitee's name - but it does hand the token back to the inviter
-      // themselves, the one person who legitimately needs it to build the
-      // "Copy invite link" BUILD.md calls for (there's no email service).
+      // themselves, the one person who legitimately needs it to build
+      // the "Copy invite link" (there's no email service).
       const invitedUser = await prisma.user.findUnique({ where: { email: body.email }, select: { id: true } });
 
       if (invitedUser) {
@@ -391,9 +391,8 @@ export function teamRoutes(env: AppEnv, io?: SocketIOServer): Router {
       const targetRole = await getProjectRole(userId, projectId);
       if (targetRole === 'OWNER') throw new BadRequestError('Cannot remove project owner.');
 
-      // BUILD.md: open tasks go to the project owner, regardless of who
-      // actually did the removing - same destination as leaving on
-      // one's own.
+      // Open tasks go to the project owner, regardless of who actually
+      // did the removing - same destination as leaving on one's own.
       const project = await prisma.project.findUniqueOrThrow({ where: { id: projectId }, select: { ownerId: true } });
       await prisma.$transaction(async (tx) => {
         await reassignOpenTasks(tx, projectId, userId, project.ownerId);

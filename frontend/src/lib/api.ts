@@ -48,8 +48,8 @@ const dispatchSlowState = (detail: SlowRequestDetail) => {
   }
 };
 
-// A session that really ended (BUILD.md's new point 6) - a 401 on a
-// request that carried a token, meaning the server itself rejected it
+// A session that really ended - a 401 on a request that carried a
+// token, meaning the server itself rejected it
 // (expired, password changed elsewhere, account deleted), as opposed to
 // never having had one, or a login/register attempt's own "wrong
 // password" (handled locally by that form, not here). Dispatched once,
@@ -478,7 +478,7 @@ export type GithubCallbackResult =
   | { kind: 'cancelled'; projectKey: string | null };
 
 export const githubAPI = {
-  // Pre-existing, unrelated to Phase 4's own GithubConnection status -
+  // Pre-existing, unrelated to the newer GithubConnection status -
   // still used by the older GithubBadge dashboard widget, left as-is.
   getStatus: () => apiRequest('/api/github/status'),
 
@@ -487,8 +487,8 @@ export const githubAPI = {
   getAccountLink: (): Promise<{ linked: boolean; githubLogin?: string }> => apiRequest('/api/github/account/link'),
 
   // No redirectUri here, or in connectStart below - the server builds
-  // the one fixed callback address itself (BUILD.md Phase 4 review
-  // point 1), it never takes one from the browser.
+  // the one fixed callback address itself, it never takes one from
+  // the browser.
   linkAccountStart: (): Promise<{ authorizeUrl: string }> => apiRequest('/api/github/account/link/start', { method: 'POST', body: JSON.stringify({}) }),
 
   unlinkAccount: () => apiRequest('/api/github/account/link', { method: 'DELETE' }),

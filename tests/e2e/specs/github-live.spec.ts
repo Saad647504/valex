@@ -125,9 +125,9 @@ test.describe('GitHub: a commit finishing a task moves it live for everyone watc
         body,
       });
       // Answers right away, before the commit is even re-fetched - the
-      // work itself happens afterward (BUILD.md Phase 4 review point
-      // 3); the UI assertions below already poll with their own
-      // timeout, which is what actually waits for it to finish.
+      // work itself happens afterward; the UI assertions below already
+      // poll with their own timeout, which is what actually waits for
+      // it to finish.
       expect(webhookRes.status).toBe(202);
 
       // Live, on both screens, without either page reloading - the same

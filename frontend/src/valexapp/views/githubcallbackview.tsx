@@ -14,8 +14,8 @@ function errorMessage(err: unknown): string {
 /**
  * The one fixed address (/app/github) GitHub is told to send the
  * browser back to, for both linking a personal account and connecting
- * a project (BUILD.md Phase 4 review point 1) - a project-specific URL
- * would be a different redirect_uri every time, which a real GitHub
+ * a project - a project-specific URL would be a different
+ * redirect_uri every time, which a real GitHub
  * App refuses outright. This page itself does the exchange, learns
  * from the server where "back" actually means, hands the result off
  * through githubCallbackBus for BoardView or SettingsView to pick up,
@@ -54,9 +54,8 @@ export default function GithubCallbackView() {
       .callback(request)
       .then((result) => {
         setPendingGithubCallback(result);
-        // Removes code/state from the address bar immediately (review
-        // point 1) - a refresh of this page must never resubmit a
-        // one-time code.
+        // Removes code/state from the address bar immediately - a
+        // refresh of this page must never resubmit a one-time code.
         if (result.kind === 'project') navigate(`/app/board/${result.projectKey}`, { replace: true });
         else if (result.kind === 'cancelled' && result.projectKey) navigate(`/app/board/${result.projectKey}`, { replace: true });
         else navigate('/app/settings', { replace: true });

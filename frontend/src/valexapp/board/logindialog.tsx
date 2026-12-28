@@ -30,16 +30,16 @@ const LoginDialog = forwardRef<LoginDialogHandle>(function LoginDialog(_props, r
   const [signup, setSignup] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  // BUILD.md point 3: if this takes longer than 3 seconds, say so and
-  // offer the demo meanwhile - nobody should just see a frozen button.
+  // If this takes longer than 3 seconds, say so and offer the demo
+  // meanwhile - nobody should just see a frozen button.
   const [slow, setSlow] = useState(false);
-  // BUILD.md point 9: ask, once, whether to bring the demo's projects
-  // into the new account - but never its sample people.
+  // Ask, once, whether to bring the demo's projects into the new
+  // account - but never its sample people.
   const [demoToMigrate, setDemoToMigrate] = useState<DemoState | null>(null);
   const [migrating, setMigrating] = useState(false);
-  // BUILD.md's new point 6: a session that really ended opens this
-  // dialog itself, with why - set only by that path, cleared on every
-  // other open so a stale reason never lingers into an unrelated login.
+  // A session that really ended opens this dialog itself, with why -
+  // set only by that path, cleared on every other open so a stale
+  // reason never lingers into an unrelated login.
   const [sessionReason, setSessionReason] = useState('');
 
   useEffect(() => {

@@ -11,12 +11,11 @@ import {
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 
-// BUILD.md Phase 3 point 10's own list: two browsers/two people, lost
-// connection, wrong password, refused change, viewer, invite
-// accept/decline, sleeping server, AI failure. Every scenario below is
-// one of those, against valexapp's real selectors - the pre-redesign
-// specs this replaces targeted routes (`_old_app`/`_old_home`) that
-// Next.js no longer serves at all.
+// Covers: two browsers/two people, lost connection, wrong password,
+// refused change, viewer, invite accept/decline, sleeping server, AI
+// failure - against valexapp's real selectors. The pre-redesign specs
+// this replaces targeted routes (`_old_app`/`_old_home`) that Next.js
+// no longer serves at all.
 //
 // "OpenAI has a stand-in, no test calls it": OPENAI_API_KEY is empty in
 // .env.local-dev (see backend/src/testSetup.ts's own comment on the same

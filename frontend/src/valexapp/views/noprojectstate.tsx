@@ -8,7 +8,7 @@ import { useAppRouter } from '../router/useapprouter';
  * when there's no active project to show it for - same three states
  * BoardView already handles (a load that failed, one still in flight, and
  * a brand new account with nothing yet), so none of them ever just
- * render nothing (BUILD.md's points 7 and 8).
+ * render nothing.
  */
 export default function NoProjectState({ pageId, hidden }: { pageId: string; hidden?: boolean }) {
   const state = useDemoState();

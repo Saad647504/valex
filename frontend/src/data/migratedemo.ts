@@ -27,9 +27,9 @@ function parseEstimateMinutes(label: string): number | undefined {
 }
 
 /**
- * BUILD.md point 9: after signing up from the demo, bring its projects
- * along - but never the sample people, who have no real account to
- * become. Every migrated task lands assigned to the new owner, whatever
+ * After signing up from the demo, bring its projects along - but
+ * never the sample people, who have no real account to become. Every
+ * migrated task lands assigned to the new owner, whatever
  * it was assigned to in the demo; comments and activity (all narrated as
  * coming from sample people, or from "you" in a session that's no
  * longer this account's history) are left behind rather than

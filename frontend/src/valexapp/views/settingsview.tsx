@@ -260,8 +260,8 @@ function GithubLinkSection({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // Phase 4 point 11 - hidden entirely once the server says no GitHub App
-  // is configured, same gate as the board's own Connect GitHub button.
+  // Hidden entirely once the server says no GitHub App is configured,
+  // same gate as the board's own Connect GitHub button.
   if (state.githubEnabled === false) return null;
 
   async function startLink() {
@@ -491,9 +491,9 @@ export default function SettingsView({ hidden }: { hidden?: boolean }) {
   // GitHub's one fixed callback page (/app/github) already resolved the
   // code/state server-side and navigated here - this picks up its result
   // from the handoff bus, if it's actually meant for the account link
-  // rather than a project connect (BUILD.md Phase 4 review point 1).
-  // `peek` first, since BoardView's own effect is reading the same bus
-  // and a result meant for it has to be left alone here. A freshly
+  // rather than a project connect. `peek` first, since BoardView's own
+  // effect is reading the same bus and a result meant for it has to be
+  // left alone here. A freshly
   // linked result is applied directly instead of falling through to the
   // GET below, which raced it: both fire from the same [status] effect
   // on the same mount, and a GET sent moments before the OAuth round

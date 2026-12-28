@@ -11,9 +11,9 @@ const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:5001';
 const FIXTURE_CACHE_FILE = path.join(__dirname, '.e2e-fixture-user.json');
 
 async function registerThrowawayUser() {
-  // There's no server-side demo-account route anymore (BUILD.md Phase 2
-  // point 10 removed it) - a real, disposable account does the same job
-  // for a storageState fixture. Cached to disk (same idea as
+  // There's no server-side demo-account route anymore - a real,
+  // disposable account does the same job for a storageState fixture.
+  // Cached to disk (same idea as
   // support/accounts.ts' sharedAccounts()) so repeated local runs don't
   // each burn one of POST /api/auth/register's 10-per-15-minutes-per-IP
   // budget just for this fixture; a live check catches a wiped database.

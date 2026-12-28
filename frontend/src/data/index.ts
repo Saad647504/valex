@@ -9,9 +9,9 @@ export * from './types';
 export { NOTE_COLORS } from './seed';
 
 /**
- * The one store every screen reads and writes through (BUILD.md Phase 3
- * point 1: "the screens don't change"). Dispatches to the real,
- * server-backed store once there's a signed-in session (a token in
+ * The one store every screen reads and writes through - the screens
+ * themselves never change. Dispatches to the real, server-backed
+ * store once there's a signed-in session (a token in
  * localStorage), and to the local-only demo store otherwise. Safe to call
  * as a plain function outside React (e.g. from landjourney.ts) - that only
  * ever happens client-side, well after mount, so there's no hydration

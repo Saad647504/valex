@@ -38,9 +38,9 @@ function errorMessage(err: unknown): string {
 }
 
 /**
- * BUILD.md Phase 3 point 8: the AI can add a task when asked. It signals
- * that by opening its reply with "ADD_TASK: <title>" (see ai.routes.ts) -
- * never prose this has to guess at. attempted stays true even when title
+ * The AI can add a task when asked. It signals that by opening its
+ * reply with "ADD_TASK: <title>" (see ai.routes.ts) - never prose this
+ * has to guess at. attempted stays true even when title
  * comes back null (too long, or blank), so the caller can say so instead
  * of ever showing the raw marker line.
  */

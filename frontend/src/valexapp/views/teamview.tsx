@@ -62,9 +62,9 @@ export default function TeamView({ hidden }: { hidden?: boolean }) {
     say('Invite sent - they need to accept it before they join');
   }
 
-  // No email service (BUILD.md point 6) - the link itself is the only
-  // way the invite reaches anyone, so it's offered right after sending,
-  // never alongside a claim that an email went out.
+  // No email service - the link itself is the only way the invite
+  // reaches anyone, so it's offered right after sending, never
+  // alongside a claim that an email went out.
   const [copiedLink, setCopiedLink] = useState<string | null>(null);
   useEffect(() => {
     if (!state.lastInviteLink || state.lastInviteLink === copiedLink) return;

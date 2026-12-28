@@ -7,9 +7,9 @@ import { prisma } from '@/lib/prisma';
 import { nodeHttpFetch, startAiStandIn, type AiStandIn } from '@/testSupport/aiStandIn';
 
 /**
- * BUILD.md point 24/25: the AI can add a task when asked, but only once
- * its own answer is checked - a title, a role, and which project it's
- * even allowed to write to. These run against the real server (not a
+ * The AI can add a task when asked, but only once its own answer is
+ * checked - a title, a role, and which project it's even allowed to
+ * write to. These run against the real server (not a
  * browser fake of the AI's reply, which can't exercise the server's own
  * check at all) using the stand-in from testSupport/aiStandIn.ts, so no
  * test here ever calls the real OpenAI.

@@ -623,7 +623,7 @@ describe('task comments', () => {
     expect(add.status).toBe(404);
   });
 
-  it('BUILD.md: a Viewer can read a task\'s comments but never write one', async () => {
+  it('a Viewer can read a task\'s comments but never write one', async () => {
     const owner = await makeUser('ownerCommentsViewer');
     const viewer = await makeUser('viewerComments');
     testUserIds.push(owner.user.id, viewer.user.id);
@@ -734,7 +734,7 @@ describe('task checklist', () => {
     expect(add.status).toBe(404);
   });
 
-  it('BUILD.md: a Viewer can read a checklist but never add, tick or delete an item', async () => {
+  it('a Viewer can read a checklist but never add, tick or delete an item', async () => {
     const owner = await makeUser('ownerChecklistViewer');
     const viewer = await makeUser('viewerChecklist');
     testUserIds.push(owner.user.id, viewer.user.id);

@@ -34,11 +34,9 @@ export function createApp(env: AppEnv, io?: SocketIOServer): Express {
     express.json({
       limit: '1mb',
       // The GitHub webhook route verifies its signature against these
-      // exact bytes, before trusting anything express.json() parsed
-      // from them (BUILD.md Phase 4 point 3/7) - captured here, for
-      // every request, rather than with a second body parser mounted
-      // only on that route, which would have to run strictly before
-      // this one ever touches the stream.
+      // exact bytes, before trusting anything express.json() parsed from
+      // them - captured here, for every request, rather than with a
+      // second body parser mounted only on that route.
       verify: (req, _res, buf) => {
         (req as RawBodyRequest).rawBody = buf;
       },

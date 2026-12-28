@@ -62,10 +62,10 @@ export default function BoardView({
   // GitHub's one fixed callback page (/app/github) already resolved the
   // code/state server-side and navigated here - this just picks up its
   // result from the handoff bus, if it's actually meant for this
-  // project (BUILD.md Phase 4 review point 1). `peek`, not `take`,
-  // first: SettingsView's own effect is reading the same bus, and
-  // whichever of the two the result doesn't match has to leave it alone
-  // for the other rather than consuming it blind.
+  // project. `peek`, not `take`, first: SettingsView's own effect is
+  // reading the same bus, and whichever of the two the result doesn't
+  // match has to leave it alone for the other rather than consuming it
+  // blind.
   useEffect(() => {
     if (!realSession || !project) return;
     const pending = peekPendingGithubCallback();
@@ -129,9 +129,9 @@ export default function BoardView({
   }, [project?.key, projectIndex]);
 
   if (!project) {
-    // BUILD.md's new points 7 and 8: a genuinely empty board used to
-    // render nothing at all - no "it's loading", no "it failed", no "you
-    // have no projects yet", just a blank page with nothing to press.
+    // A genuinely empty board used to render nothing at all - no "it's
+    // loading", no "it failed", no "you have no projects yet", just a
+    // blank page with nothing to press.
     if (state.loadStatus === 'failed') {
       return (
         <section className="page" id="p-board" hidden={hidden}>

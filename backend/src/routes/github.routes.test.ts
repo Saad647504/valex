@@ -19,10 +19,10 @@ const WEBHOOK_SECRET = 'vitest-webhook-secret';
 const FRONTEND_ORIGIN = 'https://valex.example';
 const CALLBACK_URL = `${FRONTEND_ORIGIN}/app/github`;
 // GithubWebhookDelivery ids are a one-time, never-expiring "seen before"
-// record (BUILD.md point 3), so a literal id reused across separate test
-// runs against the same local-dev database would look like a genuine
-// redelivery the second time around. Scoping every id to this run makes
-// each run's deliveries novel regardless of what an earlier run left behind.
+// record, so a literal id reused across separate test runs against the
+// same local-dev database would look like a genuine redelivery the
+// second time around. Scoping every id to this run makes each run's
+// deliveries novel regardless of what an earlier run left behind.
 const RUN_ID = `${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
 
 function sign(body: string): string {
@@ -44,12 +44,12 @@ function githubEnv(standIn: GithubStandIn): AppEnv {
   });
 }
 
-/** The server never takes redirect_uri from a request body anymore (review point 1) - it always builds this one itself, so every test's stand-in enforces exactly this address, same as a real registered Callback URL would. */
+/** The server never takes redirect_uri from a request body anymore - it always builds this one itself, so every test's stand-in enforces exactly this address, same as a real registered Callback URL would. */
 function registerCallbackUrl(standIn: GithubStandIn): void {
   standIn.world.registeredRedirectUri = CALLBACK_URL;
 }
 
-/** A webhook's actual work now happens after the response is sent (review point 3) - this waits for that background work to settle before a test looks at the database. */
+/** A webhook's actual work now happens after the response is sent - this waits for that background work to settle before a test looks at the database. */
 function waitForWebhookProcessed(): Promise<void> {
   return new Promise((resolve) => _setWebhookProcessedHookForTests(resolve));
 }
@@ -344,7 +344,7 @@ describe('the one fixed callback address', () => {
     // different redirect_uri than the one registered - simulated here
     // directly by un-registering the one the server actually sent, so
     // the stand-in's token exchange refuses it exactly like real GitHub
-    // would refuse a mismatched callback (review point 1).
+    // would refuse a mismatched callback.
     standIn.world.registeredRedirectUri = 'https://someone-else.example/app/github';
     const callback = await request(app).post('/api/github/callback').set('Authorization', `Bearer ${token}`).send({ code: 'code-wrong', state });
     expect(callback.status).toBe(400);
@@ -637,10 +637,10 @@ describe('catch-up polling (status endpoint)', () => {
     const task = await makeTask(project.id, todo.id, owner.id, 1, 'Made before the last check, pushed after it');
     const connectedAt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const lastCheckedAt = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-    // The task itself has to predate the commit, or the new "an old
-    // commit must never finish a task created after it" guard (review
-    // point 2) would exclude it for an entirely different, legitimate
-    // reason than the one this test is after.
+    // The task itself has to predate the commit, or the "an old commit
+    // must never finish a task created after it" guard would exclude
+    // it for an entirely different, legitimate reason than the one
+    // this test is after.
     await prisma.task.update({ where: { id: task.id }, data: { createdAt: connectedAt } });
     await prisma.githubConnection.create({ data: { projectId: project.id, installationId: '42', repositoryId: 900, repositoryFullName: 'lookback-org/lookback-repo', connectedById: owner.id, connectedAt, lastCheckedAt } });
     standIn.world.installationTokens['42'] = 'ghs_token-lookback';

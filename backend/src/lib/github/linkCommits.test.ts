@@ -196,8 +196,8 @@ describe('recordCommitsAndFinishTasks', () => {
 
     // A catch-up poll digging far enough back to find a commit made
     // before this task ever existed - the number it names only exists
-    // now by coincidence (review point 2), so it must be treated as
-    // unknown, exactly like a number nothing has ever used.
+    // now by coincidence, so it must be treated as unknown, exactly
+    // like a number nothing has ever used.
     const beforeTaskExisted = new Date(task.createdAt.getTime() - 60 * 60 * 1000).toISOString();
     await prisma.$transaction((tx) =>
       recordCommitsAndFinishTasks(tx, {

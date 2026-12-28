@@ -16,7 +16,7 @@ const RENUMBER_STEP = 1000;
  * the column first, so two people moving cards into the same column at
  * the same time serialize onto consistent, non-colliding positions
  * instead of both reading the same stale neighbours and computing the
- * same midpoint - the race BUILD.md point 7 names. If the gap around the
+ * same midpoint. If the gap around the
  * insertion point has been split too many times to still be useful, the
  * whole column is renumbered to evenly spaced integers first.
  */

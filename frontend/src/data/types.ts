@@ -1,6 +1,6 @@
 /**
- * The one interface every screen reads and writes through (BUILD.md point 4).
- * Shapes mirror design-kit/preview's own model (T/PJ/N/NT/W/ME/F/FOC/FIN) so the
+ * The one interface every screen reads and writes through. Shapes
+ * mirror design-kit/preview's own model (T/PJ/N/NT/W/ME/F/FOC/FIN) so the
  * ported UI code can stay faithful to the preview. Dates are stored as absolute
  * ISO strings computed at creation time, never as "days from now" snapshots, so
  * relative labels ("Tomorrow", "3 days ago") stay correct no matter when the
@@ -66,8 +66,8 @@ export interface Project {
   // verified the connection (never just because someone picked a name).
   repo?: string;
   // Only ServerStore ever sets these three - GitHub's own honest states
-  // for a real connection (BUILD.md Phase 4 point 7), meaningless for the
-  // demo's always-healthy sample repo.
+  // for a real connection, meaningless for the demo's always-healthy
+  // sample repo.
   githubAccessLost?: boolean;
   githubCheckedAt?: string | null;
   githubCommits?: GithubRecentCommit[];
@@ -85,7 +85,7 @@ export interface Note {
   g: string; // tag
   c: number; // paper color index
   pv: boolean; // private (not shared with team)
-  pinned: boolean; // kept at the top of the wall - added beyond the preview, BUILD.md point 6
+  pinned: boolean; // kept at the top of the wall
   createdAt: string;
 }
 
@@ -137,17 +137,17 @@ export interface DemoState {
   activityRailOpen: boolean;
   signedIn: boolean;
   // Set right after invite() succeeds, so the team screen can offer "Copy
-  // invite link" - BUILD.md point 6: there's no email service, so this is
-  // the only way the inviter hands the link over.
+  // invite link" - there's no email service, so this is the only way
+  // the inviter hands the link over.
   lastInviteLink: string | null;
   // Only ServerStore ever sets this to anything other than 'loaded' - the
   // demo store's data is synchronous, so there's nothing to wait on or
   // fail. Screens that care whether an empty projects[] means "genuinely
-  // no projects" versus "still loading" or "failed to load" (BUILD.md's
-  // new point 7/8) read this instead of guessing from projects.length.
+  // no projects" versus "still loading" or "failed to load" read this
+  // instead of guessing from projects.length.
   loadStatus?: 'loading' | 'loaded' | 'failed';
-  // Only ServerStore ever sets this - whether the server has a GitHub App
-  // configured at all (BUILD.md Phase 4 point 11). Undefined in the demo,
-  // where "Connect GitHub" always shows regardless.
+  // Only ServerStore ever sets this - whether the server has a GitHub
+  // App configured at all. Undefined in the demo, where "Connect
+  // GitHub" always shows regardless.
   githubEnabled?: boolean;
 }

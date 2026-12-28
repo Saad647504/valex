@@ -67,12 +67,12 @@ function githubEnvOrThrow(env: AppEnv): GithubEnv {
 }
 
 /**
- * The single, fixed address GitHub is told to send the browser back to,
- * for both a project connect and a personal account link (BUILD.md
- * Phase 4 review point 1) - built from this server's own configured
- * origin, never from anything a client sends, so it's always exactly
- * what the GitHub App was registered with. GitHub rejects any mismatch
- * outright; it does not support a wildcard here.
+ * The single, fixed address GitHub is told to send the browser back
+ * to, for both a project connect and a personal account link - built
+ * from this server's own configured origin, never from anything a
+ * client sends, so it's always exactly what the GitHub App was
+ * registered with. GitHub rejects any mismatch outright; it does not
+ * support a wildcard here.
  */
 function callbackRedirectUri(github: GithubEnv): string {
   return `${github.frontendOrigin}/app/github`;
@@ -82,22 +82,22 @@ function installationSettingsUrl(github: GithubEnv, installationId: number): str
   return `${github.oauthBaseUrl}/settings/installations/${installationId}`;
 }
 
-// Throttles the catch-up poll (BUILD.md Phase 4 point 5: "at most once
-// a minute") - in memory only, so a restart just means the next board
-// open polls again immediately, which is harmless and arguably correct
-// right after a free-tier server wakes from sleep.
+// Throttles the catch-up poll to at most once a minute - in memory
+// only, so a restart just means the next board open polls again
+// immediately, which is harmless and arguably correct right after a
+// free-tier server wakes from sleep.
 const lastPollAttempt = new Map<string, number>();
 const POLL_THROTTLE_MS = 60 * 1000;
 // How far back a catch-up poll looks past its own checkpoint - GitHub's
 // commits `since` filters by when a commit was *made*, not when it was
-// *pushed* (review point 2), so a commit made before the last check but
-// pushed only afterward, while this server happened to be asleep, would
-// otherwise never be found. "Finish at most once, ever" already makes
-// re-seeing the same commit harmless, so looking back further costs
-// nothing but a slightly larger page of commits.
+// *pushed*, so a commit made before the last check but pushed only
+// afterward, while this server happened to be asleep, would otherwise
+// never be found. "Finish at most once, ever" already makes re-seeing
+// the same commit harmless, so looking back further costs nothing but
+// a slightly larger page of commits.
 const LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** `task-moved` for every task a commit just finished - emitted only after the transaction that recorded it has actually committed (review point 4). */
+/** `task-moved` for every task a commit just finished - emitted only after the transaction that recorded it has actually committed. */
 function emitFinishedTasks(io: SocketIOServer | undefined, projectId: string, projectKey: string, events: FinishedTaskEvent[]): void {
   for (const event of events) {
     const labeledTask = { ...event.task, key: taskLabel({ key: projectKey }, event.task) };
@@ -105,13 +105,13 @@ function emitFinishedTasks(io: SocketIOServer | undefined, projectId: string, pr
   }
 }
 
-/** `github-connection-updated`, so the recent-commits list in the dialog updates live for everyone watching (review point 4) - only called when something was actually recorded. */
+/** `github-connection-updated`, so the recent-commits list in the dialog updates live for everyone watching - only called when something was actually recorded. */
 async function broadcastConnectionStatus(io: SocketIOServer | undefined, projectId: string): Promise<void> {
   const status = await serializeConnectionStatus(projectId);
   emitToProject(io, projectId, 'github-connection-updated', { projectId, ...status });
 }
 
-/** A GithubApiError that means access is genuinely gone, not GitHub itself throttling us (review point 5). */
+/** A GithubApiError that means access is genuinely gone, not GitHub itself throttling us. */
 function isAccessLostError(err: unknown): err is GithubApiError {
   return err instanceof GithubApiError && !err.rateLimited && [401, 403, 404].includes(err.status);
 }
@@ -143,9 +143,9 @@ async function maybePollCatchUp(github: GithubEnv, io: SocketIOServer | undefine
       if (result.recordedAnything) await broadcastConnectionStatus(io, projectId);
     }
 
-    // Only moved forward once this check actually succeeded end to end
-    // (review point 2) - a failed attempt (a network blip, a rate
-    // limit) must never quietly skip over commits it never actually saw.
+    // Only moved forward once this check actually succeeded end to end -
+    // a failed attempt (a network blip, a rate limit) must never
+    // quietly skip over commits it never actually saw.
     await prisma.githubConnection.update({ where: { projectId }, data: { repositoryFullName: repo.fullName, lastCheckedAt: new Date(), accessLost: false } });
   } catch (err) {
     if (isAccessLostError(err)) {
@@ -189,8 +189,8 @@ async function serializeConnectionStatus(projectId: string) {
 /**
  * Lists every repository the person's own GitHub sign-in can actually
  * see through any installation of this App, paginating installations
- * too (review point 5) - the shared second half of both the OAuth
- * callback and the "I installed it, continue" retry.
+ * too - the shared second half of both the OAuth callback and the "I
+ * installed it, continue" retry.
  */
 async function listConnectOptions(github: GithubEnv, accessToken: string): Promise<{ installationCount: number; firstInstallationId: number | null; options: ConnectOption[] }> {
   const installations = await listUserInstallations(github, accessToken);
@@ -250,7 +250,6 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
       } catch {
         // Unique constraint hit - this exact delivery was already
         // accepted once (a GitHub retry, or a genuine redelivery).
-        // Counts once, per BUILD.md Phase 4 point 3.
         res.status(200).json({ duplicate: true });
         return;
       }
@@ -263,10 +262,9 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
         return;
       }
 
-      // GitHub never redelivers a failed delivery on its own (review
-      // point 3, correcting the earlier assumption that it retries past
-      // 10 seconds) - so the response is sent before the work starts,
-      // not after, and the work itself happens in the background. If it
+      // GitHub never redelivers a failed delivery on its own - so the
+      // response is sent before the work starts, not after, and the
+      // work itself happens in the background. If it
       // throws, the delivery id is removed again, so a manual
       // redelivery (or the same event sent again) is treated as new
       // rather than mistaken for a duplicate of something that never
@@ -281,7 +279,7 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
         } catch (err) {
           await prisma.githubWebhookDelivery.deleteMany({ where: { id: deliveryId } });
           // Never the raw error object - it can carry a token or a
-          // commit's own content (point 10). Just enough to find it.
+          // commit's own content. Just enough to find it.
           console.error(`[github webhook] delivery ${deliveryId} (${event ?? 'unknown event'}) failed and was removed: ${err instanceof Error ? err.message : 'unknown error'}`);
         } finally {
           webhookProcessedHookForTests?.();
@@ -334,9 +332,9 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
     })
   );
 
-  // The one fixed landing spot for both flows above (review point 1) -
-  // GitHub only ever sends `state` back, so this is the only place that
-  // learns, from the state itself, which of the two it belongs to.
+  // The one fixed landing spot for both flows above - GitHub only ever
+  // sends `state` back, so this is the only place that learns, from
+  // the state itself, which of the two it belongs to.
   router.post(
     '/callback',
     validateBody(callbackSchema),
@@ -377,8 +375,7 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
       }
 
       // Re-checked now, not just when the connect was started - a role
-      // can change in the minutes someone spends on GitHub's own pages
-      // (review point 1).
+      // can change in the minutes someone spends on GitHub's own pages.
       const role = await getProjectRole(userId, consumed.projectId);
       if (!role || !roleAtLeast(role, 'ADMIN')) {
         res.json({ kind: 'project', projectKey: project.key, result: { status: 'error', message: "You're no longer able to manage this project's GitHub connection." } });
@@ -406,7 +403,7 @@ export function githubRoutes(env: AppEnv, io?: SocketIOServer): Router {
       }
       // Never trusts repositoryId from the request directly - only one
       // already present in the options this person's own GitHub
-      // sign-in verified moments earlier (BUILD.md Phase 4 point 5).
+      // sign-in verified moments earlier.
       const chosen = consumed.options.find((o) => o.repositoryId === body.repositoryId);
       if (!chosen) throw new BadRequestError("That repository wasn't one you were shown.");
 
@@ -517,7 +514,7 @@ export function _setWebhookProcessedHookForTests(hook: (() => void) | null): voi
 
 interface WebhookCommitRef {
   id: string;
-  /** GitHub's own inline message on the push payload - used only as a cheap pre-filter (review point 3), never trusted for the actual link/finish decision, which always re-fetches authoritatively below. */
+  /** GitHub's own inline message on the push payload - used only as a cheap pre-filter, never trusted for the actual link/finish decision, which always re-fetches authoritatively below. */
   message?: string;
 }
 
@@ -540,8 +537,8 @@ async function handlePush(github: GithubEnv, io: SocketIOServer | undefined, pay
   // failure must not stop the others named by the same push from
   // being tried. Anything left in here once every connection has been
   // tried is rethrown below, so the delivery as a whole is treated as
-  // failed (its id removed - review point 3) rather than silently
-  // succeeding with some connections never actually processed.
+  // failed (its id removed) rather than silently succeeding with some
+  // connections never actually processed.
   const hardFailures: unknown[] = [];
 
   for (const connection of connections) {
@@ -550,8 +547,8 @@ async function handlePush(github: GithubEnv, io: SocketIOServer | undefined, pay
 
     // Only the commits that plausibly name one of this project's tasks
     // are worth an API round trip each - a push of 500 commits must not
-    // cost 500 calls (review point 3). The webhook's own commit message
-    // is only a filter here, never the authority for linking/finishing.
+    // cost 500 calls. The webhook's own commit message is only a
+    // filter here, never the authority for linking/finishing.
     const candidateIds = body.commits.filter((c) => parseTaskReferences(c.message ?? '', project.key).length > 0).map((c) => c.id);
     if (candidateIds.length === 0) continue;
 
@@ -569,8 +566,8 @@ async function handlePush(github: GithubEnv, io: SocketIOServer | undefined, pay
           // Only a 404 (gone - force-pushed away already) or a 422
           // (malformed/unprocessable ref) means "treat as if it
           // doesn't exist" - anything else (a 5xx, a rate limit, a
-          // network error) must not be hidden the same way (review
-          // point 2), so it propagates to the outer catch below.
+          // network error) must not be hidden the same way, so it
+          // propagates to the outer catch below.
           if (err instanceof GithubApiError && (err.status === 404 || err.status === 422)) continue;
           throw err;
         }
@@ -581,7 +578,7 @@ async function handlePush(github: GithubEnv, io: SocketIOServer | undefined, pay
         recordCommitsAndFinishTasks(tx, { projectId: connection.projectId, projectKey: project.key, reachedDefaultBranch, commits })
       );
       // lastCheckedAt is never touched here - only a successful catch-up
-      // check moves it forward (review point 2).
+      // check moves it forward.
       await prisma.githubConnection.update({ where: { projectId: connection.projectId }, data: { accessLost: false } });
       emitFinishedTasks(io, connection.projectId, project.key, result.finishedTasks);
       if (result.recordedAnything) await broadcastConnectionStatus(io, connection.projectId);
@@ -617,7 +614,7 @@ async function handlePullRequest(github: GithubEnv, io: SocketIOServer | undefin
       const token = await getInstallationAccessToken(github, connection.installationId);
       const [owner, name] = connection.repositoryFullName.split('/');
       // The PR's own commit list, not the merge push's SHA - correct
-      // under a squash or rebase merge too (BUILD.md Phase 4 point 4).
+      // under a squash or rebase merge too.
       const commits = await listPullRequestCommits(github, token, owner, name, body.pull_request.number);
 
       const project = await prisma.project.findUnique({ where: { id: connection.projectId }, select: { key: true } });

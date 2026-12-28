@@ -12,9 +12,9 @@ function hashToken(token: string): string {
  * sent to GitHub itself, or (passing `options`) the second leg's own
  * "pick a repository" token, which carries the installations/
  * repositories a callback already verified with the person's own
- * GitHub sign-in (BUILD.md Phase 4 points 4-5). Only the hash is
- * stored; the plaintext token exists only in this return value and
- * whatever URL/response it's handed back in.
+ * GitHub sign-in. Only the hash is stored; the plaintext token exists
+ * only in this return value and whatever URL/response it's handed
+ * back in.
  */
 export async function createOAuthState(
   tx: Prisma.TransactionClient,
@@ -80,8 +80,8 @@ export interface ConsumedCallbackState extends ConsumedOAuthState {
 }
 
 /**
- * The one fixed GitHub callback (BUILD.md Phase 4 review point 1) can't
- * know in advance whether the state it's holding was minted for a
+ * The one fixed GitHub callback can't know in advance whether the
+ * state it's holding was minted for a
  * personal account link (projectId null) or a project connect (projectId
  * set) - this reads that first (the peek above), then consumes with the
  * now-known projectId as the match, atomically, inside the same

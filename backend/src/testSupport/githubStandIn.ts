@@ -1,12 +1,11 @@
 import { createServer, type Server } from 'http';
 
 /**
- * BUILD.md Phase 4 point 9: "a stand-in for GitHub's API... no test
- * calls it [the real GitHub]." One tiny HTTP server answers every path
- * lib/github/client.ts ever calls, on both the "api.github.com" and
- * "github.com" roles at once (their path namespaces never collide), so
- * a test can point GITHUB_API_BASE_URL and GITHUB_OAUTH_BASE_URL at the
- * same local, unbilled, fully-controlled address.
+ * One tiny HTTP server answers every path lib/github/client.ts ever
+ * calls, on both the "api.github.com" and "github.com" roles at once
+ * (their path namespaces never collide), so a test can point
+ * GITHUB_API_BASE_URL and GITHUB_OAUTH_BASE_URL at the same local,
+ * unbilled, fully-controlled address.
  *
  * Driven entirely by `world`, mutated by the test itself before and
  * between requests - nothing here is a fixed fixture.
@@ -30,15 +29,15 @@ export interface GithubStandInWorld {
   commitsByRepo: Record<string, RawCommit[]>;
   /** `${owner}/${repo}/${pullNumber}` -> the commits belonging to that pull request. */
   pullCommits: Record<string, RawCommit[]>;
-  /** Installation ids this stand-in refuses with a 404 (access removed/repository deleted - point 7). */
+  /** Installation ids this stand-in refuses with a 404 (access removed/repository deleted). */
   revokedInstallations: Set<string>;
   /** Every request this stand-in received, for assertions about what was (or wasn't) called. */
   requests: Array<{ method: string; path: string; query: string; authorization: string | undefined }>;
   /**
    * The single, exact Callback URL this stand-in has "registered" for
-   * the app - as strict as real GitHub (BUILD.md Phase 4 review point
-   * 1): both the human-facing authorize page and the token exchange
-   * refuse any redirect_uri that isn't byte-identical to this.
+   * the app - as strict as real GitHub: both the human-facing
+   * authorize page and the token exchange refuse any redirect_uri
+   * that isn't byte-identical to this.
    */
   registeredRedirectUri?: string;
   /**
@@ -93,10 +92,10 @@ export function freshGithubStandInWorld(): GithubStandInWorld {
  * Honors `page`/`per_page` and answers with a `Link: rel="next"` header
  * exactly like real GitHub, so a list longer than one page genuinely
  * requires a second request to see the rest - not a fixture of 101
- * items the client just happens to get in one response (BUILD.md Phase
- * 4 review point 5). The header's URL is absolute, built from the
- * request's own host, because the client follows it verbatim rather
- * than re-prefixing it with the base URL it already had.
+ * items the client just happens to get in one response. The header's
+ * URL is absolute, built from the request's own host, because the
+ * client follows it verbatim rather than re-prefixing it with the
+ * base URL it already had.
  */
 function paginate<T>(req: { headers: { host?: string } }, url: URL, items: T[]): { page: T[]; linkHeader: string | undefined } {
   const perPage = Math.max(1, Math.min(100, Number(url.searchParams.get('per_page')) || 30));
@@ -203,9 +202,9 @@ export async function startGithubStandIn(port = 0): Promise<GithubStandIn> {
 
       // GET /login/oauth/authorize - the human-facing page a real
       // browser lands on and clicks through. As strict about
-      // redirect_uri as real GitHub (review point 1): a mismatch is
-      // refused outright, never redirected anywhere, since redirecting
-      // to an unverified address would defeat the whole point of it.
+      // redirect_uri as real GitHub: a mismatch is refused outright,
+      // never redirected anywhere, since redirecting to an unverified
+      // address would defeat the whole point of it.
       if (method === 'GET' && url.pathname === '/login/oauth/authorize') {
         const redirectUri = url.searchParams.get('redirect_uri') ?? '';
         const state = url.searchParams.get('state') ?? '';
@@ -244,9 +243,9 @@ export async function startGithubStandIn(port = 0): Promise<GithubStandIn> {
       // POST /login/oauth/access_token
       if (method === 'POST' && url.pathname === '/login/oauth/access_token') {
         const body = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') as { code?: string; redirect_uri?: string };
-        // As strict as real GitHub at this step too (review point 1) -
-        // a code minted for one redirect_uri must not be redeemable by
-        // quoting a different one here.
+        // As strict as real GitHub at this step too - a code minted
+        // for one redirect_uri must not be redeemable by quoting a
+        // different one here.
         if (world.registeredRedirectUri && body.redirect_uri !== world.registeredRedirectUri) {
           return json(400, { error: 'redirect_uri_mismatch' });
         }

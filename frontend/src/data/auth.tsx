@@ -1,9 +1,9 @@
 'use client';
 
 /**
- * The real account half of BUILD.md Phase 3 point 2 - separate from
- * DemoState's own `signedIn` flag, which just means "has entered the app
- * at all" (demo or real). This tracks whether there's an actual backend
+ * The real account half of session state - separate from DemoState's
+ * own `signedIn` flag, which just means "has entered the app at all"
+ * (demo or real). This tracks whether there's an actual backend
  * session, independent of that, and is the one thing getDemoStore()/
  * useDemoState() (see ./index.ts) check to decide demo vs. server-backed.
  */
@@ -54,8 +54,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionEndedReason, setSessionEndedReason] = useState<string | null>(null);
 
   useEffect(() => {
-    // BUILD.md point 3: the page wakes a sleeping server quietly on load,
-    // well before anyone actually needs it (e.g. clicks "Log in").
+    // Wakes a sleeping server quietly on load, well before anyone
+    // actually needs it (e.g. clicks "Log in").
     pingBackendHealth();
     const token = getAuthToken();
     if (!token) {
@@ -63,9 +63,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     // A token alone is enough to render the signed-in shell straight
-    // away - getMe() only fills in who that is. BUILD.md's new point 5:
-    // a sleeping or unreachable server on refresh must not look like a
-    // sign-out. Only a genuine 401 ends the session, and that's handled
+    // away - getMe() only fills in who that is. A sleeping or
+    // unreachable server on refresh must not look like a sign-out.
+    // Only a genuine 401 ends the session, and that's handled
     // once, centrally, below (lib/api.ts dispatches it for every
     // request, not just this one) - anything else here is left as-is,
     // and whichever screen actually needed the data (e.g. the board) has

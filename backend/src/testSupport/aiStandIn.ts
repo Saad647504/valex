@@ -1,17 +1,16 @@
 import http, { createServer, type Server } from 'http';
 
 /**
- * BUILD.md point 25: "OpenAI has a stand-in; no test calls it." A tiny
- * server that answers exactly like OpenAI's chat completions endpoint,
- * so callOpenAI (pointed here via OPENAI_BASE_URL) can't tell the
- * difference - but the reply is controlled by this process, not a real
- * (billed, non-deterministic) network call.
+ * A tiny server that answers exactly like OpenAI's chat completions
+ * endpoint, so callOpenAI (pointed here via OPENAI_BASE_URL) can't
+ * tell the difference - but the reply is controlled by this process,
+ * not a real (billed, non-deterministic) network call.
  *
  * Which of the four modes a request gets is read out of the last user
  * message's own content, prefixed with "STANDIN:" - the test asking the
  * question already controls that text, so no separate control channel
  * is needed. Anything with no recognized prefix gets a plain, harmless
- * answer (the "a good answer" case BUILD.md asks for).
+ * answer.
  */
 export interface AiStandIn {
   url: string;

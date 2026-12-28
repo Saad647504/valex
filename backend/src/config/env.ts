@@ -53,12 +53,12 @@ export interface AppEnv {
 }
 
 /**
- * Every field here is optional on purpose (BUILD.md Phase 4 point 11):
- * the server must still start, and "Connect GitHub" stays hidden for
- * real accounts, when none of this is configured - e.g. every CI run
- * and every local dev setup until the App actually exists. `enabled`
- * is the one thing routes/the frontend check; it's only true once every
- * other field is present.
+ * Every field here is optional on purpose: the server must still
+ * start, and "Connect GitHub" stays hidden for real accounts, when
+ * none of this is configured - e.g. every CI run and every local dev
+ * setup until the App actually exists. `enabled` is the one thing
+ * routes/the frontend check; it's only true once every other field is
+ * present.
  */
 export interface GithubEnv {
   enabled: boolean;
@@ -71,8 +71,8 @@ export interface GithubEnv {
   clientSecret: string | null;
   webhookSecret: string | null;
   // The App's URL-safe name, e.g. "valex-tracker" - builds
-  // https://github.com/apps/{slug}/installations/new, the "install the
-  // app" link point 6 falls back to when no installation is visible yet.
+  // https://github.com/apps/{slug}/installations/new, the link shown
+  // when no installation is visible yet.
   appSlug: string | null;
   // Both overridable so tests point them at a local stand-in instead of
   // the real GitHub (same reasoning as OPENAI_BASE_URL) - never set in
@@ -82,12 +82,10 @@ export interface GithubEnv {
   /**
    * Where the single, fixed GitHub OAuth callback (`/app/github`) lives -
    * the server builds redirect_uri from this itself, never from
-   * anything the browser sends (BUILD.md Phase 4 review point 1: GitHub
-   * requires an exact match against the App's own registered Callback
-   * URL, so letting a client pick one would just get it refused, or
-   * worse, accepted for the wrong origin). Defaults to the frontend's
-   * own CORS origin, which in every real deployment already is it;
-   * FRONTEND_ORIGIN only exists to override that when it isn't.
+   * anything the browser sends, since GitHub requires an exact match
+   * against the App's own registered Callback URL. Defaults to the
+   * frontend's own CORS origin, which in every real deployment already
+   * is it; FRONTEND_ORIGIN only exists to override that when it isn't.
    */
   frontendOrigin: string;
 }

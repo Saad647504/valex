@@ -18,7 +18,7 @@ function errorMessage(err: unknown): string {
   return anyErr?.body?.error || anyErr?.message || "That didn't work. Try again.";
 }
 
-/** Previewing and accepting/declining an invite link - BUILD.md point 6: there's no email service, so this is the only way a "Copy invite link" ever gets used. */
+/** Previewing and accepting/declining an invite link - there's no email service, so this is the only way a "Copy invite link" ever gets used. */
 export default function InviteView({ token }: { token: string }) {
   const { navigate } = useAppRouter();
   const { status, user } = useAuth();

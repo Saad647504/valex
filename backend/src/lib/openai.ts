@@ -65,12 +65,11 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
       const body = (await response.json().catch(() => ({}))) as { error?: { code?: string; type?: string } };
       const code = body.error?.code;
       const type = body.error?.type;
-      // BUILD.md point 23: "when OpenAI answers with a 500... every failure
-      // must give [the exact message]" - any 5xx is OpenAI's own side
-      // breaking, same as being unreachable at all. A plain 4xx that isn't
-      // one of the specific codes below is left as a generic error instead
-      // - more likely our own request being malformed than "unavailable",
-      // and worth actually surfacing rather than quietly hiding forever.
+      // Any 5xx is OpenAI's own side breaking, same as being unreachable
+      // at all. A plain 4xx that isn't one of the specific codes below is
+      // left as a generic error instead - more likely our own request
+      // being malformed than "unavailable", and worth actually
+      // surfacing rather than quietly hiding forever.
       const unavailable =
         response.status >= 500 ||
         [401, 404, 429].includes(response.status) ||
@@ -92,10 +91,10 @@ export async function callOpenAI(messages: ChatMessage[], options: { maxTokens?:
 }
 
 /**
- * "Suggest someone" always picks by the same least-open-work rule
- * (Phase 1), on the server exactly as in the demo - this only asks the
- * model for a short, friendlier sentence saying why, when it's available.
- * Never lets a bad/unparseable answer change who got picked.
+ * "Suggest someone" always picks by the same least-open-work rule, on
+ * the server exactly as in the demo - this only asks the model for a
+ * short, friendlier sentence saying why, when it's available. Never
+ * lets a bad/unparseable answer change who got picked.
  */
 export async function explainAssignmentChoice(params: {
   chosenName: string;

@@ -11,9 +11,8 @@ export interface LinkCommitsParams {
   projectKey: string;
   /**
    * Only on the default branch, or a merged pull request, does a
-   * "fixes"-style reference actually finish its task now (BUILD.md
-   * Phase 4 point 4) - false just links the commit to its task(s)
-   * without moving anything.
+   * "fixes"-style reference actually finish its task now - false just
+   * links the commit to its task(s) without moving anything.
    */
   reachedDefaultBranch: boolean;
   /** In the order they were made - oldest first, so a later commit's finish always wins if two name the same task. */
@@ -29,7 +28,7 @@ export interface FinishedTaskEvent {
 
 export interface RecordCommitsResult {
   finishedTasks: FinishedTaskEvent[];
-  /** True once anything at all was created or changed - the caller broadcasts `github-connection-updated` only when there's actually something new to show (review point 4). */
+  /** True once anything at all was created or changed - the caller broadcasts `github-connection-updated` only when there's actually something new to show. */
   recordedAnything: boolean;
 }
 
@@ -39,15 +38,14 @@ export interface RecordCommitsResult {
  * commit list) funnel through - so "finish a task" means exactly one
  * thing everywhere, with exactly one idempotency guarantee: a given
  * (commit, task) pair can finish that task at most once, ever, no
- * matter how many times the same commit is seen again later (point 3).
+ * matter how many times the same commit is seen again later.
  *
  * Must run inside a transaction - the commit/link rows, the task's
  * move, and the activity describing it all commit together or not at
- * all (BUILD.md Phase 2 point 6). Never touches sockets itself: the
- * caller emits `task-moved` (and `github-connection-updated`) only
- * once that transaction has actually committed, never from inside it
- * (review point 4) - a transaction that later rolls back must never
- * have told anyone's browser it happened.
+ * all. Never touches sockets itself: the caller emits `task-moved`
+ * (and `github-connection-updated`) only once that transaction has
+ * actually committed, never from inside it - a transaction that later
+ * rolls back must never have told anyone's browser it happened.
  */
 export async function recordCommitsAndFinishTasks(tx: Prisma.TransactionClient, params: LinkCommitsParams): Promise<RecordCommitsResult> {
   const { projectId, projectKey, reachedDefaultBranch, commits } = params;

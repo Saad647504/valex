@@ -71,10 +71,9 @@ export function resolveRoute(pathname: string, search: string): ResolvedRoute | 
     return { view: 'invite', inviteToken: decodeURIComponent(inviteMatch[1]), path: withSearch(clean, search) };
   }
 
-  // The one fixed GitHub OAuth callback address (BUILD.md Phase 4
-  // review point 1) - every flow (connect a project, link an account)
-  // lands here, with no query of its own beyond what GitHub itself
-  // appended (?code=&state=, or ?error=&state=).
+  // The one fixed GitHub OAuth callback address - every flow (connect
+  // a project, link an account) lands here, with no query of its own
+  // beyond what GitHub itself appended (?code=&state=, or ?error=&state=).
   if (clean === '/app/github') {
     return { view: 'github-callback', path: withSearch(clean, search) };
   }

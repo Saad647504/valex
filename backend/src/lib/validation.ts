@@ -2,8 +2,8 @@ import { z } from 'zod';
 
 /**
  * Every route body/query schema should be built from this, not z.object()
- * directly: z.object() silently strips unknown keys, .strict() rejects
- * them, and BUILD.md asks for the latter on every route.
+ * directly: z.object() silently strips unknown keys, while .strict()
+ * rejects them outright - the behavior every route wants here.
  */
 export function strictObject<Shape extends z.ZodRawShape>(shape: Shape) {
   return z.object(shape).strict();

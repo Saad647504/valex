@@ -287,8 +287,8 @@ describe('team routes', () => {
       .set('Authorization', `Bearer ${owner.token}`)
       .send({ title: 'Already done', projectId: project.id, columnId: done.id, assigneeId: member.user.id });
 
-    // An Admin, not the owner, does the removing - BUILD.md: open tasks
-    // go to the owner regardless of who actually removed the member.
+    // An Admin, not the owner, does the removing - open tasks go to the
+    // owner regardless of who actually removed the member.
     await request(app)
       .delete(`/api/team/projects/${project.id}/members/${member.user.id}`)
       .set('Authorization', `Bearer ${admin.token}`);

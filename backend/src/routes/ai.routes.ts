@@ -28,14 +28,13 @@ const TASK_INCLUDE = {
   column: { select: { id: true, name: true } },
 } as const;
 
-// BUILD.md Phase 3 point 8: "it can suggest tasks and add one when asked".
-// The model signals that intent in a structured first line - never prose
-// this route would have to guess at - but the model's word is never
-// enough on its own: the title gets the same checks a real task's would,
-// the caller's own role (never derived from anything the model wrote) is
-// what decides whether anything is written at all, and the task this
-// creates is always scoped to body.projectId, never anywhere the AI's
-// own text happens to mention.
+// The model signals its intent to add a task in a structured first
+// line - never prose this route would have to guess at - but the
+// model's word is never enough on its own: the title gets the same
+// checks a real task's would, the caller's own role (never derived
+// from anything the model wrote) is what decides whether anything is
+// written at all, and the task this creates is always scoped to
+// body.projectId, never anywhere the AI's own text happens to mention.
 const ADD_TASK_INSTRUCTION =
   'If, and only if, the person is clearly asking you to add, create or make a new task, reply on the first line with exactly "ADD_TASK: " followed by a short, specific task title, then a blank line, then one short friendly sentence confirming it. Otherwise never write that line - just answer normally.';
 
@@ -317,11 +316,11 @@ Format as a simple list.`;
         .filter((suggestion) => suggestion.length > 10)
         .slice(0, 5);
 
-      // BUILD.md: "never a prepared answer" - a canned, project-blind
-      // list stood in here before whenever the AI's reply didn't parse
-      // into anything usable. That's still the AI failing to answer, so
-      // it gets the same honest response as actually being unreachable,
-      // not five suggestions that have nothing to do with this project.
+      // A canned, project-blind list stood in here before whenever the
+      // AI's reply didn't parse into anything usable. That's still the
+      // AI failing to answer, so it gets the same honest response as
+      // actually being unreachable, not five suggestions that have
+      // nothing to do with this project.
       if (suggestions.length === 0) {
         res.status(503).json(AI_UNAVAILABLE_RESPONSE);
         return;

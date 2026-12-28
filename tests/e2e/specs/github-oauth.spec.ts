@@ -5,11 +5,10 @@ import { registerAccount, contextSignedInAs, createProject, type TestAccount } f
 // other spec in this suite).
 const BASE_URL = process.env.BASE_URL || 'http://localhost:3000';
 const STANDIN_URL = process.env.GITHUB_STANDIN_URL || 'http://127.0.0.1:5556';
-// The one fixed address for both flows (BUILD.md Phase 4 review point
-// 1) - must be exactly what the backend's own FRONTEND_ORIGIN produces
-// (see tests/e2e/README.md for the full launch recipe), since the
-// stand-in refuses anything else just like a real registered Callback
-// URL would.
+// The one fixed address for both flows - must be exactly what the
+// backend's own FRONTEND_ORIGIN produces (see tests/e2e/README.md for
+// the full launch recipe), since the stand-in refuses anything else
+// just like a real registered Callback URL would.
 const CALLBACK_URL = `${BASE_URL}/app/github`;
 
 function uniqueKey(prefix: string): string {
@@ -67,7 +66,7 @@ test.describe('GitHub OAuth through the one fixed callback (/app/github)', () =>
       // the address bar may not match the case it was created with.
       await Promise.all([page.waitForURL(new RegExp(`/app/board/${projectKey}$`, 'i')), page.getByTestId('authorize').click()]);
 
-      // code/state never linger in the address bar once resolved (review point 1).
+      // code/state never linger in the address bar once resolved.
       expect(new URL(page.url()).search).toBe('');
 
       await expect(page.getByRole('heading', { name: 'Choose a repository' })).toBeVisible();

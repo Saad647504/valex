@@ -95,10 +95,10 @@ export const ROUTE_PERMISSIONS: Record<string, RoutePermission> = {
   'POST /api/github/account/link/start': { kind: 'authenticated' },
   'GET /api/github/account/link': { kind: 'authenticated' },
   'DELETE /api/github/account/link': { kind: 'authenticated' },
-  // The one fixed callback for both account-link and project-connect
-  // (BUILD.md Phase 4 review point 1) - which of the two it is comes
-  // from the OAuth state itself, never from the URL, so there's only
-  // ever this one authenticated route to gate, not a per-project one.
+  // The one fixed callback for both account-link and project-connect -
+  // which of the two it is comes from the OAuth state itself, never
+  // from the URL, so there's only ever this one authenticated route to
+  // gate, not a per-project one.
   'POST /api/github/callback': { kind: 'authenticated' },
   'POST /api/github/projects/:projectId/connect/start': {
     kind: 'project',

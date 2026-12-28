@@ -8,10 +8,10 @@ export interface ProjectScopedRequest extends Request {
 }
 
 /**
- * Loads the caller's role in req.params[projectIdParam] and requires it to
- * be at least `minimum` (Viewer < Member < Admin < Owner, per BUILD.md:
- * Owner/Admin manage people, Members edit, Viewers only read). A stranger
- * or non-member gets 404, not 403 - a project's existence isn't something
+ * Loads the caller's role in req.params[projectIdParam] and requires it
+ * to be at least `minimum` (Viewer < Member < Admin < Owner: Owner/Admin
+ * manage people, Members edit, Viewers only read). A stranger or
+ * non-member gets 404, not 403 - a project's existence isn't something
  * to confirm to someone outside it.
  */
 export function requireProjectRole(minimum: ProjectRoleName, projectIdParam = 'projectId'): RequestHandler {

@@ -1,30 +1,61 @@
 # Valex
 
-Valex is a Kanban board for small teams: columns, cards, comments, checklists, and a focus timer, all updating live as people work. It also links GitHub commits to tasks, so pushing "fixes PROJ-42" finishes that task automatically.
+A task board for small teams. Move a task, and everyone on the board sees it move.
 
-**Live:** https://valex-delta.vercel.app
+**[Try it live](https://valex-delta.vercel.app)** (press **Try demo**, no account needed)
 
-![The board, with a few tasks across three columns](docs/board-screenshot.png)
+![Two people on the same board. Saad moves a card and it moves on Maya's screen, then Maya finishes another one](docs/live.webp)
 
-## How it works
+**Built with** TypeScript, Next.js, Express, Socket.IO, PostgreSQL and Prisma. Tested with Vitest and Playwright.
 
-**Live updates.** Every board is a Socket.IO room. A move, a new task, a comment - anyone else looking at that board sees it immediately, no refresh.
+## What it does
 
-**The order of cards.** When you drop a card between two others, it doesn't get a new integer position (which would mean renumbering every card below it). Instead it gets a float roughly halfway between its new neighbours' own positions. Two people moving cards into the same column at the same time take a database lock scoped to that column first, so they can't both read the same neighbours and compute the same midpoint. If a gap between two cards has been split so many times it's too small to split again, that column's positions are renumbered back out to evenly spaced integers.
+- **Live boards.** Cards, comments and checklists update on every open screen, without a refresh.
+- **Commits that finish tasks.** Connect a GitHub repository, push `fixes FLY-4`, and that card moves to Done.
+- **A focus timer.** The time you spend is saved on the task.
+- **An AI assistant.** Ask it what to do first, or for task ideas. If the AI is down, the rest of the app keeps working.
+- **Roles.** Owner, admin, member and viewer, checked by the server on every request.
 
-**The GitHub connection.** A project owner installs a GitHub App on a repository and picks it from the ones the app can see. From then on, every commit and pull request GitHub sends a webhook for is checked for a task reference like "PROJ-42" in its message; if the commit reached the repository's default branch, that task is marked done.
+## How a move reaches your teammate
 
-**The demo, without an account.** "Try demo" loads a board with sample people and sample tasks, entirely in the browser - no account, no server round trip for the data itself. Signing up afterward offers to bring your demo projects along into the new, real account.
+```mermaid
+flowchart LR
+  you["Your browser<br/>Next.js"] -->|"1. move the task"| api["Server<br/>Express"]
+  api -->|"2. check the role, save"| db[("Database<br/>PostgreSQL")]
+  api -->|"3. task moved"| team["Teammates' browsers<br/>Socket.IO"]
+  gh["GitHub"] -->|"commit: fixes FLY-4"| api
+```
 
-## A hard problem: two people, the same moment
+Your card moves right away, before the server answers. The server checks that you're allowed to move it, saves it, and only then tells the other people on that board.
 
-Every task has two identifiers: a long random id (used internally, never shown) and a short per-project number like `PROJ-42` (the one people actually see and reference in commits).
+## Four problems I had to solve
 
-The random id needs no coordination at all between two people creating a task at the same instant - it's generated independently for each row, and two of them colliding is practically impossible. The short number is the hard part: it has to go out in order, and never be used twice, *per project*, so handing it out with "read the current highest number, then save highest + 1" has an obvious race - two concurrent requests can both read the same highest number and both save the same next one. Valex hands it out instead with one atomic SQL statement (`INSERT ... ON CONFLICT DO UPDATE ... RETURNING`) that the database itself serializes, so two people creating a task in the same project at the same moment can never receive the same number.
+**Two people create a task at the same moment.** Tasks have short numbers, like `FLY-4`. If the server read the last number and added one, two people could get the same one. So the database does both in a single step:
 
-## Running it locally
+```sql
+INSERT INTO project_task_counters ("projectId", "lastValue") VALUES ($1, 1)
+ON CONFLICT ("projectId") DO UPDATE SET "lastValue" = project_task_counters."lastValue" + 1
+RETURNING "lastValue"
+```
 
-You'll need Node 22+, Docker (for a local Postgres), and nothing else.
+**Two people drop a card in the same place.** A card gets a position halfway between its two neighbours, so the other cards don't have to be renumbered. A lock on the column makes the second person wait for the first, so two cards never land on the same position.
+
+**The connection drops.** After a reconnect, the server sees a new visitor, and live updates used to stop without any warning. The browser now joins its boards again and loads what it missed.
+
+**GitHub sends the same commit twice, or the server misses it.** Every message from GitHub is checked with a signature, and a commit can finish a task only once. When you open a board, Valex also checks for commits it missed.
+
+## Tests
+
+More than 300 server tests, using a real PostgreSQL database. About 60 browser tests run in Chromium, Firefox and WebKit, and a shorter set at phone size. All of them run on GitHub with every push.
+
+```sh
+cd backend && npm test
+cd tests/e2e && npm test    # setup: tests/e2e/README.md
+```
+
+## Run it yourself
+
+You need Node 22 or newer, and Docker for the database.
 
 ```sh
 docker compose up -d db
@@ -33,35 +64,20 @@ cd backend
 cp .env.local-dev.example .env.local-dev
 npm install
 npm run db:migrate:dev
-FRONTEND_ORIGIN=http://localhost:3000 npm run dev   # :5001
+FRONTEND_ORIGIN=http://localhost:3000 npm run dev
 
 # in a second terminal
 cd frontend
 npm install
-NEXT_PUBLIC_API_BASE=http://localhost:5001 NEXT_PUBLIC_WS_URL=http://localhost:5001 npm run dev   # :3000
+NEXT_PUBLIC_API_BASE=http://localhost:5001 NEXT_PUBLIC_WS_URL=http://localhost:5001 npm run dev
 ```
 
-Open http://localhost:3000. The GitHub connection and the AI assistant need their own API keys (see `backend/.env.local-dev.example`) and are skipped without them - everything else works.
+Then open http://localhost:3000. GitHub and the AI assistant need their own keys (see `backend/.env.local-dev.example`). Everything else works without them.
 
-### Tests
+## Good to know
 
-```sh
-cd backend && npm test        # unit/integration, against the same local Postgres
-cd tests/e2e && npm test       # browser tests - see tests/e2e/README.md for the extra setup they need
-```
+- The server runs on a free plan and falls asleep when nobody uses it. The first visit can take up to a minute.
+- Valex doesn't send emails. Invites and notifications stay inside the app.
+- I built the first version in summer 2025 and rebuilt it in December 2026. The old one is still here, under the tag [`v1`](https://github.com/Saad647504/valex/tree/v1).
 
-## Honest limits
-
-The backend is a free Render instance - it sleeps after inactivity and can take up to a minute to wake back up on the next request. There's no email service: invites and notifications are all in-app, nothing is sent to anyone's inbox.
-
-## History
-
-First built in summer 2025; rebuilt in December 2026.
-
-## License
-
-MIT, see [LICENSE](LICENSE). Font credits in [FONTS.md](FONTS.md).
-
-## Contact
-
-sbach081@uottawa.ca
+[MIT license](LICENSE) · [Font credits](FONTS.md) · [sbach081@uottawa.ca](mailto:sbach081@uottawa.ca)

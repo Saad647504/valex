@@ -111,7 +111,8 @@ const PRIORITY_TO_SERVER: Record<Priority, 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>
 const ROLE_TO_DEMO: Record<string, Role> = { OWNER: 'Admin', ADMIN: 'Admin', MEMBER: 'Member', VIEWER: 'Viewer' };
 const ROLE_TO_SERVER: Record<Role, 'ADMIN' | 'MEMBER' | 'VIEWER'> = { Admin: 'ADMIN', Member: 'MEMBER', Viewer: 'VIEWER' };
 
-const PALETTE = ['#b5cfa0', '#f3b9a0', '#fdd257', '#a9cfe0', '#e6b8d9', '#c9b2e6', '#f3e7d3'];
+// No cream here: on the paper cards it would be invisible.
+const PALETTE = ['#b5cfa0', '#f3b9a0', '#fdd257', '#a9cfe0', '#e6b8d9', '#c9b2e6', '#93cfc0'];
 function colorForUserId(userId: string): string {
   let hash = 0;
   for (let i = 0; i < userId.length; i++) hash = (hash * 31 + userId.charCodeAt(i)) >>> 0;

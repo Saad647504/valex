@@ -6,7 +6,7 @@
 .cq-me{width:fit-content;max-width:min(80%,520px);margin:0 0 24px auto;padding:12px 18px;border-radius:18px 18px 5px 18px;background:var(--lamp);color:var(--ink);font:600 18px/1.4 Tight;overflow-wrap:anywhere;animation:cq-me .32s cubic-bezier(.2,.9,.3,1.15) both}
 .cq-ai{display:flex;gap:16px;align-items:flex-start;max-width:700px}
 .cq-text{flex:1;min-width:0;padding-top:8px;color:var(--cream);font:500 18.5px/1.55 Tight;overflow-wrap:anywhere}
-.cq-text p{margin:0 0 12px}.cq-text span{animation:cq-word .35s ease-out both}
+.cq-text p{margin:0 0 12px}.cq-text span,.cq-li i{animation:cq-word .35s ease-out both}
 .cq-text .cq-li{display:flex;gap:12px;margin:0 0 8px}.cq-li b{font-weight:500}.cq-li i{flex:none;font-style:normal;color:var(--lamp);font-weight:700}
 .cq-li i:empty{width:7px;height:7px;margin-top:11px;border-radius:2px;background:var(--lamp)}
 
@@ -39,7 +39,7 @@
 @keyframes ghost{50%{opacity:.55}}
 @keyframes steam{0%{stroke-dashoffset:9;opacity:0}25%{opacity:.75}80%{opacity:.3}100%{stroke-dashoffset:-22;opacity:0}}
 @media(max-width:860px){.cq-me{font-size:17px}.cq-text{font-size:17.5px}.cup{flex-basis:38px;width:38px}.cup img{width:38px}.cup svg{left:0}.cq-ai,.waiting{gap:12px}#talk{padding-right:8px}}
-@media(prefers-reduced-motion:reduce){.cq-me,.cq-text span,.waiting p,.cup path,.card.ghost{animation:none}.cup path{opacity:.5;stroke-dasharray:none}.waiting p{color:#d8ccb6;background:none}}
+@media(prefers-reduced-motion:reduce){.cq-me,.cq-text span,.cq-li i,.waiting p,.cup path,.card.ghost{animation:none}.cup path{opacity:.5;stroke-dasharray:none}.waiting p{color:#d8ccb6;background:none}}
 
 .card.ghost:last-child{margin-bottom:0}[aria-busy] .list{overflow:hidden}
 /* phone menu: "Board" is marked the same way as the other four */
@@ -68,3 +68,5 @@
 #task dl select{text-overflow:ellipsis}
 @media(max-width:860px) and (orientation:portrait){#p-notes header .r .nsel{appearance:none;width:auto;padding:0 16px 0 0;background:linear-gradient(45deg,transparent 50%,currentColor 50%) calc(100% - 5px) 55%/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,currentColor 50%) 100% 55%/5px 5px no-repeat}}
 .btn:disabled,.yb:disabled{opacity:.45;cursor:default}
+/* the cup's handle covered the left edge of the yellow label */
+@media(min-width:861px){nav .o[data-p=ai] img{left:5px!important}nav .o span{position:relative;z-index:1}}

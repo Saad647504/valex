@@ -72,7 +72,7 @@ function Answer({ text }: { text: string }) {
     <div className="cq-text">
       {text.split('\n').map((line, i) => {
         const item = /^\s*(-|\u2022|\d+[.)])\s+(.*)$/.exec(line);
-        if (item) return <p key={i} className="cq-li"><i>{/\d/.test(item[1]) ? item[1] : ''}</i><b>{words(item[2])}</b></p>;
+        if (item) return <p key={i} className="cq-li"><i style={{ animationDelay: `${Math.min(n * 22, 1500)}ms` }}>{/\d/.test(item[1]) ? item[1] : ''}</i><b>{words(item[2])}</b></p>;
         return line.trim() ? <p key={i}>{words(line)}</p> : null;
       })}
     </div>
